@@ -126,10 +126,14 @@
     border-color: var(--orange-main);
 }
 
-/* Junto a "Cerrar sesión" el buscador conserva su ancho: un porcentaje lo encogería. */
+/* Junto a la tuerca el buscador mantiene su ancho y, si no cabe, es él quien se encoge. */
+.panel-acciones:has(> .panel-search) {
+    flex-wrap: nowrap;
+}
+
 .panel-acciones .panel-search {
     width: 320px;
-    max-width: 100%;
+    min-width: 0;
 }
 
 .panel-estado {

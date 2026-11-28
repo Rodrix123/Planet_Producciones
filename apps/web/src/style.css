@@ -133,13 +133,7 @@ header {
     transform: translateY(-1px);
 }
 
-/* "Cerrar sesión" de los paneles: .back-home-btn en un <button>. */
-.panel-logout-btn {
-    cursor: pointer;
-    font-family: inherit;
-}
-
-/* Esquina superior derecha de la cabecera de un panel: cerrar sesión y lo que la acompañe. */
+/* Esquina superior derecha de la cabecera de un panel: la tuerca y lo que la acompañe. */
 .panel-acciones {
     display: flex;
     align-items: center;
@@ -148,6 +142,128 @@ header {
     gap: 0.75rem;
     margin-left: auto;
     min-width: 0;
+}
+
+/* ---------- Menú de la cuenta (shared/menuCuenta.ts) ---------- */
+/* El tamaño se reserva desde el HTML para que nada salte cuando aparece la tuerca. */
+.menu-cuenta {
+    position: relative;
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+}
+
+.menu-cuenta [hidden] {
+    display: none;
+}
+
+.menu-cuenta-boton {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    color: var(--text-light);
+    font-size: 1.05rem;
+    cursor: pointer;
+    transition: border-color 0.2s;
+}
+
+.menu-cuenta-boton:hover,
+.menu-cuenta-boton[aria-expanded="true"] {
+    border-color: var(--orange);
+}
+
+/* Se abre encima del contenido, alineado con el borde derecho de la tuerca. */
+.menu-cuenta-panel {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    z-index: 60;
+    width: 15rem;
+    padding: 0.4rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    box-shadow: 0 12px 30px rgba(28, 20, 16, 0.14);
+    text-align: left;
+}
+
+.menu-cuenta-opcion {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    width: 100%;
+    min-height: 40px;
+    padding: 0.5rem 0.7rem;
+    border: none;
+    border-radius: 9px;
+    background: none;
+    color: var(--text-light);
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.menu-cuenta-opcion i {
+    width: 1.1rem;
+    text-align: center;
+    color: var(--text-muted);
+}
+
+.menu-cuenta-opcion:hover,
+.menu-cuenta-opcion[aria-current="page"] {
+    background: var(--bg-input);
+}
+
+.menu-cuenta-confirmar {
+    padding: 0.5rem 0.4rem 0.3rem;
+}
+
+.menu-cuenta-confirmar p {
+    margin-bottom: 0.8rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text-light);
+}
+
+.menu-cuenta-botones {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+.menu-cuenta-botones button {
+    min-height: 36px;
+    padding: 0.45rem 0.8rem;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    background: var(--bg-input);
+    color: var(--text-light);
+    font-size: 0.8rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.menu-cuenta-botones button:hover {
+    border-color: var(--orange);
+}
+
+/* --orange y no --orange-main: en Pagos ese alias es un naranja oscuro y la tinta no se leería. */
+.menu-cuenta-botones [data-accion="confirmar"] {
+    border-color: var(--orange);
+    background: var(--orange);
+    color: var(--ink);
+}
+
+.menu-cuenta-botones button:disabled {
+    opacity: 0.6;
+    cursor: progress;
 }
 
 main {

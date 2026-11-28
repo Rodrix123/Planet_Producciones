@@ -1,7 +1,9 @@
-// Encabezado común de los paneles: nombre y rol de quien está conectado, salir y las señales del menú.
+// Encabezado común de los paneles: nombre y rol de quien está conectado, menú de la cuenta y las
+// señales del menú.
 
 import { esc } from './panelShell';
-import { apiFetch, cerrarSesion, conManejoDeErrores, type SesionActual } from './api';
+import { apiFetch, type SesionActual } from './api';
+import { montarMenuCuenta } from './menuCuenta';
 
 // Cómo se muestra cada rol.
 const NOMBRE_ROL: Record<SesionActual['rol'], string> = {
@@ -10,7 +12,7 @@ const NOMBRE_ROL: Record<SesionActual['rol'], string> = {
     jefe_logistica: 'Jefe de Logística'
 };
 
-/** Pinta el nombre/rol en el topbar del panel, conecta el botón de cerrar sesión y
+/** Pinta el nombre/rol en el topbar del panel, monta el menú de la cuenta y
  *  rellena las señales de "algo nuevo" en los enlaces que traigan data-contador. */
 export function initPanelLayout(sesion: SesionActual): void {
     const nombreEl = document.getElementById('panelUserName');
@@ -18,7 +20,7 @@ export function initPanelLayout(sesion: SesionActual): void {
         nombreEl.innerHTML = `<strong>${esc(sesion.nombre)}</strong> · ${NOMBRE_ROL[sesion.rol]}`;
     }
 
-    document.getElementById('btnLogout')?.addEventListener('click', conManejoDeErrores(cerrarSesion));
+    montarMenuCuenta();
 
     void cargarContadores();
 }

@@ -3,7 +3,8 @@
 
 import './style.css';
 import './landing.css';
-import { apiFetch, cerrarSesion, conManejoDeErrores, exigirSesion, rutaPanelPorRol } from './shared/api';
+import { apiFetch, exigirSesion, rutaPanelPorRol } from './shared/api';
+import { montarMenuCuenta } from './shared/menuCuenta';
 
 document.addEventListener('DOMContentLoaded', async () => {
     const sesion = await exigirSesion();
@@ -28,8 +29,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         statusMsg.classList.add('visible');
     }
 
-    // Permite salir sin cambiar la contraseña.
-    document.getElementById('btnLogout')?.addEventListener('click', conManejoDeErrores(cerrarSesion));
+    // El menú de la cuenta permite salir sin cambiar la contraseña.
+    montarMenuCuenta();
 
     // Revisa que la confirmación coincida y que la nueva tenga al menos 8 caracteres antes de enviarla.
     form.addEventListener('submit', async (e) => {
