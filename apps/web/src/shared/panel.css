@@ -39,8 +39,13 @@
     padding: 2.75rem;
 }
 
+/* Mismo título que el resto de los paneles (Tenor Sans, un solo grosor). */
 .panel-welcome-card h2 {
-    font-size: 1.9rem;
+    font-family: var(--display);
+    font-size: clamp(1.75rem, 1.2rem + 1.8vw, 2.4rem);
+    font-weight: 400;
+    letter-spacing: -0.012em;
+    line-height: 1.1;
     color: var(--ink);
     margin-bottom: 0.6rem;
 }
@@ -109,7 +114,12 @@
 }
 
 .page-header h2 {
-    font-size: 2rem;
+    /* Título de la página con la letra de la marca (Tenor Sans tiene un solo grosor: 400). */
+    font-family: var(--display);
+    font-size: clamp(1.75rem, 1.2rem + 1.8vw, 2.4rem);
+    font-weight: 400;
+    letter-spacing: -0.012em;
+    line-height: 1.1;
     color: var(--ink);
     margin-bottom: 0.4rem;
 }
@@ -331,7 +341,7 @@
 /* ---- Calendario de eventos programados ---- */
 .calendar-grid {
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 0.5rem;
 }
 
@@ -380,4 +390,49 @@
     height: 6px;
     border-radius: 50%;
     background-color: var(--orange-main);
+}
+
+/* Celular: encabezado compacto. Logo y marca en una fila; debajo el nombre de quien entró y los
+   botones uno al lado del otro (antes se apilaban uno por renglón y ocupaban media pantalla). */
+@media (max-width: 600px) {
+    /* En celular el encabezado no queda fijo arriba: se desplaza con la página y deja la pantalla al contenido. */
+    .promo-header {
+        position: static;
+        padding: 0.75rem 1rem;
+    }
+
+    .promo-header .header-container {
+        gap: 0.75rem;
+    }
+
+    .promo-header .logo-img {
+        height: 40px;
+    }
+
+    .promo-header .panel-nav {
+        width: 100%;
+        gap: 0.5rem;
+    }
+
+    .promo-header .panel-user-name {
+        flex-basis: 100%;
+    }
+
+    .promo-header .panel-nav .back-home-btn {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+
+    .panel-main {
+        margin: 1.25rem auto 2.5rem;
+        padding: 0 1rem;
+    }
+
+    .panel-welcome-card {
+        padding: 1.5rem 1.25rem;
+    }
+
+    .panel-welcome-card > p {
+        margin-bottom: 1.5rem;
+    }
 }

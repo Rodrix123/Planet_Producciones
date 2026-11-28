@@ -20,6 +20,8 @@ JS + Express) migrada a esta estructura de monorepo en TypeScript.
 | Cambiar la landing / página promocional         | `apps/web/index.html` + `apps/web/src/landing.css` + `apps/web/src/home.ts` |
 | Cambiar el catálogo de precios / los servicios de la cotización | `apps/web/src/catalogo.html` (se monta en `cotizador.html`) |
 | Cambiar el cálculo del total | `apps/web/src/catalogo.ts` |
+| Cambiar qué servicios se pueden pedir en varias unidades (selector de cantidad del cotizador y del detalle de la cotización) | `CATEGORIAS_CON_CANTIDAD` y `sePideEnCantidad` en `apps/web/src/shared/catalogoCotizacion.ts`; estilos `.selector-cantidad` / `.campo-servicio-fila` en `apps/web/src/style.css` |
+| Cambiar las secciones del catálogo en el cotizador (Sonido, Iluminación y luces, Efectos...) y qué categorías reúne cada una | `SECCIONES_CATALOGO` en `apps/web/src/shared/catalogoCotizacion.ts`; estilos `.catalogo-seccion` / `.catalogo-indice` en `apps/web/src/style.css` |
 | Cambiar la generación de PDF del navegador, o el guardado de la cotización junto con el evento en creación | `apps/web/src/main.ts` |
 | Cambiar el Excel de la cotización (lo usan el cotizador y el panel de consulta) | `apps/web/src/shared/cotizacionExcel.ts` |
 | Cambiar el panel de consulta (clientes > eventos > cotizaciones, solo lectura) | `apps/web/consulta.html` + `apps/web/src/consulta.ts` + `apps/web/src/consulta.css`; filtros y reglas en `apps/web/src/shared/consultaDatos.ts`; endpoint `GET /api/consulta/clientes` en `apps/server/src/routes/consulta.routes.ts` |
@@ -29,6 +31,10 @@ JS + Express) migrada a esta estructura de monorepo en TypeScript.
 | Cambiar el menú de inventario (tipo > elemento > variante > unidad física, solo lectura) | `apps/web/inventario.html` + `apps/web/src/inventario.ts` + `apps/web/src/inventario.css`; consulta en `packages/db/src/inventario.ts` y endpoint `GET /api/inventario` en `apps/server/src/index.ts` |
 | Cambiar el menú de pagos (eventos confirmados sin pagar / pagados, registro manual de pagos con paso de confirmación) | `apps/web/pagos.html` + `apps/web/src/pagos.ts` + `apps/web/src/pagos.css`; consultas en `packages/db/src/pagos.ts` y endpoints `GET/POST /api/pagos` en `apps/server/src/routes/pagos.routes.ts` |
 | Cambiar estilos del cotizador                   | `apps/web/src/style.css`          |
+| Cambiar la letra del sitio o los arreglos para que se vea igual en todos los navegadores (Safari, Samsung, Firefox, celular) | `apps/web/src/shared/base.css` (lo carga `style.css`); prefijos automáticos con `apps/web/postcss.config.cjs` y la lista de navegadores en `browserslist` de `apps/web/package.json` |
+| Cambiar la ventana de las listas desplegables (`<select>`) en computador | `apps/web/src/shared/listaDesplegable.ts` + `.css` (en celular se deja el selector del teléfono) |
+| Cambiar el menú ☰ de los paneles en celular | `apps/web/src/shared/menuPanel.ts` + `.css` (convierte el `.panel-rail` de cada panel) |
+| Cambiar márgenes y filtros de los paneles en celular | `apps/web/src/shared/panelMovil.css` (paneles con menú lateral) y el bloque `@media` final de `apps/web/src/shared/panel.css` (secretaría y logística) |
 | Cambiar la página de login                      | `apps/web/login.html` + `apps/web/src/login.ts` |
 | Cambiar el endpoint de la API / envío de correo | `apps/server/src/index.ts`        |
 | Cambiar el PDF/Excel generado en servidor       | `apps/server/src/index.ts`        |

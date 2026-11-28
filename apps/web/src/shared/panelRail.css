@@ -10,6 +10,7 @@
     display: flex;
     flex-direction: row;
     min-height: 100vh;
+    min-height: 100dvh;
     background: var(--bg-dark);
 }
 
@@ -18,6 +19,7 @@
     position: sticky;
     top: 0;
     height: 100vh;
+    height: 100dvh;
     width: 96px;
     flex-shrink: 0;
     display: flex;
@@ -86,13 +88,8 @@
     width: 100%;
 }
 
-@media (max-width: 700px) {
-    .panel-rail {
-        width: 72px;
-    }
-    .rail-item span {
-        display: none;
-    }
+/* En celular el menú lateral pasa a ser una barra superior con botón ☰ (shared/menuPanel.css). */
+@media (max-width: 767px) {
     .panel-main {
         padding: 1rem;
     }
@@ -115,8 +112,12 @@
 }
 
 .panel-topbar h1 {
-    font-size: 1.9rem;
-    font-weight: 700;
+    /* Título de la página con la letra de la marca (Tenor Sans tiene un solo grosor: 400). */
+    font-family: var(--display);
+    font-size: clamp(1.75rem, 1.2rem + 1.8vw, 2.4rem);
+    font-weight: 400;
+    letter-spacing: -0.012em;
+    line-height: 1.1;
 }
 
 .panel-search {
@@ -205,7 +206,7 @@
 
 .empleados-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
     gap: 0.9rem;
 }
 
@@ -296,6 +297,7 @@
     top: 0;
     right: 0;
     height: 100vh;
+    height: 100dvh;
     width: min(100%, 420px);
     padding: 2rem 1.75rem;
     overflow-y: auto;
@@ -776,7 +778,12 @@
 }
 
 .page-header h2 {
-    font-size: 2rem;
+    /* Título de la página con la letra de la marca (Tenor Sans tiene un solo grosor: 400). */
+    font-family: var(--display);
+    font-size: clamp(1.75rem, 1.2rem + 1.8vw, 2.4rem);
+    font-weight: 400;
+    letter-spacing: -0.012em;
+    line-height: 1.1;
     color: var(--ink);
     margin-bottom: 0.4rem;
 }
@@ -974,6 +981,41 @@
     font-weight: 700;
     color: var(--ink);
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Cantidad, precio y botones de una fila del detalle. El precio tiene ancho mínimo para que
+   no salte de lugar al cambiar la cantidad. */
+.detail-row-acciones {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-shrink: 0;
+}
+
+.detail-row-acciones .detail-row-price {
+    min-width: 7.5rem;
+    text-align: right;
+}
+
+/* En celular la fila se apila: primero el nombre, debajo cantidad, precio y botones. */
+@media (max-width: 640px) {
+    .detail-row {
+        flex-wrap: wrap;
+    }
+
+    .detail-row-acciones {
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    .detail-row-acciones .selector-cantidad {
+        margin-right: auto;
+    }
+
+    .detail-row-acciones .detail-row-price {
+        min-width: 0;
+    }
 }
 
 .comment-item {
@@ -994,7 +1036,7 @@
 
 .calendar-grid {
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 0.5rem;
 }
 

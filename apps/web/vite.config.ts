@@ -36,12 +36,16 @@ function arrancarApi(port: number): Plugin {
     return {
         name: 'planet-arrancar-api',
         apply: 'serve',
-        async configureServer(server) {
+        async configureServer() {
             if (await puertoOcupado(port)) return;
             const tsxCli = createRequire(import.meta.url).resolve('tsx/cli');
             api = spawn(process.execPath, [tsxCli, 'watch', 'src/index.ts'], { cwd: serverDir, stdio: 'inherit' });
-            server.httpServer?.once('close', detener);
+            // La API se apaga solo al cerrar `npm run dev`. No se ata al cierre del servidor web: Vite lo
+            // reinicia solo cada vez que cambia esta configuración, y al volver a arrancar encontraba el
+            // puerto todavía ocupado por la API que se estaba cerrando, así que se quedaba sin API.
             process.once('exit', detener);
+            process.once('SIGINT', () => { detener(); process.exit(); });
+            process.once('SIGTERM', () => { detener(); process.exit(); });
         }
     };
 }
@@ -62,6 +66,10 @@ export default defineConfig(({ mode }) => {
         build: {
             outDir: 'dist',
             emptyOutDir: true,
+            // El JavaScript y el CSS se traducen para que funcionen también en equipos de hace algunos
+            // años (iPhone con iOS 13, Samsung Internet, Firefox ESR), no solo en la última versión.
+            target: ['es2019', 'safari13', 'chrome80', 'edge88', 'firefox78'],
+            cssTarget: ['safari13', 'chrome80', 'edge88', 'firefox78'],
             rollupOptions: {
                 // Sitio multi-página: landing (index), cotizador, login y los
                 // paneles internos por rol.
@@ -94,6 +102,9 @@ export default defineConfig(({ mode }) => {
         },
         server: {
             port: 5173,
+            // Siempre el 5173: si está ocupado (otro `npm run dev` abierto), Vite avisa con un error
+            // en vez de saltar en silencio al 5174.
+            strictPort: true,
             // Con VITE_API_URL vacío la web llama a /api en su mismo origen; Vite lo
             // reenvía a la API (así la cookie de sesión queda en localhost:5173).
             proxy: {

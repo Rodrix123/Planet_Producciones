@@ -21,7 +21,7 @@
     --danger: #b42318;
 
     --display: 'Tenor Sans', 'Palatino Linotype', Georgia, serif;
-    --texto: 'Hanken Grotesk Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --texto: 'Hanken Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
     --bg-card: var(--surface);
@@ -38,6 +38,7 @@
 
 .pagos-main {
     min-height: 100vh;
+    min-height: 100dvh;
     background: var(--paper);
 }
 
@@ -64,22 +65,13 @@
     backdrop-filter: none;
 }
 
-/* Títulos con la letra de la página principal. */
-.pagos-topbar h1,
-.pagos-panel .deck-head h2,
+/* Títulos de la ventana de pago con la letra de la página principal. El título de la página
+   ("Pagos") usa el mismo estilo que el resto de los paneles (.panel-topbar h1), sin subrayado. */
 .pagos-modal h2 {
     font-family: var(--display);
     font-weight: 400;
     letter-spacing: -0.012em;
     line-height: 1.1;
-}
-
-/* Línea inferior del ancho exacto del texto: el h1 es un elemento flex de la barra, así que
-   mide lo que mide la palabra. */
-.pagos-topbar h1 {
-    padding-bottom: 0.3rem;
-    border-bottom: 3px solid var(--orange);
-    font-size: clamp(2.2rem, 4vw, 3rem);
 }
 
 .pagos-modal h2 {

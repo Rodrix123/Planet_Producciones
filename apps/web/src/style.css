@@ -1,3 +1,6 @@
+/* Letra de la marca y arreglos para que todo se vea igual en cualquier dispositivo y navegador. */
+@import './shared/base.css';
+
 :root {
     /* Paleta Planet: porcelana cálida, tinta café del logo, naranja del logo
        y verde follaje de los montajes. El naranja se reserva para la acción. */
@@ -27,7 +30,7 @@
     --text-muted: var(--ink-soft);
     --emerald-green: #1d6b49;
 
-    --font-body: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    /* La letra (--font-body, --texto, --display) se define en shared/base.css. */
 }
 
 * {
@@ -42,11 +45,16 @@ body {
     background-color: var(--bg-dark);
     color: var(--text-light);
     min-height: 100vh;
+    /* En celular, 100vh no descuenta la barra del navegador; dvh sí (si el navegador lo conoce). */
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
 }
 
-header {
+/* Solo el encabezado de las páginas clásicas. Antes era la regla de CUALQUIER <header> y se colaba en
+   el título de los paneles (.panel-topbar) y en los encabezados de tarjeta (.deck-head): les ponía una
+   franja gris, una línea debajo y 32 px de margen lateral, y en celular les quitaba ancho. */
+.promo-header {
     position: sticky;
     top: 0;
     z-index: 50;
@@ -80,11 +88,13 @@ header {
     border-radius: 12px;
 }
 
+/* Nombre de la marca como en la web pública: Tenor Sans, sin mayúsculas forzadas. */
 .logo-text h1 {
-    font-size: 1.25rem;
-    font-weight: 900;
-    letter-spacing: 1px;
-    text-transform: uppercase;
+    font-family: var(--display);
+    font-size: 1.35rem;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.15;
     color: var(--ink);
 }
 
@@ -143,13 +153,14 @@ main {
 
 .layout-grid {
     display: grid;
-    grid-template-columns: 1fr;
+    /* minmax(0, …): una lista con opciones muy largas no puede ensanchar la columna más que la pantalla. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.5rem;
 }
 
 @media (min-width: 1024px) {
     .layout-grid {
-        grid-template-columns: 1fr 420px;
+        grid-template-columns: minmax(0, 1fr) 420px;
     }
 }
 
@@ -199,13 +210,13 @@ main {
 
 .grid-2 {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
     gap: 1.25rem;
 }
 
 .grid-3 {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
     gap: 1.25rem;
 }
 
@@ -364,6 +375,223 @@ input:focus, select:focus {
     width: 84px;
     text-align: center;
     flex-shrink: 0;
+}
+
+/* ---------- Catálogo de servicios por secciones (shared/catalogoCotizacion.ts) ---------- */
+
+/* Cada sección: título con ícono y, debajo, sus servicios. */
+.catalogo-seccion + .catalogo-seccion {
+    margin-top: 0.75rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--line);
+}
+
+.catalogo-seccion-titulo {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    margin: 0 0 1rem;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.catalogo-seccion-icono {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.1rem;
+    height: 2.1rem;
+    border-radius: 10px;
+    background: rgba(229, 96, 26, 0.12);
+    color: var(--orange-text);
+    font-size: 0.95rem;
+}
+
+/* Servicios alineados por filas: cada casilla (etiqueta, lista, subtotal, "Incluye") comparte sus
+   franjas con las vecinas de la misma fila (subgrid). Así las listas de una fila quedan siempre a la
+   misma altura aunque una etiqueta ocupe dos renglones. Columnas un poco más anchas que el resto de
+   formularios: la lista comparte su renglón con el selector de cantidad. */
+.catalogo-servicios {
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+    align-items: start;
+}
+
+.catalogo-servicios > .campo-servicio {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+/* Respaldo para navegadores sin subgrid: la etiqueta reserva dos renglones y se pega a la lista. */
+.catalogo-servicios > .campo-servicio > label {
+    display: flex;
+    align-items: flex-end;
+    min-height: 2.6em;
+    line-height: 1.3;
+}
+
+@supports (grid-template-rows: subgrid) {
+    /* Sin espacio vertical en la cuadrícula: se sumaría entre las cuatro franjas de cada casilla,
+       también las vacías. La separación entre filas la da el relleno al pie de cada casilla. */
+    .catalogo-servicios {
+        row-gap: 0;
+    }
+
+    .catalogo-servicios > .campo-servicio {
+        display: grid;
+        grid-row: span 4;
+        grid-template-rows: subgrid;
+        row-gap: 0;
+        padding-bottom: 1.25rem;
+    }
+
+    .catalogo-servicios > .campo-servicio > label {
+        grid-row: 1;
+        min-height: 0;
+        align-self: end;
+    }
+
+    .catalogo-servicios > .campo-servicio > select,
+    .catalogo-servicios > .campo-servicio > .campo-servicio-fila {
+        grid-row: 2;
+    }
+
+    .catalogo-servicios > .campo-servicio > .cantidad-servicio-subtotal {
+        grid-row: 3;
+    }
+
+    .catalogo-servicios > .campo-servicio > .field-hint {
+        grid-row: 4;
+    }
+}
+
+/* Lista y, a su derecha y siempre visible, la cantidad. Los dos con la misma altura. */
+.campo-servicio-fila {
+    display: flex;
+    align-items: stretch;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.campo-servicio-fila > select {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.campo-servicio-fila .selector-cantidad-btn {
+    width: 2rem;
+    min-height: 0;
+}
+
+.campo-servicio-fila .selector-cantidad input[type="number"] {
+    width: 2.6rem;
+}
+
+/* Apagado (todavía no se eligió nada que se cobre por unidad): se ve atenuado, sin la casilla
+   blanca, para que no parezca un campo listo para usar. */
+.selector-cantidad.apagado {
+    opacity: 0.5;
+}
+
+.selector-cantidad.apagado input[type="number"] {
+    background: transparent;
+    color: var(--ink-soft);
+    cursor: not-allowed;
+}
+
+.selector-cantidad.apagado .selector-cantidad-btn:disabled {
+    opacity: 1;
+}
+
+/* Subtotal bajo la lista cuando se piden varias unidades: "4 × $ 30.000 = $ 120.000". */
+.cantidad-servicio-subtotal {
+    display: block;
+    margin-top: 0.4rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--orange-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.cantidad-servicio-subtotal:empty {
+    display: none;
+}
+
+/* Selector − número +: se usa en el catálogo y en el detalle de la cotización del panel. */
+.selector-cantidad {
+    display: inline-flex;
+    align-items: stretch;
+    flex-shrink: 0;
+    background-color: var(--bg-input);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    overflow: hidden;
+    transition: border-color 0.2s;
+}
+
+.selector-cantidad:focus-within {
+    border-color: var(--orange-main);
+}
+
+.selector-cantidad-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    min-height: 2.25rem;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.selector-cantidad-btn:hover:not(:disabled) {
+    background-color: var(--line);
+    color: var(--orange-text);
+}
+
+/* En 1 no se puede bajar ni en el máximo subir: el botón se apaga en vez de parecer roto. */
+.selector-cantidad-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.selector-cantidad-btn:focus-visible {
+    outline: 2px solid var(--orange-main);
+    outline-offset: -2px;
+}
+
+.selector-cantidad input[type="number"] {
+    width: 3.4rem;
+    padding: 0.4rem 0.2rem;
+    border: none;
+    border-left: 1px solid var(--border-color);
+    border-right: 1px solid var(--border-color);
+    border-radius: 0;
+    background: var(--surface);
+    text-align: center;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    -moz-appearance: textfield;
+}
+
+.selector-cantidad input[type="number"]::-webkit-outer-spin-button,
+.selector-cantidad input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+/* En pantallas táctiles los botones crecen para que se puedan tocar con el dedo. */
+@media (pointer: coarse) {
+    .selector-cantidad-btn { width: 2.75rem; min-height: 2.75rem; }
+}
+
+@media (max-width: 480px) {
+    .cantidad-servicio-subtotal { margin-left: 0; flex-basis: 100%; }
 }
 
 .subsection-title {
