@@ -14,12 +14,7 @@ export const ORDEN_ACTIVIDADES: readonly Etapa[] = ['carga', 'desmonte', 'organi
 
 export const MINUTOS_DIA = 24 * 60;
 /** La duración va de 1 minuto a 23 h 59 min: el fin es una hora del día distinta de la de inicio. */
-export const DURACION_MINIMA = 1;
 export const DURACION_MAXIMA = MINUTOS_DIA - 1;
-
-/** Ajustes rápidos de "Ajustar tiempo desde el inicio", en minutos. */
-export const AJUSTES_MINUTOS = [5, 10, 15, 30, 45] as const;
-export const AJUSTES_HORAS = [1, 2, 3, 4, 5].map((h) => h * 60);
 
 export interface Horario {
     /** Minutos desde las 00:00 del día del evento; null = sin definir. */
@@ -103,18 +98,6 @@ export function cambiarFin(h: Horario, fin: number): Horario {
     return { inicio: h.inicio, fin: enElDia(fin) };
 }
 
-/**
- * "Ajustar tiempo desde el inicio": extiende (minutos > 0) o acorta (minutos < 0) la duración, y con
- * ella la hora de finalización; el inicio no cambia. Sin hora de finalización se cuenta desde el
- * inicio. Devuelve null si no hay inicio o si la duración quedaría fuera de 1 minuto a 23 h 59 min.
- */
-export function ajustarDuracion(h: Horario, minutos: number): Horario | null {
-    if (h.inicio === null) return null;
-    const nueva = (duracion(h) ?? 0) + minutos;
-    if (nueva < DURACION_MINIMA || nueva > DURACION_MAXIMA) return null;
-    return { inicio: h.inicio, fin: enElDia(h.inicio + nueva) };
-}
-
 /** "4 horas", "1 hora", "45 minutos", "4 h 30 min". */
 export function formatearDuracion(minutos: number): string {
     const horas = Math.floor(minutos / 60);
@@ -122,11 +105,6 @@ export function formatearDuracion(minutos: number): string {
     if (horas > 0 && resto > 0) return `${horas} h ${resto} min`;
     if (horas > 0) return `${horas} ${horas === 1 ? 'hora' : 'horas'}`;
     return `${resto} ${resto === 1 ? 'minuto' : 'minutos'}`;
-}
-
-/** Texto de un botón de ajuste: "5 min", "1 h". */
-export function etiquetaAjuste(minutos: number): string {
-    return minutos % 60 === 0 ? `${minutos / 60} h` : `${minutos} min`;
 }
 
 const MESES_CORTOS = ['ene.', 'feb.', 'mar.', 'abr.', 'may.', 'jun.', 'jul.', 'ago.', 'sept.', 'oct.', 'nov.', 'dic.'];

@@ -4,7 +4,7 @@
 // la hora de inicio y la de finalización, "Actualizar horario" las aplica a la actividad y la tabla
 // "Horarios asignados" y el contador del encabezado cambian al instante. Lo que se edita en cada
 // pestaña se conserva al pasar a otra; "Aplicar a todas" usa el mismo horario en las tres. Los
-// cálculos (duración, medianoche, ajustes y qué se puede guardar) están en shared/horarioEvento.ts.
+// cálculos (duración, medianoche y qué se puede guardar) están en shared/horarioEvento.ts.
 //
 // Guardado: hoy la base tiene un solo horario por evento (su hora de inicio y events.hora_fin), el
 // mismo para las tres actividades. Si las tres comparten horario y empiezan a la hora del evento,
@@ -21,9 +21,6 @@ import { ETAPA_INFO, ETAPAS, type ConsultaPersonal, type Etapa, type EventoDto, 
 import {
     a12Horas,
     actividadesDistintas,
-    AJUSTES_HORAS,
-    AJUSTES_MINUTOS,
-    ajustarDuracion,
     aMinutos,
     cambiarFin,
     cambiarInicio,
@@ -31,7 +28,6 @@ import {
     de12Horas,
     duracion,
     estadoDeActividad,
-    etiquetaAjuste,
     evaluarGuardado,
     fechaDeFin,
     formatearDuracion,
@@ -42,7 +38,6 @@ import {
     ORDEN_ACTIVIDADES,
     problemaDelHorario,
     terminaAlDiaSiguiente,
-    DURACION_MAXIMA,
     type Horario,
     type HorariosPorActividad,
     type Periodo
@@ -63,7 +58,6 @@ export interface OpcionesHorarios {
 }
 
 type Cual = 'inicio' | 'fin';
-type Modo = 'extender' | 'quitar';
 
 const MINUTOS_EN_LISTA = Array.from({ length: 12 }, (_, i) => i * 5);
 const HORAS_EN_LISTA = Array.from({ length: 12 }, (_, i) => i + 1);
@@ -93,7 +87,6 @@ let asignados: HorariosPorActividad = mismoParaTodas(VACIO);
 /** Lo que se está editando en la pestaña de cada actividad; se conserva al cambiar de pestaña. */
 let edicion: HorariosPorActividad = mismoParaTodas(VACIO);
 let activa: Etapa = ORDEN_ACTIVIDADES[0];
-let modo: Modo = 'extender';
 /** Tras pulsar "Actualizar horario" con un horario incompleto se señala la hora que falta. */
 let marcarFaltantes = false;
 let guardando = false;
@@ -153,36 +146,6 @@ function htmlControlesHora(cual: Cual): string {
         ${htmlSelect(periodo, `${nombre}: a. m. o p. m.`, `<option value="am">${textoPeriodo('am')}</option><option value="pm">${textoPeriodo('pm')}</option>`, 'hor-select-periodo')}`;
 }
 
-function htmlBotonAjuste(minutos: number): string {
-    return `<button type="button" class="hor-ajuste" data-hor-ajuste="${minutos}">${etiquetaAjuste(minutos)}</button>`;
-}
-
-/** Ajustes rápidos de la duración (Extender / Quitar), plegados bajo la hora de finalización. */
-function htmlAjustes(): string {
-    return `
-        <details class="hor-plegable">
-            <summary>
-                <i class="fa-solid fa-sliders" aria-hidden="true"></i>
-                <span id="horEtiquetaAjuste">Ajustar tiempo desde el inicio</span>
-                <i class="fa-solid fa-chevron-down hor-plegable-flecha" aria-hidden="true"></i>
-            </summary>
-            <div class="hor-plegable-cuerpo">
-                <div class="asig-segmentos hor-modo" role="group" aria-labelledby="horEtiquetaAjuste">
-                    <button type="button" class="asig-segmento" data-hor-modo="extender" aria-pressed="true">
-                        <i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Extender</button>
-                    <button type="button" class="asig-segmento" data-hor-modo="quitar" aria-pressed="false">
-                        <i class="fa-solid fa-arrow-down" aria-hidden="true"></i> Quitar</button>
-                </div>
-                <div class="hor-ajustes">
-                    <span class="hor-ajustes-nombre">Ajustar por minutos</span>
-                    <div class="hor-ajustes-botones">${AJUSTES_MINUTOS.map(htmlBotonAjuste).join('')}</div>
-                    <span class="hor-ajustes-nombre">Ajustar por horas</span>
-                    <div class="hor-ajustes-botones">${AJUSTES_HORAS.map(htmlBotonAjuste).join('')}</div>
-                </div>
-            </div>
-        </details>`;
-}
-
 function htmlColumna(cual: Cual): string {
     const inicio = cual === 'inicio';
     return `
@@ -196,7 +159,6 @@ function htmlColumna(cual: Cual): string {
             </div>
             <div class="hor-controles">${htmlControlesHora(cual)}</div>
             <p class="hor-ayuda" id="horAyuda-${cual}" aria-live="polite"></p>
-            ${inicio ? '' : htmlAjustes()}
         </div>`;
 }
 
@@ -325,11 +287,6 @@ function htmlAlerta(mensaje: string): string {
     return `<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(mensaje)}`;
 }
 
-function textoAjuste(minutos: number): string {
-    const horas = minutos / 60;
-    return Number.isInteger(horas) ? `${horas} ${horas === 1 ? 'hora' : 'horas'}` : `${minutos} minutos`;
-}
-
 function pintarFormulario(soloLectura: boolean): void {
     const fecha = evento?.fecha ?? null;
     const h = edicion[activa];
@@ -362,26 +319,6 @@ function pintarFormulario(soloLectura: boolean): void {
     const visible = problema && (iguales || marcarFaltantes) ? problema : null;
     ponerHtml($('horAyuda-inicio'), visible?.campo === 'inicio' ? htmlAlerta(visible.mensaje) : '');
     ponerHtml($('horAyuda-fin'), visible?.campo === 'fin' ? htmlAlerta(visible.mensaje) : '');
-
-    // Ajustes rápidos
-    raiz.querySelectorAll<HTMLButtonElement>('[data-hor-modo]').forEach((b) => {
-        b.setAttribute('aria-pressed', String(b.dataset.horModo === modo));
-        b.disabled = soloLectura;
-    });
-    const signo = modo === 'extender' ? 1 : -1;
-    raiz.querySelectorAll<HTMLButtonElement>('[data-hor-ajuste]').forEach((b) => {
-        const minutos = Number(b.dataset.horAjuste);
-        const posible = ajustarDuracion(h, signo * minutos) !== null;
-        b.disabled = soloLectura || !posible;
-        b.setAttribute('aria-label', `${modo === 'extender' ? 'Extender' : 'Quitar'} ${textoAjuste(minutos)}`);
-        b.title = posible || soloLectura
-            ? ''
-            : h.inicio === null
-                ? 'Primero elige la hora de inicio.'
-                : modo === 'extender'
-                    ? `La duración no puede pasar de ${formatearDuracion(DURACION_MAXIMA)}.`
-                    : 'La duración no puede quedar en cero ni ser negativa.';
-    });
 
     // Desde / Hasta de lo que se está editando
     ponerHtml($('horDesde'), htmlMomento(fecha, h.inicio));
@@ -679,15 +616,6 @@ raiz.addEventListener('click', (ev) => {
         void cargar();
     } else if (boton.dataset.horActividad) {
         cambiarActividad(boton.dataset.horActividad as Etapa);
-    } else if (boton.dataset.horModo) {
-        modo = boton.dataset.horModo as Modo;
-        pintar();
-    } else if (boton.dataset.horAjuste) {
-        const minutos = Number(boton.dataset.horAjuste) * (modo === 'extender' ? 1 : -1);
-        const ajustado = ajustarDuracion(edicion[activa], minutos);
-        if (ajustado) edicion = { ...edicion, [activa]: ajustado };
-        error = null;
-        pintar();
     } else if (boton.matches('[data-hor-actualizar]')) {
         aplicar([activa]);
     } else if (boton.matches('[data-hor-aplicar-todas]')) {
@@ -735,7 +663,6 @@ export function abrirHorarios(id: number, opts: OpcionesHorarios): void {
     asignados = mismoParaTodas(VACIO);
     edicion = mismoParaTodas(VACIO);
     activa = ORDEN_ACTIVIDADES[0];
-    modo = 'extender';
     marcarFaltantes = false;
     guardando = false;
     error = null;

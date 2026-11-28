@@ -1,7 +1,7 @@
-// Pruebas de la pestaña Horarios del panel del evento: cálculo de horarios (duración, eventos que
-// terminan al día siguiente, ajustes rápidos), horario de cada actividad (estado, contador, cambios
-// sin aplicar), qué se guarda con "Guardar y continuar" y el borrador. Son funciones puras: no
-// necesitan navegador ni servidor.
+// Pruebas de la pestaña Horarios del panel del evento: cálculo de horarios (duración y eventos que
+// terminan al día siguiente), horario de cada actividad (estado, contador, cambios sin aplicar), qué
+// se guarda con "Guardar y continuar" y el borrador. Son funciones puras: no necesitan navegador ni
+// servidor.
 //
 // Ejecutar:  npm run test --workspace apps/web
 
@@ -10,9 +10,6 @@ import { describe, it } from 'node:test';
 import {
     a12Horas,
     actividadesDistintas,
-    AJUSTES_HORAS,
-    AJUSTES_MINUTOS,
-    ajustarDuracion,
     aHora,
     aMinutos,
     cambiarFin,
@@ -22,7 +19,6 @@ import {
     duracion,
     DURACION_MAXIMA,
     estadoDeActividad,
-    etiquetaAjuste,
     evaluarGuardado,
     fechaDeFin,
     formatearDuracion,
@@ -134,56 +130,6 @@ describe('duración y eventos que terminan al día siguiente', () => {
         assert.equal(duracion(h(null, '01:00')), null);
         assert.equal(fechaDeFin('2026-11-29', h('21:00', null)), null);
         assert.equal(terminaAlDiaSiguiente(h(null, '01:00')), false);
-    });
-});
-
-describe('ajustes rápidos: Extender y Quitar desde el inicio', () => {
-    it('extender mueve la hora de finalización y conserva el inicio', () => {
-        assert.deepEqual(horas(ajustarDuracion(h('21:00', '01:00'), 30)), ['21:00', '01:30']);
-        assert.deepEqual(horas(ajustarDuracion(h('21:00', '01:00'), 5 * 60)), ['21:00', '06:00']);
-    });
-
-    it('extender puede pasar la medianoche y quitar puede devolverlo al mismo día', () => {
-        const extendido = ajustarDuracion(h('21:00', '23:30'), 60) as Horario;
-        assert.deepEqual(horas(extendido), ['21:00', '00:30']);
-        assert.equal(terminaAlDiaSiguiente(extendido), true);
-        assert.equal(fechaDeFin('2026-11-29', extendido), '2026-11-30');
-
-        const acortado = ajustarDuracion(h('21:00', '01:00'), -3 * 60) as Horario;
-        assert.deepEqual(horas(acortado), ['21:00', '22:00']);
-        assert.equal(terminaAlDiaSiguiente(acortado), false);
-        assert.equal(fechaDeFin('2026-11-29', acortado), '2026-11-29');
-    });
-
-    it('la duración cambia exactamente lo que dice cada botón, y extender y quitar se anulan', () => {
-        const base = h('21:00', '01:00');
-        for (const minutos of [...AJUSTES_MINUTOS, ...AJUSTES_HORAS]) {
-            const extendido = ajustarDuracion(base, minutos) as Horario;
-            assert.equal(duracion(extendido), 240 + minutos, `+${minutos}`);
-            assert.deepEqual(ajustarDuracion(extendido, -minutos), base, `±${minutos}`);
-        }
-    });
-
-    it('quitar no deja la duración en cero ni negativa', () => {
-        assert.equal(ajustarDuracion(h('21:00', '01:00'), -4 * 60), null); // quedaría en 0
-        assert.equal(ajustarDuracion(h('21:00', '01:00'), -5 * 60), null); // quedaría negativa
-        assert.equal(ajustarDuracion(h('21:00', '21:05'), -5), null);
-        assert.equal(duracion(ajustarDuracion(h('21:00', '21:10'), -5) as Horario), 5);
-    });
-
-    it('extender no pasa de 23 h 59 min (la hora de fin no puede volver a la de inicio)', () => {
-        const casiUnDia = { inicio: m('21:00'), fin: m('20:55') }; // 23 h 55 min
-        assert.equal(duracion(casiUnDia), 1435);
-        assert.equal(ajustarDuracion(casiUnDia, 5), null);
-        assert.equal(ajustarDuracion(h('21:00', '17:00'), 5 * 60), null); // 20 h + 5 h
-        assert.equal(duracion(ajustarDuracion(h('21:00', '17:00'), 3 * 60) as Horario), 23 * 60);
-        assert.equal(formatearDuracion(DURACION_MAXIMA), '23 h 59 min');
-    });
-
-    it('sin hora de finalización, extender cuenta desde el inicio; sin inicio no se puede ajustar', () => {
-        assert.deepEqual(horas(ajustarDuracion(h('21:00', null), 4 * 60)), ['21:00', '01:00']);
-        assert.equal(ajustarDuracion(h('21:00', null), -60), null);
-        assert.equal(ajustarDuracion(h(null, '01:00'), 60), null);
     });
 });
 
@@ -310,14 +256,13 @@ describe('formatos de la pantalla', () => {
         assert.equal(formatearDuracion(1), '1 minuto');
         assert.equal(formatearDuracion(270), '4 h 30 min');
         assert.equal(formatearDuracion(duracion(h('08:08', '14:12')) as number), '6 h 4 min');
+        assert.equal(formatearDuracion(DURACION_MAXIMA), '23 h 59 min');
     });
 
-    it('fecha sin día de la semana y texto de los botones de ajuste', () => {
+    it('fecha sin día de la semana', () => {
         assert.equal(formatearFechaMedia('2026-11-29'), '29 nov. 2026');
         assert.equal(formatearFechaMedia('2027-01-01'), '1 ene. 2027');
         assert.equal(formatearFechaMedia('2026-09-05'), '5 sept. 2026');
-        assert.deepEqual([...AJUSTES_MINUTOS].map(etiquetaAjuste), ['5 min', '10 min', '15 min', '30 min', '45 min']);
-        assert.deepEqual(AJUSTES_HORAS.map(etiquetaAjuste), ['1 h', '2 h', '3 h', '4 h', '5 h']);
     });
 });
 

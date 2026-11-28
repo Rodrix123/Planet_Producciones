@@ -376,127 +376,6 @@
     display: none;
 }
 
-/* ----- Ajustes rápidos de la duración, plegados bajo la hora de finalización ----- */
-.hor-plegable {
-    margin-top: 0.6rem;
-    padding-left: 2rem;
-}
-
-.hor-plegable > summary {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.3rem 0.1rem;
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: var(--orange-text);
-    list-style: none;
-    border-radius: 8px;
-    cursor: pointer;
-}
-
-.hor-plegable > summary::-webkit-details-marker {
-    display: none;
-}
-
-.hor-plegable > summary:hover span {
-    text-decoration: underline;
-}
-
-.hor-plegable > summary:focus-visible {
-    outline: 2px solid var(--orange-main);
-    outline-offset: 2px;
-}
-
-.hor-plegable-flecha {
-    font-size: 0.7rem;
-    transition: transform 0.15s;
-}
-
-.hor-plegable[open] .hor-plegable-flecha {
-    transform: rotate(180deg);
-}
-
-.hor-plegable-cuerpo {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    margin-top: 0.6rem;
-    padding: 0.9rem 1rem;
-    background: var(--hor-calido);
-    border: 1px solid var(--hor-borde-suave);
-    border-radius: 14px;
-}
-
-.hor-modo {
-    align-self: flex-start;
-}
-
-.hor-modo .asig-segmento {
-    height: 2.3rem;
-    padding: 0 1.1rem;
-    font-size: 0.88rem;
-}
-
-.hor-modo .asig-segmento:disabled {
-    cursor: not-allowed;
-    opacity: 0.6;
-}
-
-.hor-ajustes {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.4rem;
-}
-
-.hor-ajustes-nombre {
-    font-size: 0.85rem;
-    color: var(--asig-tenue);
-}
-
-.hor-ajustes-nombre:not(:first-child) {
-    margin-top: 0.35rem;
-}
-
-.hor-ajustes-botones {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-}
-
-.hor-ajuste {
-    min-width: 4.8rem;
-    height: 2.3rem;
-    padding: 0 0.9rem;
-    font: inherit;
-    font-size: 0.88rem;
-    font-weight: 700;
-    white-space: nowrap;
-    color: var(--text-light);
-    background: var(--asig-superficie);
-    border: 1px solid var(--asig-borde-fuerte);
-    border-radius: 999px;
-    cursor: pointer;
-    transition: background 0.15s, border-color 0.15s, color 0.15s;
-}
-
-.hor-ajuste:hover:not(:disabled),
-.hor-ajuste:active:not(:disabled) {
-    color: var(--ink);
-    background: var(--orange-main);
-    border-color: var(--orange-main);
-}
-
-.hor-ajuste:focus-visible {
-    outline: 2px solid var(--orange-main);
-    outline-offset: 2px;
-}
-
-.hor-ajuste:disabled {
-    cursor: not-allowed;
-    opacity: 0.4;
-}
-
 /* ----- Barra Desde / Hasta con la acción de la actividad ----- */
 .hor-barra {
     display: flex;
@@ -789,9 +668,7 @@
     .hor-actividad,
     .hor-select select,
     .hor-btn-primario,
-    .hor-btn-sec,
-    .hor-ajuste,
-    .hor-plegable-flecha {
+    .hor-btn-sec {
         transition: none;
     }
 }
@@ -803,13 +680,6 @@
         position: sticky;
         bottom: 0.75rem;
         z-index: 4;
-    }
-}
-
-/* Extender/Quitar: dos botones iguales (eventos.css pone tres columnas a .asig-segmentos). */
-@media (max-width: 640px) {
-    .hor-modo.asig-segmentos {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
@@ -828,8 +698,7 @@
 /* Columnas angostas: los controles ya no se sangran bajo el título. */
 @container horarios (max-width: 900px) {
     .hor-controles,
-    .hor-ayuda,
-    .hor-plegable {
+    .hor-ayuda {
         padding-left: 0;
     }
 }
