@@ -138,7 +138,7 @@
         linear-gradient(180deg, #fff0e4 0%, rgba(255, 244, 236, 0.35) 100%);
 }
 
-/* ----- Pestañas de actividad: Carga, Desmonte y Organización ----- */
+/* ----- Pestañas de actividad: Carga, Organización y Desmonte ----- */
 .hor-actividades {
     display: inline-flex;
     max-width: 100%;
@@ -493,15 +493,6 @@
 .hor-btn-sec:disabled {
     cursor: not-allowed;
     opacity: 0.5;
-}
-
-/* "Aplicar a todas": secundaria y más pequeña, para no competir con "Actualizar horario". */
-.hor-btn-todas {
-    padding: 0 1.15rem;
-    font-size: 1rem;
-    color: var(--orange-text);
-    border-color: var(--hor-borde);
-    box-shadow: none;
 }
 
 .hor-btn-cancelar {
@@ -909,7 +900,6 @@
         width: 100%;
     }
 
-    .hor-barra-acciones .hor-btn-primario,
     .hor-btn-guardar {
         order: -1;
     }

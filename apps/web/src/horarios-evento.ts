@@ -1,10 +1,10 @@
 // Pestaña Horarios del panel del evento (panel-evento.ts).
 //
-// Horario de cada actividad del evento, una por pestaña (Carga, Desmonte y Organización): se eligen
+// Horario de cada actividad del evento, una por pestaña (Carga, Organización y Desmonte): se eligen
 // la hora de inicio y la de finalización, "Actualizar horario" las aplica a la actividad y la tabla
 // "Horarios asignados" y el contador del encabezado cambian al instante. Lo que se edita en cada
-// pestaña se conserva al pasar a otra; "Aplicar a todas" usa el mismo horario en las tres. Los
-// cálculos (duración, medianoche y qué se puede guardar) están en shared/horarioEvento.ts.
+// pestaña se conserva al pasar a otra. Los cálculos (duración, medianoche y qué se puede guardar)
+// están en shared/horarioEvento.ts.
 //
 // Guardado: hoy la base tiene un solo horario por evento (su hora de inicio y events.hora_fin), el
 // mismo para las tres actividades. Si las tres comparten horario y empiezan a la hora del evento,
@@ -35,7 +35,6 @@ import {
     formatearHora12,
     mismoHorario,
     mismoParaTodas,
-    ORDEN_ACTIVIDADES,
     problemaDelHorario,
     terminaAlDiaSiguiente,
     type Horario,
@@ -86,7 +85,7 @@ let guardado: Horario = VACIO;
 let asignados: HorariosPorActividad = mismoParaTodas(VACIO);
 /** Lo que se está editando en la pestaña de cada actividad; se conserva al cambiar de pestaña. */
 let edicion: HorariosPorActividad = mismoParaTodas(VACIO);
-let activa: Etapa = ORDEN_ACTIVIDADES[0];
+let activa: Etapa = ETAPAS[0];
 /** Tras pulsar "Actualizar horario" con un horario incompleto se señala la hora que falta. */
 let marcarFaltantes = false;
 let guardando = false;
@@ -178,7 +177,7 @@ function htmlFormulario(): string {
         <section class="hor-card hor-config" aria-label="Configuración de horarios">
             <div class="hor-card-cabeza">
                 <div class="hor-actividades" role="tablist" aria-label="Actividad">
-                    ${ORDEN_ACTIVIDADES.map(htmlPestanaActividad).join('')}
+                    ${ETAPAS.map(htmlPestanaActividad).join('')}
                 </div>
             </div>
 
@@ -195,9 +194,6 @@ function htmlFormulario(): string {
                 <span class="hor-barra-divisor" aria-hidden="true"></span>
                 <p class="hor-barra-dato"><strong>Hasta:</strong> <span id="horHasta"></span></p>
                 <div class="hor-barra-acciones">
-                    <button type="button" class="hor-btn-sec hor-btn-todas" data-hor-aplicar-todas
-                        aria-label="Aplicar este horario a ${esc(ORDEN_ACTIVIDADES.map((e) => ETAPA_INFO[e].nombre).join(', '))}">
-                        <i class="fa-solid fa-layer-group" aria-hidden="true"></i> Aplicar a todas</button>
                     <button type="button" class="hor-btn-primario" data-hor-actualizar>Actualizar horario</button>
                 </div>
             </div>
@@ -330,18 +326,12 @@ function pintarFormulario(soloLectura: boolean): void {
         actualizar.disabled = soloLectura || guardando || aplicado;
         actualizar.title = aplicado && !soloLectura ? `El horario de ${ETAPA_INFO[activa].nombre} ya está actualizado.` : '';
     }
-    const todas = raiz.querySelector<HTMLButtonElement>('[data-hor-aplicar-todas]');
-    if (todas) {
-        const yaEnTodas = ETAPAS.every((e) => mismoHorario(asignados[e], h) && mismoHorario(edicion[e], h));
-        todas.disabled = soloLectura || guardando || yaEnTodas;
-        todas.title = yaEnTodas && !soloLectura ? 'Las tres actividades ya tienen este horario.' : '';
-    }
 }
 
 /** Tabla "Horarios asignados": lo aplicado a cada actividad, con guion donde no hay información. */
 function pintarTabla(): void {
     const fecha = evento?.fecha ?? null;
-    const filas = ORDEN_ACTIVIDADES.map((etapa) => {
+    const filas = ETAPAS.map((etapa) => {
         const h = asignados[etapa];
         const { nombre, icono } = ETAPA_INFO[etapa];
         const asignado = estadoDeActividad(h) === 'asignado';
@@ -382,7 +372,7 @@ function pintarPie(soloLectura: boolean): void {
         const [clase, icono, texto] = soloLectura
             ? ['pendiente', 'fa-lock', evento?.motivo?.mensaje ?? 'Este horario ya no se puede modificar.']
             : resultado.estado === 'listo'
-                ? ['listo', 'fa-circle-check', 'Al guardar se actualiza la hora de finalización del evento para Carga, Desmonte y Organización.']
+                ? ['listo', 'fa-circle-check', 'Al guardar se actualiza la hora de finalización del evento para Carga, Organización y Desmonte.']
                 : resultado.estado === 'sin-cambios'
                     ? ['', 'fa-circle-check', 'Los horarios son los que ya tiene guardados el evento.']
                     : ['pendiente', 'fa-circle-info', resultado.mensaje];
@@ -442,7 +432,7 @@ function iniciarFormulario(e: EventoDto): void {
         if (delBorrador) asignados[etapa] = { ...delBorrador };
     }
     edicion = { ...asignados };
-    activa = ORDEN_ACTIVIDADES[0];
+    activa = ETAPAS[0];
     marcarFaltantes = false;
     borradorGuardadoEn = borrador?.guardadoEn ?? null;
     $('horContenido')!.innerHTML = htmlFormulario();
@@ -492,8 +482,8 @@ function cambiarActividad(etapa: Etapa): void {
     pintar();
 }
 
-/** "Actualizar horario" (solo la actividad elegida) o "Aplicar a todas". */
-function aplicar(destino: readonly Etapa[]): void {
+/** "Actualizar horario": aplica lo editado a la actividad elegida. */
+function actualizarHorario(): void {
     const h = edicion[activa];
     const problema = problemaDelHorario(h);
     if (problema) {
@@ -503,15 +493,10 @@ function aplicar(destino: readonly Etapa[]): void {
         return;
     }
     marcarFaltantes = false;
-    for (const etapa of destino) {
-        asignados = { ...asignados, [etapa]: h };
-        edicion = { ...edicion, [etapa]: h };
-    }
+    asignados = { ...asignados, [activa]: h };
     error = null;
     pintar();
-    opciones.avisar(destino.length === 1
-        ? `Horario de ${ETAPA_INFO[activa].nombre} actualizado.`
-        : 'Horario aplicado a Carga, Desmonte y Organización.');
+    opciones.avisar(`Horario de ${ETAPA_INFO[activa].nombre} actualizado.`);
 }
 
 function descartarBorrador(): void {
@@ -617,9 +602,7 @@ raiz.addEventListener('click', (ev) => {
     } else if (boton.dataset.horActividad) {
         cambiarActividad(boton.dataset.horActividad as Etapa);
     } else if (boton.matches('[data-hor-actualizar]')) {
-        aplicar([activa]);
-    } else if (boton.matches('[data-hor-aplicar-todas]')) {
-        aplicar(ETAPAS);
+        actualizarHorario();
     } else if (boton.matches('[data-hor-cancelar]')) {
         opciones.alCancelar();
     } else if (boton.matches('[data-hor-descartar]')) {
@@ -633,8 +616,8 @@ raiz.addEventListener('click', (ev) => {
 raiz.addEventListener('keydown', (ev) => {
     const boton = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-hor-actividad]');
     if (!boton) return;
-    const actual = ORDEN_ACTIVIDADES.indexOf(boton.dataset.horActividad as Etapa);
-    const total = ORDEN_ACTIVIDADES.length;
+    const actual = ETAPAS.indexOf(boton.dataset.horActividad as Etapa);
+    const total = ETAPAS.length;
     const destino =
         ev.key === 'ArrowRight' ? (actual + 1) % total
             : ev.key === 'ArrowLeft' ? (actual - 1 + total) % total
@@ -643,8 +626,8 @@ raiz.addEventListener('keydown', (ev) => {
                         : -1;
     if (destino < 0) return;
     ev.preventDefault();
-    cambiarActividad(ORDEN_ACTIVIDADES[destino]);
-    $(`horPestana-${ORDEN_ACTIVIDADES[destino]}`)?.focus();
+    cambiarActividad(ETAPAS[destino]);
+    $(`horPestana-${ETAPAS[destino]}`)?.focus();
 });
 
 raiz.addEventListener('change', (ev) => {
@@ -662,7 +645,7 @@ export function abrirHorarios(id: number, opts: OpcionesHorarios): void {
     guardado = VACIO;
     asignados = mismoParaTodas(VACIO);
     edicion = mismoParaTodas(VACIO);
-    activa = ORDEN_ACTIVIDADES[0];
+    activa = ETAPAS[0];
     marcarFaltantes = false;
     guardando = false;
     error = null;

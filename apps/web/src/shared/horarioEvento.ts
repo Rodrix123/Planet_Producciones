@@ -9,9 +9,6 @@
 import { ETAPA_INFO, ETAPAS, type Etapa } from './etapasPersonal';
 import { unirNombres } from './listaPersonal';
 
-/** Orden de las actividades en la pestaña Horarios (el del diseño): Carga, Desmonte y Organización. */
-export const ORDEN_ACTIVIDADES: readonly Etapa[] = ['carga', 'desmonte', 'organizacion'];
-
 export const MINUTOS_DIA = 24 * 60;
 /** La duración va de 1 minuto a 23 h 59 min: el fin es una hora del día distinta de la de inicio. */
 export const DURACION_MAXIMA = MINUTOS_DIA - 1;
@@ -119,7 +116,7 @@ export const mismoHorario = (a: Horario, b: Horario): boolean => a.inicio === b.
 
 // ---------- Horario de cada actividad ----------
 
-/** Horario de Carga, Desmonte y Organización. */
+/** Horario de Carga, Organización y Desmonte. */
 export type HorariosPorActividad = Record<Etapa, Horario>;
 
 /** El mismo horario para las tres actividades (así guarda hoy la base el horario del evento). */
@@ -137,14 +134,14 @@ export const estadoDeActividad = (h: Horario): EstadoAsignacion => (horarioRegis
 /** Cuántas actividades tienen su horario asignado (el contador "2 de 3 asignados"). */
 export const contarAsignadas = (horarios: HorariosPorActividad): number => ETAPAS.filter((e) => horarioRegistrado(horarios[e])).length;
 
-/** Actividades cuyo horario es distinto en `a` y en `b`, en el orden de la pestaña. */
+/** Actividades cuyo horario es distinto en `a` y en `b`, en su orden (Carga, Organización, Desmonte). */
 export function actividadesDistintas(a: HorariosPorActividad, b: HorariosPorActividad): Etapa[] {
-    return ORDEN_ACTIVIDADES.filter((e) => !mismoHorario(a[e], b[e]));
+    return ETAPAS.filter((e) => !mismoHorario(a[e], b[e]));
 }
 
-/** "Carga y Organización", en el orden de la pestaña. */
+/** "Carga y Organización", en su orden. */
 export function nombresDeActividades(etapas: readonly Etapa[]): string {
-    return unirNombres(ORDEN_ACTIVIDADES.filter((e) => etapas.includes(e)).map((e) => ETAPA_INFO[e].nombre));
+    return unirNombres(ETAPAS.filter((e) => etapas.includes(e)).map((e) => ETAPA_INFO[e].nombre));
 }
 
 /**
@@ -201,7 +198,7 @@ export function evaluarGuardado(horarios: HorariosPorActividad, guardado: Horari
     if (sinAplicar.length > 0) return { estado: 'invalido', mensaje: mensajeSinAplicar(sinAplicar) };
     if (ETAPAS.every((e) => mismoHorario(horarios[e], guardado))) return { estado: 'sin-cambios' };
 
-    const sinAsignar = ORDEN_ACTIVIDADES.filter((e) => !horarioRegistrado(horarios[e]));
+    const sinAsignar = ETAPAS.filter((e) => !horarioRegistrado(horarios[e]));
     if (sinAsignar.length > 0) return { estado: 'borrador', mensaje: mensajeSinAsignar(sinAsignar) };
 
     const comun = horarios[ETAPAS[0]];

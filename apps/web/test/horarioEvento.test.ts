@@ -32,7 +32,6 @@ import {
     mensajeSinAsignar,
     mismoParaTodas,
     nombresDeActividades,
-    ORDEN_ACTIVIDADES,
     problemaDelHorario,
     sumarDias,
     terminaAlDiaSiguiente,
@@ -163,10 +162,6 @@ const por = (cambios: Partial<Record<'carga' | 'organizacion' | 'desmonte', [str
 };
 
 describe('horario de cada actividad', () => {
-    it('las pestañas van en el orden del diseño: Carga, Desmonte y Organización', () => {
-        assert.deepEqual(ORDEN_ACTIVIDADES, ['carga', 'desmonte', 'organizacion']);
-    });
-
     it('el mismo horario para las tres actividades son copias: cambiar una no cambia las otras', () => {
         const horarios = mismoParaTodas(h('21:00', '01:00'));
         horarios.carga.fin = m('02:00');
@@ -189,13 +184,13 @@ describe('horario de cada actividad', () => {
         assert.equal(contarAsignadas(por({ desmonte: [null, '17:30'] }, h('21:00', '01:00'))), 2);
     });
 
-    it('las actividades con cambios se listan en el orden de la pestaña y se nombran juntas', () => {
+    it('las actividades con cambios se listan en su orden (Carga, Organización, Desmonte) y se nombran juntas', () => {
         const base = mismoParaTodas(h('21:00', '01:00'));
         const editado = por({ organizacion: ['20:00', '00:00'], carga: ['08:00', '12:00'] }, h('21:00', '01:00'));
         assert.deepEqual(actividadesDistintas(editado, base), ['carga', 'organizacion']);
         assert.deepEqual(actividadesDistintas(base, base), []);
         assert.equal(nombresDeActividades(['organizacion', 'carga']), 'Carga y Organización');
-        assert.equal(nombresDeActividades(['organizacion', 'desmonte', 'carga']), 'Carga, Desmonte y Organización');
+        assert.equal(nombresDeActividades(['organizacion', 'desmonte', 'carga']), 'Carga, Organización y Desmonte');
     });
 
     it('"Actualizar horario" pide lo que falta, junto a la hora que corresponde', () => {
@@ -229,7 +224,7 @@ describe('"Guardar y continuar": qué se puede guardar', () => {
             evaluarGuardado(por({ carga: ['21:00', '02:00'] }, h('21:00', null)), h('21:00', null), []),
             { estado: 'borrador', mensaje: mensajeSinAsignar(['desmonte', 'organizacion']) }
         );
-        assert.match(mensajeSinAsignar(['desmonte', 'organizacion']), /^Desmonte y Organización siguen sin asignar/);
+        assert.match(mensajeSinAsignar(['desmonte', 'organizacion']), /^Organización y Desmonte siguen sin asignar/);
         assert.match(mensajeSinAsignar(['organizacion']), /^Organización sigue sin asignar/);
         assert.deepEqual(
             evaluarGuardado(mismoParaTodas(h('20:00', '00:00')), guardado, []),
