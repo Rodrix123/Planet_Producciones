@@ -3,7 +3,7 @@
 
 import './style.css';
 import './landing.css';
-import { apiFetch, exigirSesion, rutaPanelPorRol } from './shared/api';
+import { apiFetch, cerrarSesion, conManejoDeErrores, exigirSesion, rutaPanelPorRol } from './shared/api';
 
 document.addEventListener('DOMContentLoaded', async () => {
     const sesion = await exigirSesion();
@@ -20,7 +20,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const btn = document.getElementById('btnCambiarPassword') as HTMLButtonElement;
     const statusMsg = document.getElementById('cambiarPasswordStatusMsg') as HTMLElement;
     const statusText = document.getElementById('cambiarPasswordStatusText') as HTMLElement;
-    const linkCerrarSesion = document.getElementById('linkCerrarSesion') as HTMLAnchorElement;
 
     // Muestra un aviso bajo el formulario (en rojo si es un error).
     function mostrarMensaje(texto: string, esError: boolean) {
@@ -30,11 +29,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // Permite salir sin cambiar la contraseña.
-    linkCerrarSesion.addEventListener('click', async (e) => {
-        e.preventDefault();
-        await apiFetch('/api/auth/logout', { method: 'POST' });
-        window.location.href = 'login.html';
-    });
+    document.getElementById('btnLogout')?.addEventListener('click', conManejoDeErrores(cerrarSesion));
 
     // Revisa que la confirmación coincida y que la nueva tenga al menos 8 caracteres antes de enviarla.
     form.addEventListener('submit', async (e) => {
