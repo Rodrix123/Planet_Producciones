@@ -23,9 +23,6 @@
             <a href="inventario.html" class="rail-item active"><i class="fa-solid fa-boxes-stacked"></i><span>Inventario</span></a>
         </nav>
         <a href="cambiar-password.html" class="rail-item"><i class="fa-solid fa-key"></i><span>Contraseña</span></a>
-        <button type="button" id="btnLogout" class="rail-item rail-logout">
-            <i class="fa-solid fa-right-from-bracket"></i><span>Salir</span>
-        </button>
     </aside>
 
     <main class="panel-main">
@@ -36,9 +33,14 @@
                 <h1 id="titulo">Elemento</h1>
                 <p id="subtitulo" class="inv-subtitulo" hidden></p>
             </div>
-            <div class="panel-search">
-                <i class="fa-solid fa-magnifying-glass"></i>
-                <input type="search" id="buscador" placeholder="Buscar por código de barras" aria-label="Buscar por código de barras">
+            <div class="panel-acciones">
+                <div class="panel-search">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="search" id="buscador" placeholder="Buscar por código de barras" aria-label="Buscar por código de barras">
+                </div>
+                <button type="button" id="btnLogout" class="back-home-btn panel-logout-btn">
+                    <i class="fa-solid fa-right-from-bracket"></i> Cerrar sesión
+                </button>
             </div>
         </header>
 

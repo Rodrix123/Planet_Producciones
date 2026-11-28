@@ -126,6 +126,12 @@
     border-color: var(--orange-main);
 }
 
+/* Junto a "Cerrar sesión" el buscador conserva su ancho: un porcentaje lo encogería. */
+.panel-acciones .panel-search {
+    width: 320px;
+    max-width: 100%;
+}
+
 .panel-estado {
     padding: 2rem;
     text-align: center;
@@ -522,11 +528,6 @@
     .panel-main {
         padding: 1rem;
     }
-}
-
-.rail-logout {
-    margin-top: auto;
-    width: 100%;
 }
 
 /* ---------- CRUD: botones, formularios y ventana emergente ---------- */

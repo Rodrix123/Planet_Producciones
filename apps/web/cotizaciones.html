@@ -30,9 +30,6 @@
             <a href="inventario.html" class="rail-item"><i class="fa-solid fa-boxes-stacked"></i><span>Inventario</span></a>
         </nav>
         <a href="cambiar-password.html" class="rail-item"><i class="fa-solid fa-key"></i><span>Contraseña</span></a>
-        <button type="button" id="btnLogout" class="rail-item rail-logout">
-            <i class="fa-solid fa-right-from-bracket"></i><span>Salir</span>
-        </button>
     </aside>
 
     <main class="panel-main panel-main-wide">
@@ -41,7 +38,12 @@
                 <h2>Cotizaciones pendientes</h2>
                 <p>Revisa, ajusta y finaliza las cotizaciones que llegan desde el cotizador. Al exportarlas pasan a "Eventos en proceso".</p>
             </div>
-            <a href="panel-admin.html" class="back-home-btn"><i class="fa-solid fa-arrow-left"></i> Volver al panel</a>
+            <div class="panel-acciones">
+                <a href="panel-admin.html" class="back-home-btn"><i class="fa-solid fa-arrow-left"></i> Volver al panel</a>
+                <button type="button" id="btnLogout" class="back-home-btn panel-logout-btn">
+                    <i class="fa-solid fa-right-from-bracket"></i> Cerrar sesión
+                </button>
+            </div>
         </div>
 
         <div id="listaCotizaciones" class="item-list"></div>

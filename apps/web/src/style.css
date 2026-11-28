@@ -133,6 +133,23 @@ header {
     transform: translateY(-1px);
 }
 
+/* "Cerrar sesión" de los paneles: .back-home-btn en un <button>. */
+.panel-logout-btn {
+    cursor: pointer;
+    font-family: inherit;
+}
+
+/* Esquina superior derecha de la cabecera de un panel: cerrar sesión y lo que la acompañe. */
+.panel-acciones {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-left: auto;
+    min-width: 0;
+}
+
 main {
     max-width: 1400px;
     margin: 1.5rem auto;

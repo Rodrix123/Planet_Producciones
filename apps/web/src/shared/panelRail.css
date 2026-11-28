@@ -81,11 +81,6 @@
     pointer-events: none;
 }
 
-.rail-logout {
-    margin-top: auto;
-    width: 100%;
-}
-
 @media (max-width: 700px) {
     .panel-rail {
         width: 72px;
@@ -773,6 +768,12 @@
     flex-wrap: wrap;
     gap: 1.25rem;
     margin-bottom: 2rem;
+}
+
+/* El título se encoge antes de empujar los botones debajo de un subtítulo largo. */
+.page-header > div:first-child {
+    flex: 1 1 20rem;
+    min-width: 0;
 }
 
 .page-header h2 {
