@@ -2,10 +2,10 @@
 // pública lleva <body class="sitio-body" data-pagina="..."> con dos contenedores
 // vacíos (#sitio-header y #sitio-footer) y llama a montarSitio().
 
-import '@fontsource/tenor-sans/latin-400.css';
-import '@fontsource/tenor-sans/latin-ext-400.css';
-import '@fontsource-variable/hanken-grotesk/wght.css';
+// Las letras de la marca llegan con style.css (shared/base.css), igual que en los paneles.
 import '../style.css';
+// Listas desplegables con el diseño del sitio (en vez de la ventana gris del sistema).
+import './listaDesplegable';
 import '../sitio.css';
 
 // Páginas públicas; la actual se marca en el menú.

@@ -3,6 +3,8 @@
 
 import './style.css';
 import './landing.css';
+// Listas desplegables con el diseño del sitio.
+import './shared/listaDesplegable';
 import { apiFetch, exigirSesion, rutaPanelPorRol } from './shared/api';
 
 document.addEventListener('DOMContentLoaded', async () => {

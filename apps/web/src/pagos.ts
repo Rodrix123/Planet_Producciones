@@ -2,10 +2,7 @@ import './style.css';
 import './panel.css';
 import './eventos.css';
 import './pagos.css';
-// Letras de la página principal: Tenor Sans en títulos y Hanken Grotesk en el texto.
-import '@fontsource/tenor-sans/latin-400.css';
-import '@fontsource/tenor-sans/latin-ext-400.css';
-import '@fontsource-variable/hanken-grotesk/wght.css';
+// Las letras de la marca (Tenor Sans y Hanken Grotesk) llegan con style.css (shared/base.css).
 import { api } from './api';
 import { exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';

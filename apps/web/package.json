@@ -12,12 +12,22 @@
     "test": "node --import tsx --test test/consulta.test.ts"
   },
   "devDependencies": {
+    "autoprefixer": "^10.4.20",
     "tsx": "^4.15.0",
     "typescript": "^5.5.0",
     "vite": "^5.4.0"
   },
   "dependencies": {
-    "@fontsource-variable/hanken-grotesk": "^5.3.0",
+    "@fontsource/hanken-grotesk": "^5.3.0",
     "@fontsource/tenor-sans": "^5.3.0"
-  }
+  },
+  "browserslist": [
+    "> 0.3%",
+    "last 3 versions",
+    "iOS >= 13",
+    "Safari >= 13",
+    "Samsung >= 12",
+    "Firefox ESR",
+    "not dead"
+  ]
 }
