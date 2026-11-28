@@ -35,7 +35,8 @@
     height: 44px;
     width: auto;
     max-width: 60px;
-    object-fit: contain;
+    object-fit: cover;
+    border-radius: 50%;
 }
 
 .rail-nav {
@@ -81,6 +82,32 @@
 .rail-item[aria-disabled="true"] {
     opacity: 0.45;
     pointer-events: none;
+}
+
+/* Menú compacto en computador y tablet: todas las secciones quedan a la vista sin deslizar.
+   En celular manda shared/menuPanel.css. */
+@media (min-width: 768px) {
+    .panel-rail {
+        gap: 0.5rem;
+        padding-block: 0.6rem;
+    }
+
+    .panel-rail .rail-logo img {
+        height: 36px;
+    }
+
+    .panel-rail .rail-nav {
+        gap: 0.15rem;
+    }
+
+    .panel-rail .rail-item {
+        gap: 0.15rem;
+        padding-block: 0.3rem;
+    }
+
+    .panel-rail .rail-item i {
+        font-size: 1.05rem;
+    }
 }
 
 @media (max-width: 700px) {
@@ -618,8 +645,8 @@
     bottom: 1.5rem;
     left: 50%;
     transform: translate(-50%, 1rem);
-    padding: 0.75rem 1.25rem;
-    background: var(--bg-card);
+    padding: 0.5rem 0.75rem;
+    background: var(--emerald-green-soft);
     border: 1px solid var(--emerald-green);
     border-radius: 999px;
     color: var(--emerald-green);
@@ -638,6 +665,21 @@
 .toast.toast-error {
     border-color: var(--danger);
     color: var(--danger);
+    background: var(--danger-soft);
+}
+
+.toast.toast-error::before,
+.toast.toast-error::after {
+    content: '!';
+    font-weight: 700;
+}
+
+.toast.toast-error::before {
+    margin-right: 0.35em;
+}
+
+.toast.toast-error::after {
+    margin-left: 0.35em;
 }
 
 /* ---------- Filtros ---------- */
@@ -920,6 +962,37 @@
     font-size: 1.25rem;
     font-weight: 800;
     color: var(--emerald-green);
+}
+
+/* ---------- Inicio de la administradora: todos los menús a la vista, sin deslizar ---------- */
+.panel-inicio {
+    padding-block: 1rem;
+}
+
+.panel-inicio .panel-topbar {
+    margin-bottom: 0.5rem;
+}
+
+.panel-inicio-texto {
+    margin: 0 0 1rem;
+    font-size: 0.95rem;
+    color: var(--text-muted);
+}
+
+.panel-inicio .item-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+    gap: 0.75rem;
+}
+
+.panel-inicio .item-card {
+    flex-wrap: nowrap;
+    gap: 0.75rem;
+    padding: 0.8rem 1rem;
+}
+
+.panel-inicio .item-card-main h3 {
+    font-size: 1rem;
 }
 
 .empty-state {

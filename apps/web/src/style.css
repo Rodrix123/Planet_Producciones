@@ -18,6 +18,7 @@
     --forest-soft: #dbe7df;
     --champagne: #c9a45c;
     --danger: #b42318;
+    --danger-soft: hsla(3, 63%, 71%, 0.842);
 
     /* Alias heredados: el resto de hojas de estilo usan estos nombres. */
     --bg-dark: var(--paper);
@@ -29,6 +30,7 @@
     --text-light: var(--ink);
     --text-muted: var(--ink-soft);
     --emerald-green: #1d6b49;
+    --emerald-green-soft: hsla(154, 18%, 67%, 0.773);
 
     /* La letra (--font-body, --texto, --display) se define en shared/base.css. */
 }
@@ -1057,4 +1059,10 @@ footer {
     background-color: var(--ink) !important;
     color: var(--paper) !important;
     font-weight: 700 !important;
+}
+
+/* ---------- Títulos de las páginas internas (paneles) ---------- */
+body:is(.panel-body, .landing-body) :is(h1, h2),
+body.panel-body .detail-section :is(h3, h4) {
+    font-family: 'Mozilla Headline', var(--font-body);
 }

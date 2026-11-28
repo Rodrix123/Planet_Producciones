@@ -3,6 +3,7 @@
 
 import { esc } from './panelShell';
 import { apiFetch, type SesionActual } from './api';
+import { montarMenuCuenta } from './menuCuenta';
 // Menú ☰ en celular y listas desplegables con el diseño del sitio, en todos los paneles.
 import './menuPanel';
 import './listaDesplegable';

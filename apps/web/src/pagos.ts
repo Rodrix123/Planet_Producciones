@@ -314,7 +314,7 @@ function pasoIngreso(e: EventoPago, borrador: BorradorPago): void {
     abrirModal(`
         <button type="button" class="modal-cerrar pago-cerrar" id="pagoCerrar" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
         <h2>Registrar pago</h2>
-        ${resumenEvento(e)}
+        <div class="campo"><span>Información general</span>${resumenEvento(e)}</div>
         <label class="campo"><span>Monto a pagar</span>
             <input type="text" inputmode="decimal" id="pagoMonto" autocomplete="off" value="${esc(borrador.monto)}">
         </label>

@@ -382,7 +382,7 @@ function abrirModalCrearCuenta(): void {
         <label class="campo"><span>Nombre completo</span><input type="text" id="cNombre" placeholder="Ej. Juan Pérez"></label>
         <label class="campo"><span>Correo</span><input type="email" id="cCorreo" placeholder="correo@planetproducciones.com"></label>
         <label class="campo"><span>Teléfono (opcional)</span><input type="text" id="cTelefono" placeholder="+57 300 123 4567"></label>
-        <label class="campo"><span>Contraseña temporal</span><input type="text" id="cPassword" placeholder="Mínimo 8 caracteres"></label>
+        <label class="campo"><span>Contraseña temporal</span><input type="password" id="cPassword" placeholder="Mínimo 8 caracteres"></label>
         <label class="campo"><span>Rol</span>
             <select id="cRol">
                 ${roles.map(r => `<option value="${r.id}">${esc(tituloRol(r.nombre))}</option>`).join('')}
