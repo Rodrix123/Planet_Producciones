@@ -1,56 +1,50 @@
 // Pestaña Horarios del panel del evento (panel-evento.ts).
 //
-// Define la hora de inicio y de finalización del evento para uno, dos o los tres tipos de actividad
-// (Carga, Organización y Desmonte), con ajustes rápidos y un resumen que cambia al instante. Los
+// Horario de cada actividad del evento, una por pestaña (Carga, Desmonte y Organización): se eligen
+// la hora de inicio y la de finalización, "Actualizar horario" las aplica a la actividad y la tabla
+// "Horarios asignados" y el contador del encabezado cambian al instante. Lo que se edita en cada
+// pestaña se conserva al pasar a otra; "Aplicar a todas" usa el mismo horario en las tres. Los
 // cálculos (duración, medianoche, ajustes y qué se puede guardar) están en shared/horarioEvento.ts.
 //
 // Guardado: hoy la base tiene un solo horario por evento (su hora de inicio y events.hora_fin), el
-// mismo para los tres tipos. "Guardar y confirmar" guarda la hora de finalización con el endpoint
-// que ya usa la pestaña Personal (POST /api/eventos/:id/personal, sin personas), así que el servidor
-// aplica sus mismas reglas (evento confirmado, plazo de 12 horas, choques del personal ya asignado),
-// y luego pasa a la pestaña Personal, como antes.
-// Un horario solo para algunos tipos, o con otra hora de inicio, todavía no tiene dónde guardarse en
-// la base: queda como borrador en el navegador (shared/borradorHorario.ts).
+// mismo para las tres actividades. Si las tres comparten horario y empiezan a la hora del evento,
+// "Guardar y continuar" guarda la hora de finalización con el endpoint que ya usa la pestaña Personal
+// (POST /api/eventos/:id/personal, sin personas), así que el servidor aplica sus mismas reglas
+// (evento confirmado, plazo de 12 horas, choques del personal ya asignado). Cualquier otro horario
+// (distinto por actividad, incompleto o con otra hora de inicio) todavía no tiene dónde guardarse en
+// la base: queda como borrador en el navegador (shared/borradorHorario.ts). Después pasa a Personal.
 
 import './horarios-evento.css';
 import { api } from './api';
 import { esc } from './shared/panelShell';
-import { datosDelEvento, htmlEncabezadoEvento, htmlEstadoEvento } from './shared/encabezadoEvento';
-import {
-    ETAPA_INFO,
-    ETAPAS,
-    formatearFecha,
-    type ConsultaPersonal,
-    type Etapa,
-    type EventoDto,
-    type ResultadoCambio
-} from './shared/etapasPersonal';
+import { ETAPA_INFO, ETAPAS, type ConsultaPersonal, type Etapa, type EventoDto, type ResultadoCambio } from './shared/etapasPersonal';
 import {
     a12Horas,
+    actividadesDistintas,
     AJUSTES_HORAS,
     AJUSTES_MINUTOS,
     ajustarDuracion,
-    alternarEtapa,
-    alternarTodas,
     aMinutos,
     cambiarFin,
     cambiarInicio,
+    contarAsignadas,
     de12Horas,
     duracion,
-    estadoDeTodas,
-    estadosDeAsignacion,
+    estadoDeActividad,
     etiquetaAjuste,
     evaluarGuardado,
     fechaDeFin,
     formatearDuracion,
-    formatearFechaCorta,
+    formatearFechaMedia,
     formatearHora12,
     mismoHorario,
-    nombreDelTipo,
+    mismoParaTodas,
+    ORDEN_ACTIVIDADES,
+    problemaDelHorario,
     terminaAlDiaSiguiente,
-    todasLasEtapas,
     DURACION_MAXIMA,
     type Horario,
+    type HorariosPorActividad,
     type Periodo
 } from './shared/horarioEvento';
 import { borrarBorradorHorario, formatearGuardadoEn, guardarBorradorHorario, leerBorradorHorario } from './shared/borradorHorario';
@@ -58,13 +52,13 @@ import { borrarBorradorHorario, formatearGuardadoEn, guardarBorradorHorario, lee
 export interface OpcionesHorarios {
     /** Aviso flotante de la página. */
     avisar: (mensaje: string) => void;
-    /** "Cancelar": cerrar el panel sin guardar ("Volver al evento" lo atiende panel-evento.ts). */
+    /** "Cancelar": cerrar el panel sin guardar. */
     alCancelar: () => void;
     /** Se cargó el evento o cambiaron sus datos. */
     alCargarEvento: (evento: EventoDto) => void;
     /** Se guardó en el servidor: la respuesta trae el evento y su personal ya actualizados. */
     alGuardar: (respuesta: ResultadoCambio) => void;
-    /** Después de "Guardar y confirmar": pasar a la pestaña Personal. */
+    /** Después de "Guardar y continuar": pasar a la pestaña Personal. */
     alContinuar: () => void;
 }
 
@@ -72,10 +66,14 @@ type Cual = 'inicio' | 'fin';
 type Modo = 'extender' | 'quitar';
 
 const MINUTOS_EN_LISTA = Array.from({ length: 12 }, (_, i) => i * 5);
-const ID: Record<Cual, { hora: string; minuto: string; nombre: string }> = {
-    inicio: { hora: 'horInicioHora', minuto: 'horInicioMinuto', nombre: 'Hora de inicio' },
-    fin: { hora: 'horFinHora', minuto: 'horFinMinuto', nombre: 'Hora de finalización' }
+const HORAS_EN_LISTA = Array.from({ length: 12 }, (_, i) => i + 1);
+const ID: Record<Cual, { hora: string; minuto: string; periodo: string; nombre: string }> = {
+    inicio: { hora: 'horInicioHora', minuto: 'horInicioMinuto', periodo: 'horInicioPeriodo', nombre: 'Hora de inicio' },
+    fin: { hora: 'horFinHora', minuto: 'horFinMinuto', periodo: 'horFinPeriodo', nombre: 'Hora de finalización' }
 };
+const VACIO: Horario = { inicio: null, fin: null };
+/** Guion de "sin información", con un texto para los lectores de pantalla. */
+const HTML_GUION = '<span aria-hidden="true">—</span><span class="hor-oculto">Sin definir</span>';
 
 const raiz = document.getElementById('vistaHorarios') as HTMLElement;
 
@@ -88,14 +86,16 @@ let opciones: OpcionesHorarios = {
     alContinuar: () => undefined
 };
 let evento: EventoDto | null = null;
-/** Horario que el evento tiene guardado en el servidor. */
-let guardado: Horario = { inicio: null, fin: null };
-/** Horario que se está editando. */
-let horario: Horario = { inicio: null, fin: null };
-let etapas: Etapa[] = [...ETAPAS];
+/** Horario que el evento tiene guardado en el servidor (el mismo para las tres actividades). */
+let guardado: Horario = VACIO;
+/** Horario asignado a cada actividad: lo que muestra la tabla y lo que se guarda. */
+let asignados: HorariosPorActividad = mismoParaTodas(VACIO);
+/** Lo que se está editando en la pestaña de cada actividad; se conserva al cambiar de pestaña. */
+let edicion: HorariosPorActividad = mismoParaTodas(VACIO);
+let activa: Etapa = ORDEN_ACTIVIDADES[0];
 let modo: Modo = 'extender';
-/** La hora de inicio del evento está bloqueada hasta pulsar "Cambiar". */
-let editandoInicio = false;
+/** Tras pulsar "Actualizar horario" con un horario incompleto se señala la hora que falta. */
+let marcarFaltantes = false;
 let guardando = false;
 let error: string | null = null;
 /** Cuándo se guardó el borrador que se está mostrando (null = no hay borrador). */
@@ -105,164 +105,162 @@ let generacion = 0;
 
 const $ = <T extends HTMLElement>(id: string): T | null => document.getElementById(id) as T | null;
 const referenciaDe = (e: EventoDto): Horario => ({ inicio: aMinutos(e.horaInicio), fin: aMinutos(e.horaFin) });
-const hayCambios = (): boolean => !mismoHorario(horario, guardado) || !todasLasEtapas(etapas);
+/** Actividades con horas cambiadas que todavía no se aplicaron con "Actualizar horario". */
+const sinAplicar = (): Etapa[] => actividadesDistintas(edicion, asignados);
+const hayCambios = (): boolean => sinAplicar().length > 0 || ETAPAS.some((e) => !mismoHorario(asignados[e], guardado));
 const textoPeriodo = (periodo: Periodo): string => (periodo === 'am' ? 'a. m.' : 'p. m.');
+
+/** Solo reescribe si cambió: así las regiones aria-live no repiten lo mismo en cada cambio. */
+function ponerHtml(el: HTMLElement | null, html: string): void {
+    if (el && el.innerHTML !== html) el.innerHTML = html;
+}
 
 // ---------- Estructura ----------
 function esqueleto(): string {
     return `
-        ${htmlEncabezadoEvento({ idTitulo: 'horTitulo', idSub: 'horSub', titulo: 'Definir horarios', icono: 'fa-regular fa-calendar', evento: null })}
+        <div class="hor-encabezado">
+            <div class="hor-titulos">
+                <h2 id="horTitulo" tabindex="-1">Horarios del evento</h2>
+                <p class="hor-subtitulo">Configura los horarios de cada actividad.</p>
+            </div>
+            <p class="hor-contador" id="horContador" aria-live="polite" hidden></p>
+        </div>
         <div id="horAviso"></div>
         <div class="hor-contenido" id="horContenido">
             <p class="asig-estado-carga"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Cargando horario...</p>
         </div>`;
 }
 
-function htmlOpciones(valores: number[], texto: (v: number) => string): string {
-    return `<option value="" hidden>--</option>${valores.map((v) => `<option value="${v}">${texto(v)}</option>`).join('')}`;
-}
-
-function htmlSelect(id: string, etiqueta: string, valores: number[], texto: (v: number) => string): string {
+function htmlSelect(id: string, etiqueta: string, opcionesHtml: string, clase = ''): string {
     return `
-        <span class="hor-select">
-            <select id="${id}" aria-label="${esc(etiqueta)}">${htmlOpciones(valores, texto)}</select>
+        <span class="hor-select ${clase}">
+            <select id="${id}" aria-label="${esc(etiqueta)}">${opcionesHtml}</select>
             <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
         </span>`;
 }
 
+function htmlOpciones(valores: number[], texto: (v: number) => string): string {
+    return `<option value="" hidden>--</option>${valores.map((v) => `<option value="${v}">${texto(v)}</option>`).join('')}`;
+}
+
 /** Hora, minutos y a. m./p. m. de la hora de inicio o de finalización. */
-function htmlControlesHora(cual: Cual, periodoInicial: Periodo): string {
-    const { hora, minuto, nombre } = ID[cual];
+function htmlControlesHora(cual: Cual): string {
+    const { hora, minuto, periodo, nombre } = ID[cual];
     return `
-        ${htmlSelect(hora, `${nombre}: hora`, Array.from({ length: 12 }, (_, i) => i + 1), String)}
+        ${htmlSelect(hora, `${nombre}: hora`, htmlOpciones(HORAS_EN_LISTA, String))}
         <span class="hor-dos-puntos" aria-hidden="true">:</span>
-        ${htmlSelect(minuto, `${nombre}: minutos`, MINUTOS_EN_LISTA, (m) => String(m).padStart(2, '0'))}
-        <button type="button" class="hor-periodo" data-hor-periodo="${cual}" data-periodo="${periodoInicial}">${textoPeriodo(periodoInicial)}</button>`;
+        ${htmlSelect(minuto, `${nombre}: minutos`, htmlOpciones(MINUTOS_EN_LISTA, (m) => String(m).padStart(2, '0')))}
+        ${htmlSelect(periodo, `${nombre}: a. m. o p. m.`, `<option value="am">${textoPeriodo('am')}</option><option value="pm">${textoPeriodo('pm')}</option>`, 'hor-select-periodo')}`;
 }
 
 function htmlBotonAjuste(minutos: number): string {
     return `<button type="button" class="hor-ajuste" data-hor-ajuste="${minutos}">${etiquetaAjuste(minutos)}</button>`;
 }
 
-function htmlFormulario(e: EventoDto): string {
-    // Sin hora, el a. m./p. m. arranca en el del inicio (o p. m.), para que lo que se ve sea lo que se elige.
-    const periodoInicio: Periodo = horario.inicio === null ? 'pm' : a12Horas(horario.inicio).periodo;
+/** Ajustes rápidos de la duración (Extender / Quitar), plegados bajo la hora de finalización. */
+function htmlAjustes(): string {
     return `
-        <div class="hor-cuerpo">
-            <section class="hor-card hor-config" aria-labelledby="horTituloConfig">
-                <div class="hor-card-head">
-                    <span class="hor-icono-grande" aria-hidden="true"><i class="fa-regular fa-clock"></i></span>
-                    <div>
-                        <h3 id="horTituloConfig">Horario del evento</h3>
-                        <p>Define la hora de inicio y de finalización para uno o varios tipos de actividad del evento. Este horario se usa para coordinar al personal y las actividades.</p>
-                    </div>
+        <details class="hor-plegable">
+            <summary>
+                <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+                <span id="horEtiquetaAjuste">Ajustar tiempo desde el inicio</span>
+                <i class="fa-solid fa-chevron-down hor-plegable-flecha" aria-hidden="true"></i>
+            </summary>
+            <div class="hor-plegable-cuerpo">
+                <div class="asig-segmentos hor-modo" role="group" aria-labelledby="horEtiquetaAjuste">
+                    <button type="button" class="asig-segmento" data-hor-modo="extender" aria-pressed="true">
+                        <i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Extender</button>
+                    <button type="button" class="asig-segmento" data-hor-modo="quitar" aria-pressed="false">
+                        <i class="fa-solid fa-arrow-down" aria-hidden="true"></i> Quitar</button>
                 </div>
-
-                <div class="hor-fila">
-                    <span class="hor-etiqueta" id="horEtiquetaTipos"><i class="fa-solid fa-user-group" aria-hidden="true"></i> Asignar a:</span>
-                    <div class="hor-tipos">
-                        <div class="hor-chips" role="group" aria-labelledby="horEtiquetaTipos">
-                            <button type="button" class="hor-chip hor-chip-todos" data-hor-todos aria-pressed="false">
-                                <i class="fa-solid fa-layer-group" aria-hidden="true"></i> Todos</button>
-                            <span class="hor-chips-divisor" aria-hidden="true"></span>
-                            ${ETAPAS.map((et) => `
-                            <button type="button" class="hor-chip" data-hor-etapa="${et}" aria-pressed="false">
-                                <i class="fa-solid ${ETAPA_INFO[et].icono}" aria-hidden="true"></i> ${ETAPA_INFO[et].nombre}
-                                <i class="fa-solid fa-check hor-chip-marca" aria-hidden="true"></i></button>`).join('')}
-                        </div>
-                        <p class="hor-nota"><i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-                            Selección múltiple: puedes aplicar el horario a uno, dos o a los tres tipos de actividad.</p>
-                    </div>
+                <div class="hor-ajustes">
+                    <span class="hor-ajustes-nombre">Ajustar por minutos</span>
+                    <div class="hor-ajustes-botones">${AJUSTES_MINUTOS.map(htmlBotonAjuste).join('')}</div>
+                    <span class="hor-ajustes-nombre">Ajustar por horas</span>
+                    <div class="hor-ajustes-botones">${AJUSTES_HORAS.map(htmlBotonAjuste).join('')}</div>
                 </div>
+            </div>
+        </details>`;
+}
 
-                <div class="hor-fila">
-                    <span class="hor-etiqueta"><i class="fa-regular fa-calendar" aria-hidden="true"></i> Fecha del evento</span>
-                    <div class="hor-fecha">
-                        <span>${e.fecha ? esc(formatearFecha(e.fecha)) : 'Fecha por definir'}</span>
-                        <span class="hor-fecha-nota"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Fecha fija del evento</span>
-                    </div>
+function htmlColumna(cual: Cual): string {
+    const inicio = cual === 'inicio';
+    return `
+        <div class="hor-columna" role="group" aria-labelledby="horEtiqueta-${cual} horFecha-${cual}">
+            <div class="hor-columna-cabeza">
+                <span class="hor-columna-titulo" id="horEtiqueta-${cual}">
+                    <i class="fa-solid ${inicio ? 'fa-circle-play hor-icono-inicio' : 'fa-flag hor-icono-fin'}" aria-hidden="true"></i>
+                    ${inicio ? 'Inicio' : 'Finalización'}
+                </span>
+                <span class="hor-columna-fecha" id="horFecha-${cual}"></span>
+            </div>
+            <div class="hor-controles">${htmlControlesHora(cual)}</div>
+            <p class="hor-ayuda" id="horAyuda-${cual}" aria-live="polite"></p>
+            ${inicio ? '' : htmlAjustes()}
+        </div>`;
+}
+
+function htmlPestanaActividad(etapa: Etapa): string {
+    const { nombre, icono } = ETAPA_INFO[etapa];
+    return `
+        <button type="button" class="hor-actividad" role="tab" id="horPestana-${etapa}" data-hor-actividad="${etapa}"
+            aria-controls="horFormulario" aria-selected="false" tabindex="-1">
+            <i class="fa-solid ${icono}" aria-hidden="true"></i>
+            <span>${nombre}</span>
+            <span class="hor-actividad-punto" data-hor-punto hidden><span class="hor-oculto">(cambios sin aplicar)</span></span>
+        </button>`;
+}
+
+function htmlFormulario(): string {
+    return `
+        <section class="hor-card hor-config" aria-label="Configuración de horarios">
+            <div class="hor-card-cabeza">
+                <div class="hor-actividades" role="tablist" aria-label="Actividad">
+                    ${ORDEN_ACTIVIDADES.map(htmlPestanaActividad).join('')}
                 </div>
+            </div>
 
-                <div class="hor-horas">
-                    <fieldset class="hor-hora">
-                        <legend class="hor-etiqueta"><i class="fa-regular fa-clock" aria-hidden="true"></i> Hora de inicio</legend>
-                        <div class="hor-controles">
-                            ${htmlControlesHora('inicio', periodoInicio)}
-                            <button type="button" class="hor-btn-sec hor-cambiar" data-hor-cambiar-inicio></button>
-                        </div>
-                        <p class="hor-ayuda" id="horInicioAyuda"></p>
-                    </fieldset>
-                    <span class="hor-divisor-v" aria-hidden="true"></span>
-                    <fieldset class="hor-hora">
-                        <legend class="hor-etiqueta"><i class="fa-regular fa-flag" aria-hidden="true"></i> Hora de finalización</legend>
-                        <div class="hor-controles">
-                            ${htmlControlesHora('fin', periodoInicio)}
-                            <span class="hor-fecha-fin" id="horFechaFin"></span>
-                        </div>
-                        <p class="hor-ayuda" id="horFinAyuda"></p>
-                    </fieldset>
+            <div class="hor-formulario" id="horFormulario" role="tabpanel">
+                ${htmlColumna('inicio')}
+                <span class="hor-divisor-v" aria-hidden="true"></span>
+                ${htmlColumna('fin')}
+            </div>
+
+            <div class="hor-barra">
+                <span class="hor-barra-icono" aria-hidden="true"><i class="fa-solid fa-hourglass-half"></i></span>
+                <span class="hor-barra-divisor" aria-hidden="true"></span>
+                <p class="hor-barra-dato"><strong>Desde:</strong> <span id="horDesde"></span></p>
+                <span class="hor-barra-divisor" aria-hidden="true"></span>
+                <p class="hor-barra-dato"><strong>Hasta:</strong> <span id="horHasta"></span></p>
+                <div class="hor-barra-acciones">
+                    <button type="button" class="hor-btn-sec hor-btn-todas" data-hor-aplicar-todas
+                        aria-label="Aplicar este horario a ${esc(ORDEN_ACTIVIDADES.map((e) => ETAPA_INFO[e].nombre).join(', '))}">
+                        <i class="fa-solid fa-layer-group" aria-hidden="true"></i> Aplicar a todas</button>
+                    <button type="button" class="hor-btn-primario" data-hor-actualizar>Actualizar horario</button>
                 </div>
+            </div>
+        </section>
 
-                <div class="hor-total">
-                    <span class="hor-total-icono" aria-hidden="true"><i class="fa-solid fa-hourglass-half"></i></span>
-                    <span class="hor-total-divisor" aria-hidden="true"></span>
-                    <p class="hor-total-dato">Tipo: <span class="hor-tipo" data-hor-tipo></span></p>
-                    <span class="hor-total-divisor" aria-hidden="true"></span>
-                    <p class="hor-total-dato" id="horTotalDuracion"></p>
-                    <span class="hor-total-ilustracion" aria-hidden="true">
-                        <i class="fa-regular fa-calendar-days"></i>
-                        <i class="fa-regular fa-clock hor-total-reloj"></i>
-                    </span>
-                </div>
-
-                <details class="hor-plegable">
-                    <summary>
-                        <i class="fa-solid fa-sliders" aria-hidden="true"></i>
-                        <span id="horEtiquetaAjuste">Ajustar tiempo desde el inicio</span>
-                        <i class="fa-solid fa-chevron-down hor-plegable-flecha" aria-hidden="true"></i>
-                    </summary>
-                    <div class="hor-plegable-cuerpo">
-                        <div class="asig-segmentos hor-modo" role="group" aria-labelledby="horEtiquetaAjuste">
-                            <button type="button" class="asig-segmento" data-hor-modo="extender" aria-pressed="true">
-                                <i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Extender</button>
-                            <button type="button" class="asig-segmento" data-hor-modo="quitar" aria-pressed="false">
-                                <i class="fa-solid fa-arrow-down" aria-hidden="true"></i> Quitar</button>
-                        </div>
-                        <div class="hor-ajustes">
-                            <span class="hor-ajustes-nombre">Ajustar por minutos</span>
-                            <div class="hor-ajustes-botones">${AJUSTES_MINUTOS.map(htmlBotonAjuste).join('')}</div>
-                            <span class="hor-ajustes-nombre">Ajustar por horas</span>
-                            <div class="hor-ajustes-botones">${AJUSTES_HORAS.map(htmlBotonAjuste).join('')}</div>
-                        </div>
-                    </div>
-                </details>
-            </section>
-
-            <aside class="hor-card hor-resumen" aria-labelledby="horTituloResumen">
-                <div class="hor-resumen-head">
-                    <i class="fa-regular fa-calendar-check" aria-hidden="true"></i>
-                    <h3 id="horTituloResumen">Resumen del horario</h3>
-                    <span class="hor-resumen-divisor" aria-hidden="true"></span>
-                    <span class="hor-tipo" data-hor-tipo></span>
-                </div>
-                <dl class="hor-resumen-lista">
-                    <div><dt><i class="fa-regular fa-circle-play" aria-hidden="true"></i> Inicio</dt><dd id="horResumenInicio"></dd></div>
-                    <div><dt><i class="fa-regular fa-flag" aria-hidden="true"></i> Finalización</dt><dd id="horResumenFin"></dd></div>
-                    <div><dt><i class="fa-regular fa-hourglass-half" aria-hidden="true"></i> Duración estimada</dt><dd id="horResumenDuracion" aria-live="polite"></dd></div>
-                </dl>
-                <section class="hor-bloque" aria-labelledby="horTituloGeneral">
-                    <h4 id="horTituloGeneral"><i class="fa-regular fa-calendar-days" aria-hidden="true"></i> Horario general del evento</h4>
-                    <p class="hor-general"><strong>Desde:</strong> <span id="horGeneralDesde"></span></p>
-                    <p class="hor-general"><strong>Hasta:</strong> <span id="horGeneralHasta"></span></p>
-                    <p class="hor-nota"><i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-                        En la pestaña Personal, la disponibilidad de cada persona se revisa con el horario general del evento.</p>
-                </section>
-                <section class="hor-bloque hor-asignacion" aria-labelledby="horTituloAsignacion">
-                    <h4 id="horTituloAsignacion"><i class="fa-solid fa-list-ul" aria-hidden="true"></i> Estado de asignación de horarios</h4>
-                    <ul id="horAsignacion"></ul>
-                </section>
-            </aside>
-        </div>
+        <section class="hor-card hor-asignados" aria-labelledby="horTituloAsignados">
+            <div class="hor-card-cabeza">
+                <i class="fa-solid fa-list-ul hor-card-icono" aria-hidden="true"></i>
+                <h3 id="horTituloAsignados">Horarios asignados</h3>
+            </div>
+            <div class="hor-tabla-marco">
+                <table class="hor-tabla" role="table" aria-labelledby="horTituloAsignados">
+                    <thead role="rowgroup">
+                        <tr role="row">
+                            <th scope="col" role="columnheader">Actividad</th>
+                            <th scope="col" role="columnheader">Inicio</th>
+                            <th scope="col" role="columnheader">Finalización</th>
+                            <th scope="col" role="columnheader">Duración</th>
+                            <th scope="col" role="columnheader">Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody role="rowgroup" id="horTabla"></tbody>
+                </table>
+            </div>
+        </section>
 
         <div class="hor-pie">
             <div class="hor-pie-estado">
@@ -271,60 +269,60 @@ function htmlFormulario(e: EventoDto): string {
                 <p class="form-error hor-error" id="horError" role="alert" hidden></p>
             </div>
             <div class="hor-pie-botones">
-                <button type="button" class="hor-btn-sec" data-hor-cancelar>Cancelar</button>
-                <button type="button" class="hor-btn-sec" data-hor-borrador><i class="fa-regular fa-floppy-disk" aria-hidden="true"></i> Guardar borrador</button>
-                <button type="button" class="asig-btn-primario hor-btn-guardar" data-hor-guardar></button>
+                <button type="button" class="hor-btn-sec hor-btn-cancelar" data-hor-cancelar>Cancelar</button>
+                <button type="button" class="hor-btn-primario hor-btn-guardar" data-hor-guardar></button>
             </div>
         </div>`;
 }
 
 // ---------- Pintar lo que cambia ----------
+/** a. m./p. m. que se propone cuando una hora está vacía: el de la otra hora o, si no hay, p. m. */
+function periodoPorDefecto(cual: Cual, h: Horario): Periodo {
+    const otra = cual === 'inicio' ? h.fin : h.inicio;
+    return otra === null ? 'pm' : a12Horas(otra).periodo;
+}
+
+/** Al abrir el formulario o cambiar de actividad: vacía las horas que la actividad no tiene. */
+function cargarControles(): void {
+    const h = edicion[activa];
+    for (const cual of ['inicio', 'fin'] as const) {
+        if (h[cual] !== null) continue; // pintar() pone las que sí tiene
+        const hora = $<HTMLSelectElement>(ID[cual].hora);
+        const minuto = $<HTMLSelectElement>(ID[cual].minuto);
+        const periodo = $<HTMLSelectElement>(ID[cual].periodo);
+        if (hora) hora.value = '';
+        if (minuto) minuto.value = '';
+        if (periodo) periodo.value = periodoPorDefecto(cual, h);
+    }
+}
+
 /** Pone en los controles una hora; sin hora deja lo que haya (puede haber una elección a medias). */
 function pintarHora(cual: Cual, minutos: number | null, habilitada: boolean): void {
     const hora = $<HTMLSelectElement>(ID[cual].hora);
     const minuto = $<HTMLSelectElement>(ID[cual].minuto);
-    const periodo = raiz.querySelector<HTMLButtonElement>(`[data-hor-periodo="${cual}"]`);
+    const periodo = $<HTMLSelectElement>(ID[cual].periodo);
     if (!hora || !minuto || !periodo) return;
     hora.disabled = minuto.disabled = periodo.disabled = !habilitada;
-    if (minutos !== null) {
-        const h = a12Horas(minutos);
-        // Una hora guardada con minutos fuera de la lista (p. ej. 21:07) también se puede mostrar.
-        if (!minuto.querySelector(`option[value="${h.minuto}"]`)) {
-            minuto.insertAdjacentHTML('beforeend', `<option value="${h.minuto}">${String(h.minuto).padStart(2, '0')}</option>`);
-        }
-        hora.value = String(h.hora);
-        minuto.value = String(h.minuto);
-        periodo.dataset.periodo = h.periodo;
+    if (minutos === null) return;
+    const h = a12Horas(minutos);
+    // Una hora guardada con minutos fuera de la lista (p. ej. 21:07) también se puede mostrar.
+    if (!minuto.querySelector(`option[value="${h.minuto}"]`)) {
+        minuto.insertAdjacentHTML('beforeend', `<option value="${h.minuto}">${String(h.minuto).padStart(2, '0')}</option>`);
     }
-    const actual = periodo.dataset.periodo as Periodo;
-    periodo.textContent = textoPeriodo(actual);
-    periodo.setAttribute('aria-label', `${ID[cual].nombre}: ${textoPeriodo(actual)}. Cambiar a ${textoPeriodo(actual === 'am' ? 'pm' : 'am')}`);
+    hora.value = String(h.hora);
+    minuto.value = String(h.minuto);
+    periodo.value = h.periodo;
 }
 
-function htmlFechaYHora(fecha: string | null, minutos: number | null): string {
-    if (minutos === null) return '<span class="hor-por-definir">Por definir</span>';
-    return `${fecha ? `<span>${esc(formatearFecha(fecha))}</span>` : ''}<strong>${formatearHora12(minutos)}</strong>`;
-}
-
-/** "Domingo, 29 de noviembre de 2026, 8:08 a. m." (horario general del evento). */
+/** "29 nov. 2026, 8:08 a. m.": si no cabe, se parte entre la fecha y la hora, nunca dentro de ellas. */
 function htmlMomento(fecha: string | null, minutos: number | null): string {
-    if (minutos === null) return '<span class="hor-por-definir">Por definir</span>';
-    return `${fecha ? `${esc(formatearFecha(fecha))}, ` : ''}<strong>${formatearHora12(minutos)}</strong>`;
+    if (minutos === null) return HTML_GUION;
+    const hora = `<span class="hor-nw">${esc(formatearHora12(minutos))}</span>`;
+    return `<span>${fecha ? `<span class="hor-nw">${esc(formatearFechaMedia(fecha))},</span> ${hora}` : hora}</span>`;
 }
 
-/** Lo que el evento tiene guardado en el servidor: su horario general y el estado de cada tipo de actividad. */
-function pintarRegistrado(fecha: string | null): void {
-    $('horGeneralDesde')!.innerHTML = htmlMomento(fecha, guardado.inicio);
-    $('horGeneralHasta')!.innerHTML = htmlMomento(fecha ? fechaDeFin(fecha, guardado) : null, guardado.fin);
-    $('horAsignacion')!.innerHTML = estadosDeAsignacion(guardado)
-        .map(({ etapa, estado }) => `
-            <li>
-                <span class="hor-asig-tipo"><i class="fa-solid ${ETAPA_INFO[etapa].icono}" aria-hidden="true"></i> ${ETAPA_INFO[etapa].nombre}</span>
-                ${estado === 'asignado'
-                    ? '<span class="hor-asig-estado asignado"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Asignado</span>'
-                    : '<span class="hor-asig-estado"><i class="fa-regular fa-circle" aria-hidden="true"></i> Sin asignar</span>'}
-            </li>`)
-        .join('');
+function htmlAlerta(mensaje: string): string {
+    return `<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(mensaje)}`;
 }
 
 function textoAjuste(minutos: number): string {
@@ -332,123 +330,136 @@ function textoAjuste(minutos: number): string {
     return Number.isInteger(horas) ? `${horas} ${horas === 1 ? 'hora' : 'horas'}` : `${minutos} minutos`;
 }
 
-function pintar(): void {
-    if (!evento || !$('horContenido')?.querySelector('.hor-cuerpo')) return;
-    const soloLectura = !evento.asignable;
-    const fecha = evento.fecha;
+function pintarFormulario(soloLectura: boolean): void {
+    const fecha = evento?.fecha ?? null;
+    const h = edicion[activa];
+    const pendientes = sinAplicar();
 
-    // Tipos de actividad
-    raiz.querySelector('[data-hor-todos]')?.setAttribute('aria-pressed', estadoDeTodas(etapas));
-    raiz.querySelectorAll<HTMLButtonElement>('[data-hor-todos], [data-hor-etapa]').forEach((b) => {
-        b.disabled = soloLectura;
-        if (b.dataset.horEtapa) b.setAttribute('aria-pressed', String(etapas.includes(b.dataset.horEtapa as Etapa)));
+    // Pestañas de actividad: la elegida y las que tienen cambios sin aplicar.
+    raiz.querySelectorAll<HTMLButtonElement>('[data-hor-actividad]').forEach((b) => {
+        const etapa = b.dataset.horActividad as Etapa;
+        b.setAttribute('aria-selected', String(etapa === activa));
+        b.tabIndex = etapa === activa ? 0 : -1;
+        const punto = b.querySelector<HTMLElement>('[data-hor-punto]');
+        if (punto) punto.hidden = !pendientes.includes(etapa);
     });
+    $('horFormulario')?.setAttribute('aria-labelledby', `horPestana-${activa}`);
 
-    // Hora de inicio: la del evento queda bloqueada hasta pulsar "Cambiar" (si no tiene, se elige directamente).
-    const inicioLibre = editandoInicio || guardado.inicio === null;
-    pintarHora('inicio', horario.inicio, !soloLectura && inicioLibre);
-    const cambiar = raiz.querySelector<HTMLButtonElement>('[data-hor-cambiar-inicio]');
-    if (cambiar) {
-        cambiar.hidden = guardado.inicio === null;
-        cambiar.disabled = soloLectura;
-        cambiar.innerHTML = editandoInicio
-            ? '<i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Restablecer'
-            : '<i class="fa-solid fa-pen" aria-hidden="true"></i> Cambiar';
-        cambiar.setAttribute('aria-label', editandoInicio ? 'Volver a la hora de inicio del evento' : 'Cambiar la hora de inicio');
-    }
-    const ayudaInicio = $('horInicioAyuda');
-    if (ayudaInicio) {
-        ayudaInicio.textContent =
-            guardado.inicio !== null && horario.inicio !== guardado.inicio
-                ? `La hora de inicio del evento es ${formatearHora12(guardado.inicio)}.`
-                : guardado.inicio === null
-                    ? 'El evento no tiene hora de inicio registrada.'
-                    : '';
-    }
+    pintarHora('inicio', h.inicio, !soloLectura);
+    pintarHora('fin', h.fin, !soloLectura);
 
-    // Hora de finalización, con la fecha en que termina
-    pintarHora('fin', horario.fin, !soloLectura);
-    const fechaFin = fecha ? fechaDeFin(fecha, horario) : null;
-    const diaSiguiente = terminaAlDiaSiguiente(horario);
-    const pastillaFin = $('horFechaFin');
-    if (pastillaFin) {
-        pastillaFin.textContent = fechaFin ? formatearFechaCorta(fechaFin) : '';
-        pastillaFin.hidden = !fechaFin;
-        pastillaFin.classList.toggle('dia-siguiente', diaSiguiente);
-    }
-    const ayudaFin = $('horFinAyuda');
-    if (ayudaFin) {
-        const iguales = horario.inicio !== null && horario.fin !== null && duracion(horario) === null;
-        ayudaFin.innerHTML = iguales
-            ? '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Debe ser distinta de la hora de inicio.'
-            : diaSiguiente
-                ? '<i class="fa-regular fa-moon" aria-hidden="true"></i> Termina al día siguiente'
-                : '';
-        ayudaFin.classList.toggle('alerta', iguales);
-        ayudaFin.classList.toggle('dia-siguiente', diaSiguiente);
-    }
+    // Fecha de cada hora: la del evento, o la del día siguiente si el horario pasa la medianoche.
+    const diaSiguiente = terminaAlDiaSiguiente(h);
+    const fechaFin = fecha ? (fechaDeFin(fecha, h) ?? fecha) : null;
+    ponerHtml($('horFecha-inicio'), fecha ? `Fecha fija: ${esc(formatearFechaMedia(fecha))}` : 'Fecha por definir');
+    const etiquetaFin = $('horFecha-fin');
+    ponerHtml(etiquetaFin, !fechaFin ? 'Fecha por definir' : `${diaSiguiente ? 'Día siguiente' : 'Fecha fija'}: ${esc(formatearFechaMedia(fechaFin))}`);
+    etiquetaFin?.classList.toggle('dia-siguiente', diaSiguiente);
+
+    // Validación: horas iguales al momento; lo que falta, después de intentar actualizar.
+    const problema = problemaDelHorario(h);
+    const iguales = h.inicio !== null && h.fin !== null && duracion(h) === null;
+    const visible = problema && (iguales || marcarFaltantes) ? problema : null;
+    ponerHtml($('horAyuda-inicio'), visible?.campo === 'inicio' ? htmlAlerta(visible.mensaje) : '');
+    ponerHtml($('horAyuda-fin'), visible?.campo === 'fin' ? htmlAlerta(visible.mensaje) : '');
 
     // Ajustes rápidos
-    raiz.querySelectorAll<HTMLElement>('[data-hor-modo]').forEach((b) => {
+    raiz.querySelectorAll<HTMLButtonElement>('[data-hor-modo]').forEach((b) => {
         b.setAttribute('aria-pressed', String(b.dataset.horModo === modo));
-        (b as HTMLButtonElement).disabled = soloLectura;
+        b.disabled = soloLectura;
     });
     const signo = modo === 'extender' ? 1 : -1;
     raiz.querySelectorAll<HTMLButtonElement>('[data-hor-ajuste]').forEach((b) => {
         const minutos = Number(b.dataset.horAjuste);
-        const posible = ajustarDuracion(horario, signo * minutos) !== null;
+        const posible = ajustarDuracion(h, signo * minutos) !== null;
         b.disabled = soloLectura || !posible;
         b.setAttribute('aria-label', `${modo === 'extender' ? 'Extender' : 'Quitar'} ${textoAjuste(minutos)}`);
         b.title = posible || soloLectura
             ? ''
-            : horario.inicio === null
+            : h.inicio === null
                 ? 'Primero elige la hora de inicio.'
                 : modo === 'extender'
                     ? `La duración no puede pasar de ${formatearDuracion(DURACION_MAXIMA)}.`
                     : 'La duración no puede quedar en cero ni ser negativa.';
     });
-    const minutosDuracion = duracion(horario);
-    const textoDuracion = minutosDuracion === null ? null : formatearDuracion(minutosDuracion);
 
-    // Tipo de horario ("General" con los tres tipos) y duración
-    const tipo = nombreDelTipo(etapas);
-    raiz.querySelectorAll<HTMLElement>('[data-hor-tipo]').forEach((el) => {
-        el.textContent = tipo ?? 'Sin elegir';
-        el.classList.toggle('vacio', !tipo);
+    // Desde / Hasta de lo que se está editando
+    ponerHtml($('horDesde'), htmlMomento(fecha, h.inicio));
+    ponerHtml($('horHasta'), htmlMomento(fechaFin, h.fin));
+
+    const actualizar = raiz.querySelector<HTMLButtonElement>('[data-hor-actualizar]');
+    if (actualizar) {
+        const aplicado = mismoHorario(h, asignados[activa]);
+        actualizar.disabled = soloLectura || guardando || aplicado;
+        actualizar.title = aplicado && !soloLectura ? `El horario de ${ETAPA_INFO[activa].nombre} ya está actualizado.` : '';
+    }
+    const todas = raiz.querySelector<HTMLButtonElement>('[data-hor-aplicar-todas]');
+    if (todas) {
+        const yaEnTodas = ETAPAS.every((e) => mismoHorario(asignados[e], h) && mismoHorario(edicion[e], h));
+        todas.disabled = soloLectura || guardando || yaEnTodas;
+        todas.title = yaEnTodas && !soloLectura ? 'Las tres actividades ya tienen este horario.' : '';
+    }
+}
+
+/** Tabla "Horarios asignados": lo aplicado a cada actividad, con guion donde no hay información. */
+function pintarTabla(): void {
+    const fecha = evento?.fecha ?? null;
+    const filas = ORDEN_ACTIVIDADES.map((etapa) => {
+        const h = asignados[etapa];
+        const { nombre, icono } = ETAPA_INFO[etapa];
+        const asignado = estadoDeActividad(h) === 'asignado';
+        // Sin horario completo, la fila no muestra horas sueltas: todo queda en guion.
+        const minutos = asignado ? duracion(h) : null;
+        return `
+            <tr role="row">
+                <th scope="row" role="rowheader">
+                    <span class="hor-tabla-actividad"><i class="fa-solid ${icono}" aria-hidden="true"></i> ${nombre}</span>
+                </th>
+                <td role="cell" class="hor-celda-dato" data-etiqueta="Inicio">${htmlMomento(fecha, asignado ? h.inicio : null)}</td>
+                <td role="cell" class="hor-celda-dato" data-etiqueta="Finalización">${htmlMomento(fecha && asignado ? fechaDeFin(fecha, h) : null, asignado ? h.fin : null)}</td>
+                <td role="cell" class="hor-celda-dato" data-etiqueta="Duración">${minutos === null ? HTML_GUION : esc(formatearDuracion(minutos))}</td>
+                <td role="cell" class="hor-celda-estado">${asignado
+                    ? '<span class="hor-estado-actividad asignado"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Asignado</span>'
+                    : '<span class="hor-estado-actividad"><i class="fa-solid fa-circle-minus" aria-hidden="true"></i> Sin asignar</span>'}</td>
+            </tr>`;
     });
-    $('horTotalDuracion')!.innerHTML = `Duración: ${textoDuracion ?? '<span class="hor-por-definir">Por definir</span>'}`;
+    ponerHtml($('horTabla'), filas.join(''));
+}
 
-    // Resumen
-    $('horResumenInicio')!.innerHTML = htmlFechaYHora(fecha, horario.inicio);
-    $('horResumenFin')!.innerHTML = htmlFechaYHora(fechaFin, horario.fin);
-    $('horResumenDuracion')!.innerHTML = textoDuracion ? `<strong>${textoDuracion}</strong>` : '<span class="hor-por-definir">Por definir</span>';
-    pintarRegistrado(fecha);
-
-    pintarPie(soloLectura);
+/** "3 de 3 asignados" en el encabezado: verde con todas, naranja con algunas, gris con ninguna. */
+function pintarContador(): void {
+    const contador = $('horContador');
+    if (!contador) return;
+    const n = contarAsignadas(asignados);
+    const total = ETAPAS.length;
+    const [clase, icono] = n === total ? ['todas', 'fa-circle-check'] : n > 0 ? ['algunas', 'fa-circle-half-stroke'] : ['', 'fa-circle-minus'];
+    contador.hidden = false;
+    contador.className = `hor-contador ${clase}`.trim();
+    ponerHtml(contador, `<i class="fa-solid ${icono}" aria-hidden="true"></i> ${n} de ${total} asignados`);
 }
 
 function pintarPie(soloLectura: boolean): void {
-    const resultado = evaluarGuardado(horario, etapas, guardado);
+    const resultado = evaluarGuardado(asignados, guardado, sinAplicar());
     const estado = $('horEstadoGuardado');
     if (estado) {
         const [clase, icono, texto] = soloLectura
             ? ['pendiente', 'fa-lock', evento?.motivo?.mensaje ?? 'Este horario ya no se puede modificar.']
             : resultado.estado === 'listo'
-                ? ['listo', 'fa-circle-check', 'Al guardar se actualiza la hora de finalización del evento para Carga, Organización y Desmonte.']
+                ? ['listo', 'fa-circle-check', 'Al guardar se actualiza la hora de finalización del evento para Carga, Desmonte y Organización.']
                 : resultado.estado === 'sin-cambios'
-                    ? ['', 'fa-circle-check', 'El horario es el que ya tiene guardado el evento.']
-                    : [resultado.estado === 'pendiente' ? 'pendiente' : '', 'fa-circle-info', resultado.mensaje];
+                    ? ['', 'fa-circle-check', 'Los horarios son los que ya tiene guardados el evento.']
+                    : ['pendiente', 'fa-circle-info', resultado.mensaje];
         estado.className = `hor-estado ${clase}`.trim();
-        estado.innerHTML = `<i class="fa-solid ${icono}" aria-hidden="true"></i> ${esc(texto)}`;
+        ponerHtml(estado, `<i class="fa-solid ${icono}" aria-hidden="true"></i> ${esc(texto)}`);
     }
 
     const borrador = $('horBorrador');
     if (borrador) {
         borrador.hidden = !borradorGuardadoEn;
-        borrador.innerHTML = borradorGuardadoEn
+        ponerHtml(borrador, borradorGuardadoEn
             ? `<i class="fa-regular fa-floppy-disk" aria-hidden="true"></i> Borrador guardado en este navegador el ${esc(formatearGuardadoEn(borradorGuardadoEn))}.
                <button type="button" class="asig-btn-texto" data-hor-descartar ${soloLectura || guardando ? 'disabled' : ''}>Descartar borrador</button>`
-            : '';
+            : '');
     }
 
     const errorEl = $('horError');
@@ -459,27 +470,27 @@ function pintarPie(soloLectura: boolean): void {
 
     const guardar = raiz.querySelector<HTMLButtonElement>('[data-hor-guardar]');
     if (guardar) {
-        guardar.disabled = soloLectura || guardando || resultado.estado === 'invalido' || resultado.estado === 'pendiente';
+        guardar.disabled = soloLectura || guardando || resultado.estado === 'invalido';
         guardar.innerHTML = guardando
             ? '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Guardando...'
-            : '<i class="fa-solid fa-file-circle-check" aria-hidden="true"></i> Guardar y confirmar';
+            : '<i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Guardar y continuar';
     }
-    const botonBorrador = raiz.querySelector<HTMLButtonElement>('[data-hor-borrador]');
-    if (botonBorrador) botonBorrador.disabled = soloLectura || guardando;
 }
 
-function pintarEncabezado(): void {
-    if (!evento) return;
-    const sub = $('horSub');
-    if (sub) sub.textContent = datosDelEvento(evento);
-    const pastilla = raiz.querySelector('[data-estado-evento]');
-    if (pastilla) pastilla.innerHTML = htmlEstadoEvento(evento);
-    const aviso = $('horAviso');
-    if (aviso) {
-        aviso.innerHTML = evento.motivo
-            ? `<p class="asig-aviso"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${esc(evento.motivo.mensaje)}</p>`
-            : '';
-    }
+function pintar(): void {
+    if (!evento || !$('horFormulario')) return;
+    const soloLectura = !evento.asignable;
+    pintarFormulario(soloLectura);
+    pintarTabla();
+    pintarContador();
+    pintarPie(soloLectura);
+}
+
+/** Aviso del evento (sin confirmar, plazo vencido...) bajo el encabezado. */
+function pintarAviso(): void {
+    ponerHtml($('horAviso'), evento?.motivo
+        ? `<p class="asig-aviso"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${esc(evento.motivo.mensaje)}</p>`
+        : '');
 }
 
 // ---------- Datos ----------
@@ -488,12 +499,18 @@ function iniciarFormulario(e: EventoDto): void {
     evento = e;
     guardado = referenciaDe(e);
     const borrador = e.fecha ? leerBorradorHorario(eventoId, e.fecha) : null;
-    horario = borrador ? { inicio: borrador.inicio, fin: borrador.fin } : { ...guardado };
-    etapas = borrador ? borrador.etapas : [...ETAPAS];
+    asignados = mismoParaTodas(guardado);
+    for (const etapa of ETAPAS) {
+        const delBorrador = borrador?.horarios[etapa];
+        if (delBorrador) asignados[etapa] = { ...delBorrador };
+    }
+    edicion = { ...asignados };
+    activa = ORDEN_ACTIVIDADES[0];
+    marcarFaltantes = false;
     borradorGuardadoEn = borrador?.guardadoEn ?? null;
-    editandoInicio = guardado.inicio !== null && horario.inicio !== guardado.inicio;
-    $('horContenido')!.innerHTML = htmlFormulario(e);
-    pintarEncabezado();
+    $('horContenido')!.innerHTML = htmlFormulario();
+    pintarAviso();
+    cargarControles();
     pintar();
     opciones.alCargarEvento(e);
 }
@@ -504,11 +521,12 @@ function aplicarEvento(e: EventoDto, reiniciar: boolean): void {
     evento = e;
     guardado = referenciaDe(e);
     if (reiniciar || limpio) {
-        horario = { ...guardado };
-        etapas = [...ETAPAS];
-        editandoInicio = false;
+        asignados = mismoParaTodas(guardado);
+        edicion = { ...asignados };
+        marcarFaltantes = false;
+        cargarControles();
     }
-    pintarEncabezado();
+    pintarAviso();
     pintar();
     opciones.alCargarEvento(e);
 }
@@ -521,43 +539,75 @@ async function cargar(): Promise<void> {
         iniciarFormulario(consulta.evento);
     } catch (err) {
         if (mia !== generacion) return;
-        $('horSub')!.textContent = 'No se pudo cargar el evento.';
         $('horContenido')!.innerHTML = `
-            <div class="hor-card">
+            <div class="hor-card hor-card-error">
                 <p class="asig-aviso asig-aviso-error"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> No se pudo cargar el horario: ${esc((err as Error).message)}</p>
-                <div class="hor-pie-botones"><button type="button" class="asig-btn-primario" data-hor-reintentar>Reintentar</button></div>
+                <div class="hor-pie-botones"><button type="button" class="hor-btn-primario" data-hor-reintentar>Reintentar</button></div>
             </div>`;
     }
 }
 
-function guardarBorrador(): void {
-    if (!evento?.fecha) return;
-    const guardadoEn = new Date().toISOString();
-    const ok = guardarBorradorHorario(eventoId, { fecha: evento.fecha, inicio: horario.inicio, fin: horario.fin, etapas: [...etapas], guardadoEn });
-    if (ok) {
-        borradorGuardadoEn = guardadoEn;
-        error = null;
-        opciones.avisar('Borrador guardado en este navegador.');
-    } else {
-        error = 'No se pudo guardar el borrador: este navegador no permite guardar datos (revisa si está en modo privado).';
-    }
+function cambiarActividad(etapa: Etapa): void {
+    if (etapa === activa) return;
+    activa = etapa;
+    marcarFaltantes = false;
+    cargarControles();
     pintar();
+}
+
+/** "Actualizar horario" (solo la actividad elegida) o "Aplicar a todas". */
+function aplicar(destino: readonly Etapa[]): void {
+    const h = edicion[activa];
+    const problema = problemaDelHorario(h);
+    if (problema) {
+        marcarFaltantes = true;
+        pintar();
+        $(ID[problema.campo].hora)?.focus();
+        return;
+    }
+    marcarFaltantes = false;
+    for (const etapa of destino) {
+        asignados = { ...asignados, [etapa]: h };
+        edicion = { ...edicion, [etapa]: h };
+    }
+    error = null;
+    pintar();
+    opciones.avisar(destino.length === 1
+        ? `Horario de ${ETAPA_INFO[activa].nombre} actualizado.`
+        : 'Horario aplicado a Carga, Desmonte y Organización.');
 }
 
 function descartarBorrador(): void {
     borrarBorradorHorario(eventoId);
     borradorGuardadoEn = null;
-    horario = { ...guardado };
-    etapas = [...ETAPAS];
-    editandoInicio = false;
+    asignados = mismoParaTodas(guardado);
+    edicion = { ...asignados };
+    marcarFaltantes = false;
     error = null;
+    cargarControles();
     pintar();
     opciones.avisar('Se descartó el borrador del horario.');
 }
 
-async function guardarYConfirmar(): Promise<void> {
-    const resultado = evaluarGuardado(horario, etapas, guardado);
-    if (resultado.estado === 'invalido' || resultado.estado === 'pendiente') {
+/** Sin dónde guardarse en la base: los horarios quedan como borrador en el navegador. */
+function guardarComoBorrador(): boolean {
+    if (!evento?.fecha) {
+        error = 'El evento no tiene fecha: los horarios todavía no se pueden guardar.';
+        return false;
+    }
+    const guardadoEn = new Date().toISOString();
+    if (!guardarBorradorHorario(eventoId, { fecha: evento.fecha, horarios: { ...asignados }, guardadoEn })) {
+        error = 'No se pudo guardar el borrador: este navegador no permite guardar datos (revisa si está en modo privado).';
+        return false;
+    }
+    borradorGuardadoEn = guardadoEn;
+    error = null;
+    return true;
+}
+
+async function guardarYContinuar(): Promise<void> {
+    const resultado = evaluarGuardado(asignados, guardado, sinAplicar());
+    if (resultado.estado === 'invalido') {
         error = resultado.mensaje;
         pintar();
         return;
@@ -566,9 +616,16 @@ async function guardarYConfirmar(): Promise<void> {
         // Ya es el horario guardado del evento: un borrador igual no hace falta.
         borrarBorradorHorario(eventoId);
         borradorGuardadoEn = null;
-        editandoInicio = false;
         error = null;
         pintar();
+        opciones.alContinuar();
+        return;
+    }
+    if (resultado.estado === 'borrador') {
+        const ok = guardarComoBorrador();
+        pintar();
+        if (!ok) return;
+        opciones.avisar('Horarios guardados como borrador en este navegador.');
         opciones.alContinuar();
         return;
     }
@@ -599,76 +656,73 @@ function horaDeLosControles(cual: Cual): number | null {
     const hora = $<HTMLSelectElement>(ID[cual].hora)?.value ?? '';
     if (hora === '') return null;
     const minuto = $<HTMLSelectElement>(ID[cual].minuto)?.value ?? '';
-    const periodo = raiz.querySelector<HTMLElement>(`[data-hor-periodo="${cual}"]`)?.dataset.periodo as Periodo;
+    const periodo = ($<HTMLSelectElement>(ID[cual].periodo)?.value ?? 'pm') as Periodo;
     return de12Horas({ hora: Number(hora), minuto: minuto === '' ? 0 : Number(minuto), periodo });
 }
 
 function alCambiarHora(cual: Cual): void {
     const minutos = horaDeLosControles(cual);
-    if (minutos !== null) horario = cual === 'inicio' ? cambiarInicio(horario, minutos) : cambiarFin(horario, minutos);
+    if (minutos !== null) {
+        const h = edicion[activa];
+        edicion = { ...edicion, [activa]: cual === 'inicio' ? cambiarInicio(h, minutos) : cambiarFin(h, minutos) };
+    }
     error = null;
     pintar();
 }
 
 // ---------- Eventos de la pestaña ----------
 raiz.addEventListener('click', (ev) => {
-    const t = ev.target as HTMLElement;
-    const boton = t.closest<HTMLButtonElement>('button');
+    const boton = (ev.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!boton || boton.disabled) return;
     if (boton.matches('[data-hor-reintentar]')) {
         $('horContenido')!.innerHTML = '<p class="asig-estado-carga"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Cargando horario...</p>';
         void cargar();
-        return;
-    }
-    if (boton.matches('[data-hor-todos]')) {
-        etapas = alternarTodas(etapas);
-    } else if (boton.dataset.horEtapa) {
-        etapas = alternarEtapa(etapas, boton.dataset.horEtapa as Etapa);
-    } else if (boton.dataset.horPeriodo) {
-        const cual = boton.dataset.horPeriodo as Cual;
-        boton.dataset.periodo = boton.dataset.periodo === 'am' ? 'pm' : 'am';
-        alCambiarHora(cual);
-        return;
-    } else if (boton.matches('[data-hor-cambiar-inicio]')) {
-        if (editandoInicio && guardado.inicio !== null) {
-            horario = cambiarInicio(horario, guardado.inicio);
-            editandoInicio = false;
-            pintar();
-            boton.focus();
-        } else {
-            editandoInicio = true;
-            pintar();
-            $(ID.inicio.hora)?.focus();
-        }
-        return;
+    } else if (boton.dataset.horActividad) {
+        cambiarActividad(boton.dataset.horActividad as Etapa);
     } else if (boton.dataset.horModo) {
         modo = boton.dataset.horModo as Modo;
+        pintar();
     } else if (boton.dataset.horAjuste) {
         const minutos = Number(boton.dataset.horAjuste) * (modo === 'extender' ? 1 : -1);
-        horario = ajustarDuracion(horario, minutos) ?? horario;
+        const ajustado = ajustarDuracion(edicion[activa], minutos);
+        if (ajustado) edicion = { ...edicion, [activa]: ajustado };
+        error = null;
+        pintar();
+    } else if (boton.matches('[data-hor-actualizar]')) {
+        aplicar([activa]);
+    } else if (boton.matches('[data-hor-aplicar-todas]')) {
+        aplicar(ETAPAS);
     } else if (boton.matches('[data-hor-cancelar]')) {
         opciones.alCancelar();
-        return;
-    } else if (boton.matches('[data-hor-borrador]')) {
-        guardarBorrador();
-        return;
     } else if (boton.matches('[data-hor-descartar]')) {
         descartarBorrador();
-        return;
     } else if (boton.matches('[data-hor-guardar]')) {
-        void guardarYConfirmar();
-        return;
-    } else {
-        return;
+        void guardarYContinuar();
     }
-    error = null;
-    pintar();
+});
+
+// Teclado de las pestañas de actividad (patrón de pestañas de WAI-ARIA): flechas, Inicio y Fin.
+raiz.addEventListener('keydown', (ev) => {
+    const boton = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-hor-actividad]');
+    if (!boton) return;
+    const actual = ORDEN_ACTIVIDADES.indexOf(boton.dataset.horActividad as Etapa);
+    const total = ORDEN_ACTIVIDADES.length;
+    const destino =
+        ev.key === 'ArrowRight' ? (actual + 1) % total
+            : ev.key === 'ArrowLeft' ? (actual - 1 + total) % total
+                : ev.key === 'Home' ? 0
+                    : ev.key === 'End' ? total - 1
+                        : -1;
+    if (destino < 0) return;
+    ev.preventDefault();
+    cambiarActividad(ORDEN_ACTIVIDADES[destino]);
+    $(`horPestana-${ORDEN_ACTIVIDADES[destino]}`)?.focus();
 });
 
 raiz.addEventListener('change', (ev) => {
     const id = (ev.target as HTMLElement).id;
-    if (id === ID.inicio.hora || id === ID.inicio.minuto) alCambiarHora('inicio');
-    else if (id === ID.fin.hora || id === ID.fin.minuto) alCambiarHora('fin');
+    if (id === ID.inicio.hora || id === ID.inicio.minuto || id === ID.inicio.periodo) alCambiarHora('inicio');
+    else if (id === ID.fin.hora || id === ID.fin.minuto || id === ID.fin.periodo) alCambiarHora('fin');
 });
 
 // ---------- Lo que usa panel-evento.ts ----------
@@ -677,11 +731,12 @@ export function abrirHorarios(id: number, opts: OpcionesHorarios): void {
     eventoId = id;
     opciones = opts;
     evento = null;
-    guardado = { inicio: null, fin: null };
-    horario = { inicio: null, fin: null };
-    etapas = [...ETAPAS];
+    guardado = VACIO;
+    asignados = mismoParaTodas(VACIO);
+    edicion = mismoParaTodas(VACIO);
+    activa = ORDEN_ACTIVIDADES[0];
     modo = 'extender';
-    editandoInicio = false;
+    marcarFaltantes = false;
     guardando = false;
     error = null;
     borradorGuardadoEn = null;
