@@ -1369,6 +1369,30 @@
     border-radius: 3px;
 }
 
+/* Ruta "Eventos / Horarios" del título con la pestaña Horarios abierta (#panelRuta, panel-evento.ts). */
+.panel-ruta {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    /* El título separa sus partes 0.75rem: así "/" queda a la misma distancia de las dos palabras. */
+    margin-left: -0.3rem;
+    font-weight: 400;
+}
+
+.panel-ruta[hidden] {
+    display: none;
+}
+
+.panel-ruta-sep {
+    color: var(--text-muted);
+}
+
+/* En pantallas angostas, "/ Horarios" baja de línea en vez de salirse. */
+.panel-topbar h1:has(> .panel-ruta:not([hidden])) {
+    flex-wrap: wrap;
+    row-gap: 0.15rem;
+}
+
 /* Con el panel abierto, el aviso flotante sale arriba para no tapar el botón de asignar. */
 .panel-main:has(> .asig-panel:not([hidden])) ~ .toast {
     top: 1.25rem;

@@ -4,7 +4,8 @@
 //   Personal  la asignación de personal por función (asignacion-personal.ts)
 //   Resumen   por ahora solo su estructura, para desarrollarla después
 // Cambiar de pestaña solo muestra u oculta cada una: lo que se está editando en las demás se conserva
-// hasta volver al evento. Personal se carga la primera vez que se abre su pestaña.
+// hasta volver al evento. Personal se carga la primera vez que se abre su pestaña. Con Horarios
+// abierta, el título de la página muestra la ruta "Eventos / Horarios" (#panelRuta en eventos.html).
 
 import { abrirAsignacionPersonal, actualizarAsignacionPersonal, cerrarAsignacionPersonal } from './asignacion-personal';
 import { abrirHorarios, actualizarEventoHorarios, cerrarHorarios } from './horarios-evento';
@@ -22,6 +23,7 @@ export interface OpcionesPanelEvento {
 }
 
 const panel = document.getElementById('panelAsignacion') as HTMLElement;
+const ruta = document.getElementById('panelRuta');
 const botones = [...panel.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
 const vistas: Record<Pestana, HTMLElement> = {
     horarios: document.getElementById('vistaHorarios') as HTMLElement,
@@ -67,6 +69,7 @@ function activar(pestana: Pestana, foco: 'pestana' | 'titulo'): void {
         boton.tabIndex = elegida ? 0 : -1;
     }
     for (const p of PESTANAS) vistas[p].hidden = p !== pestana;
+    if (ruta) ruta.hidden = pestana !== 'horarios';
 
     if (pestana === 'personal' && !personalAbierto) {
         personalAbierto = true;
@@ -96,6 +99,7 @@ function cerrar(): void {
     personalAbierto = false;
     vistas.resumen.innerHTML = '';
     panel.hidden = true;
+    if (ruta) ruta.hidden = true;
     void opciones.alCerrar(huboCambios);
 }
 
