@@ -1,7 +1,7 @@
 // Encabezado común de los paneles: nombre y rol de quien está conectado, salir y las señales del menú.
 
 import { esc } from './panelShell';
-import { apiFetch, type SesionActual } from './api';
+import { apiFetch, cerrarSesion, conManejoDeErrores, type SesionActual } from './api';
 
 // Cómo se muestra cada rol.
 const NOMBRE_ROL: Record<SesionActual['rol'], string> = {
@@ -18,11 +18,7 @@ export function initPanelLayout(sesion: SesionActual): void {
         nombreEl.innerHTML = `<strong>${esc(sesion.nombre)}</strong> · ${NOMBRE_ROL[sesion.rol]}`;
     }
 
-    const btnLogout = document.getElementById('btnLogout');
-    btnLogout?.addEventListener('click', async () => {
-        await apiFetch('/api/auth/logout', { method: 'POST' });
-        window.location.href = 'login.html';
-    });
+    document.getElementById('btnLogout')?.addEventListener('click', conManejoDeErrores(cerrarSesion));
 
     void cargarContadores();
 }
