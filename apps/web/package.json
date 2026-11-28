@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@fontsource/hanken-grotesk": "^5.3.0",
+    "@fontsource/mozilla-headline": "^5.3.0",
     "@fontsource/tenor-sans": "^5.3.0"
   },
   "browserslist": [

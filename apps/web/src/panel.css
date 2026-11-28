@@ -30,7 +30,8 @@
     height: 44px;
     width: auto;
     max-width: 60px;
-    object-fit: contain;
+    object-fit: cover;
+    border-radius: 50%;
 }
 
 .rail-nav {
@@ -76,6 +77,32 @@
 .rail-item[aria-disabled="true"] {
     opacity: 0.45;
     pointer-events: none;
+}
+
+/* Menú compacto en computador y tablet: todas las secciones quedan a la vista sin deslizar.
+   En celular manda shared/menuPanel.css. */
+@media (min-width: 768px) {
+    .panel-rail {
+        gap: 0.5rem;
+        padding-block: 0.6rem;
+    }
+
+    .panel-rail .rail-logo img {
+        height: 36px;
+    }
+
+    .panel-rail .rail-nav {
+        gap: 0.15rem;
+    }
+
+    .panel-rail .rail-item {
+        gap: 0.15rem;
+        padding-block: 0.3rem;
+    }
+
+    .panel-rail .rail-item i {
+        font-size: 1.05rem;
+    }
 }
 
 /* ---------- Contenido ---------- */

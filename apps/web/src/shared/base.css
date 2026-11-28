@@ -9,6 +9,14 @@
 @import '@fontsource/tenor-sans/latin-400.css';
 @import '@fontsource/tenor-sans/latin-ext-400.css';
 
+/* Mozilla Headline: títulos de las páginas internas (paneles). La web pública no la usa. */
+@import '@fontsource/mozilla-headline/latin-400.css';
+@import '@fontsource/mozilla-headline/latin-ext-400.css';
+@import '@fontsource/mozilla-headline/latin-600.css';
+@import '@fontsource/mozilla-headline/latin-ext-600.css';
+@import '@fontsource/mozilla-headline/latin-700.css';
+@import '@fontsource/mozilla-headline/latin-ext-700.css';
+
 /* Hanken Grotesk en archivos ESTÁTICOS (uno por grosor), no la versión variable:
    - el CSS de la variable usaba format('woff2-variations'), que Safari actual no acepta (la letra
      nunca se descargaba en iPhone, iPad ni Mac);

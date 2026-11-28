@@ -50,11 +50,17 @@
         gap: 0.4rem;
     }
 
-    /* Cada filtro Sí/No ocupa todo el ancho: nombre a la izquierda, opciones a la derecha. */
+    /* Cada filtro Sí/No ocupa todo el ancho: nombre arriba y opciones debajo, fáciles de tocar. */
     .eventos-filtros .filtro-estado {
         width: 100%;
+    }
+
+    .eventos-filtros .segmentos {
         height: 40px;
-        justify-content: space-between;
+    }
+
+    .eventos-filtros .segmento {
+        height: 34px;
     }
 
     /* Las dos fechas lado a lado, cada una con la mitad exacta del ancho. */

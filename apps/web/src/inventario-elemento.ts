@@ -125,7 +125,7 @@ function tablaUnidades(visibles: Fila[]): string {
             <table class="inv-tabla">
                 <thead>
                     <tr>
-                        <th scope="col">Variante</th>
+                        <th scope="col">Elemento</th>
                         <th scope="col">Código de barras</th>
                         <th scope="col">Estado</th>
                         <th scope="col">Detalle del estado</th>

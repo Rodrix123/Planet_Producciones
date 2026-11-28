@@ -499,10 +499,8 @@ function htmlElementos(elementos: ElementoEvento[]): string {
     const botonVista = (vista: VistaElementos, texto: string) =>
         `<button type="button" class="segmento" data-vista="${vista}" aria-pressed="${vistaElementos === vista}">${texto}</button>`;
     return `
-        <div class="elementos-vistas">
-            <div class="segmentos" role="group" aria-label="Vista de los elementos">
-                ${botonVista('tabla', 'Tabla')}${botonVista('tipo', 'Por tipo')}
-            </div>
+        <div class="segmentos elementos-vistas" role="group" aria-label="Vista de los elementos">
+            ${botonVista('tabla', 'Tabla')}${botonVista('tipo', 'Por tipo')}
         </div>
         <div id="elementosVista" class="elementos-vista">${htmlVistaElementos()}</div>`;
 }
@@ -597,7 +595,7 @@ async function cargar(): Promise<void> {
         detalle.hidden = true;
         estadoCarga.hidden = false;
         estadoCarga.classList.add('error');
-        estadoCarga.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> No se pudieron cargar los eventos: ${esc((err as Error).message)}`;
+        estadoCarga.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> No se pudo cargar: ${esc((err as Error).message)}`;
     }
 }
 
