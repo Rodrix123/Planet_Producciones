@@ -1,0 +1,84 @@
+/* Ventana de las listas desplegables (shared/listaDesplegable.ts): tarjeta clara con la letra del
+   sitio, opción resaltada en arena y la elegida en naranja con su marca. Reemplaza el recuadro gris y
+   azul que dibuja el sistema operativo. */
+
+.lista-desplegable {
+    position: fixed;
+    z-index: 10000;
+    margin: 0;
+    padding: 0.3rem;
+    list-style: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: #fdfdfa;
+    border: 1px solid #d8dccf;
+    border-radius: 12px;
+    box-shadow: 0 18px 40px -18px rgba(28, 20, 16, 0.45), 0 2px 6px rgba(28, 20, 16, 0.08);
+    font-family: var(--texto, 'Hanken Grotesk', system-ui, sans-serif);
+    font-size: 0.92rem;
+    color: #1c1410;
+    animation: lista-desplegable-abre 0.12s ease-out;
+    transform-origin: top center;
+}
+
+.lista-desplegable.hacia-arriba {
+    transform-origin: bottom center;
+}
+
+@keyframes lista-desplegable-abre {
+    from { opacity: 0; transform: translateY(-3px) scale(0.985); }
+    to { opacity: 1; transform: none; }
+}
+
+.lista-desplegable-opcion {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.55rem 0.75rem 0.55rem 0.5rem;
+    border-radius: 8px;
+    line-height: 1.35;
+    cursor: pointer;
+    user-select: none;
+}
+
+.lista-desplegable-opcion.activa {
+    background: #eceee6;
+}
+
+.lista-desplegable-opcion[aria-selected="true"] {
+    color: #a63e08;
+    font-weight: 600;
+}
+
+.lista-desplegable-opcion[aria-disabled="true"] {
+    color: #9a948b;
+    cursor: default;
+}
+
+/* Espacio fijo para la marca: los textos quedan alineados aunque solo una opción la lleve. */
+.lista-desplegable-marca {
+    flex: 0 0 14px;
+    display: inline-flex;
+    align-items: center;
+    height: 1.35em;
+    color: #e5601a;
+}
+
+.lista-desplegable-texto {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.lista-desplegable-grupo {
+    padding: 0.6rem 0.75rem 0.25rem 1.75rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #5a5248;
+}
+
+/* El <select> mientras su lista está abierta conserva el borde de foco. */
+select.lista-abierta {
+    border-color: var(--orange-main, #e5601a);
+}

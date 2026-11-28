@@ -8,8 +8,13 @@ import './shared/panelRail.css';
 import { apiFetch, apiUrl, conManejoDeErrores, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
 import {
+    acotarCantidad,
+    activarSelectoresCantidad,
     calcularDesdeCatalogo,
+    htmlSelectorCantidad,
+    MAX_CANTIDAD_SERVICIO,
     obtenerCatalogo,
+    permiteCantidad,
     preseleccionarCatalogo,
     renderCatalogoEnContenedor,
     type Catalogo,
@@ -17,6 +22,9 @@ import {
 } from './shared/catalogoCotizacion';
 
 declare const Swal: any;
+
+/** Tope de unidades de un elemento adicional: el mismo que valida el servidor (LIMITES.extraCantidad). */
+const MAX_CANTIDAD_EXTRA = 100;
 
 // Un elemento adicional: no sale de la bodega, se alquila o se consigue aparte. El proveedor y su costo
 // (por unidad) solo los recibe la administradora.
@@ -259,13 +267,17 @@ function renderItemsDetalle() {
     itemsEnEdicion.forEach((item, index) => {
         const row = document.createElement('div');
         row.className = 'detail-row';
+        // Lo que se cobra por unidad se ajusta aquí mismo, sin volver a abrir el catálogo.
+        const conCantidad = !!catalogo && permiteCantidad(catalogo, item.variantId);
         row.innerHTML = `
             <div>
-                <div class="detail-row-main"><strong>${esc(nombreItem(item))}</strong></div>
+                <div class="detail-row-main"><strong>${esc(conCantidad ? item.nombre : nombreItem(item))}</strong></div>
                 <div class="detail-row-sub">${esc(item.tag + (item.descripcion ? ' · Incluye: ' + item.descripcion : ''))}</div>
+                ${conCantidad ? `<div class="detail-row-sub">${formatterCOP.format(item.precioUnit)} c/u</div>` : ''}
                 ${item.nota ? `<div class="detail-row-sub" style="color:var(--orange-main); margin-top:0.3rem;"><i class="fa-solid fa-note-sticky"></i> ${esc(item.nota)}</div>` : ''}
             </div>
-            <div style="display:flex; align-items:center; gap:0.6rem;">
+            <div class="detail-row-acciones">
+                ${conCantidad ? htmlSelectorCantidad({ clase: 'detalle-cantidad', valor: item.cantidad, max: MAX_CANTIDAD_SERVICIO, etiqueta: `Cantidad de ${esc(item.nombre)}` }) : ''}
                 <div class="detail-row-price">${formatterCOP.format(item.precioUnit * item.cantidad)}</div>
                 <button class="btn btn-secondary btn-sm" data-accion="nota" title="${item.nota ? 'Editar nota' : 'Agregar nota'}">
                     <i class="fa-solid fa-note-sticky"></i>
@@ -278,6 +290,10 @@ function renderItemsDetalle() {
         row.querySelector('[data-accion="quitar"]')?.addEventListener('click', () => {
             itemsEnEdicion.splice(index, 1);
             renderItemsDetalle();
+        });
+        conectarCantidadFila(row, MAX_CANTIDAD_SERVICIO, (cantidad) => {
+            itemsEnEdicion[index] = { ...itemsEnEdicion[index], cantidad };
+            return itemsEnEdicion[index].precioUnit * cantidad;
         });
         row.querySelector('[data-accion="nota"]')?.addEventListener('click', conManejoDeErrores(async () => {
             const { value: nota, isConfirmed } = await Swal.fire({
@@ -298,6 +314,23 @@ function renderItemsDetalle() {
     });
 
     actualizarTotalDetalle();
+}
+
+/**
+ * Conecta el selector de cantidad de una fila del detalle (si la fila lo tiene). Cada cambio guarda la
+ * cantidad en la lista en edición con `aplicar`, que devuelve el nuevo subtotal de la fila; el precio y el
+ * total se actualizan en el momento, sin redibujar la lista (así no se pierde el foco al escribir).
+ */
+function conectarCantidadFila(row: HTMLElement, max: number, aplicar: (cantidad: number) => number) {
+    const input = row.querySelector<HTMLInputElement>('.selector-cantidad input');
+    if (!input) return;
+    activarSelectoresCantidad(row);
+    const precioEl = row.querySelector('.detail-row-price') as HTMLElement;
+    input.addEventListener('input', () => {
+        const cantidad = acotarCantidad(input.value, max);
+        precioEl.textContent = formatterCOP.format(aplicar(cantidad));
+        actualizarTotalDetalle();
+    });
 }
 
 // Total que se muestra junto a los botones: servicios del catálogo más elementos adicionales.
@@ -327,13 +360,15 @@ function renderExtrasDetalle() {
         ].filter(Boolean).join(' · ');
         row.innerHTML = `
             <div>
-                <div class="detail-row-main"><strong>${esc(extra.cantidad > 1 ? extra.cantidad + ' x ' + extra.nombre : extra.nombre)}</strong>
+                <div class="detail-row-main"><strong>${esc(extra.nombre)}</strong>
                     <span class="badge">Se consigue aparte</span></div>
                 <div class="detail-row-sub">${esc(extra.tag + (extra.descripcion ? ' · Incluye: ' + extra.descripcion : ''))}</div>
+                <div class="detail-row-sub">${formatterCOP.format(extra.precioUnit)} c/u</div>
                 ${partesProveedor ? `<div class="detail-row-sub">${esc(partesProveedor)}</div>` : ''}
                 ${extra.nota ? `<div class="detail-row-sub" style="color:var(--orange-main); margin-top:0.3rem;"><i class="fa-solid fa-note-sticky"></i> ${esc(extra.nota)}</div>` : ''}
             </div>
-            <div style="display:flex; align-items:center; gap:0.6rem;">
+            <div class="detail-row-acciones">
+                ${htmlSelectorCantidad({ clase: 'detalle-cantidad', valor: extra.cantidad, max: MAX_CANTIDAD_EXTRA, etiqueta: `Cantidad de ${esc(extra.nombre)}` })}
                 <div class="detail-row-price">${formatterCOP.format(extra.precioUnit * extra.cantidad)}</div>
                 <button class="btn btn-secondary btn-sm" data-accion="editar" title="Editar elemento">
                     <i class="fa-solid fa-pen"></i>
@@ -347,6 +382,11 @@ function renderExtrasDetalle() {
             extrasEnEdicion.splice(index, 1);
             renderExtrasDetalle();
         });
+        conectarCantidadFila(row, MAX_CANTIDAD_EXTRA, (cantidad) => {
+            extrasEnEdicion[index] = { ...extrasEnEdicion[index], cantidad };
+            actualizarResumenExtras();
+            return extrasEnEdicion[index].precioUnit * cantidad;
+        });
         row.querySelector('[data-accion="editar"]')?.addEventListener('click', conManejoDeErrores(async () => {
             const editado = await pedirExtra(extra);
             if (!editado) return;
@@ -356,7 +396,12 @@ function renderExtrasDetalle() {
         cont.appendChild(row);
     });
 
-    // Resumen para la administradora: cuánto cuesta conseguirlo y cuánto queda sobre lo cobrado.
+    actualizarResumenExtras();
+    actualizarTotalDetalle();
+}
+
+// Resumen para la administradora: cuánto cuesta conseguir los elementos adicionales y cuánto queda sobre lo cobrado.
+function actualizarResumenExtras() {
     const resumenEl = document.getElementById('resumenExtras') as HTMLElement;
     const conCosto = extrasEnEdicion.filter((e) => typeof e.costoProveedor === 'number');
     if (conCosto.length === 0) {
@@ -367,8 +412,6 @@ function renderExtrasDetalle() {
         const sufijo = conCosto.length < extrasEnEdicion.length ? ' (solo los que tienen costo)' : '';
         resumenEl.textContent = `Cobrado: ${formatterCOP.format(cobrado)} · Costo de proveedores: ${formatterCOP.format(costo)} · Queda: ${formatterCOP.format(cobrado - costo)}${sufijo}`;
     }
-
-    actualizarTotalDetalle();
 }
 
 // Ventana para crear (sin elemento) o editar un elemento adicional. Devuelve null si se cancela.

@@ -24,6 +24,12 @@
     font-size: 0.8rem;
 }
 
+/* Flecha de la lista (shared/base.css) más pegada al borde en estos filtros compactos. */
+.eventos-filtros .filtro select {
+    padding-right: 1.9rem;
+    background-position: right 0.6rem center;
+}
+
 .eventos-filtros .filtro-grupo {
     gap: 0.6rem;
 }
@@ -388,7 +394,7 @@
 
 .cal-semana {
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 4px;
     margin-bottom: 4px;
     text-align: center;
@@ -637,7 +643,7 @@
 
 .detalle-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
     gap: 1.25rem 2rem;
 }
 
@@ -1539,9 +1545,11 @@
     outline: none;
 }
 
-.asig-caja-campo select {
+/* Sin la flecha general (shared/base.css): esta caja tiene su propio botón para abrir la lista. */
+.asig-caja-campo select:not([multiple]) {
     padding-right: 2rem;
     appearance: none;
+    background-image: none;
     cursor: pointer;
 }
 
@@ -2699,6 +2707,7 @@
 @media (max-width: 1000px), (max-height: 799px) {
     .asig-lista {
         max-height: max(16rem, calc(100vh - 13rem));
+        max-height: max(16rem, calc(100dvh - 13rem));
         overflow-y: auto;
         padding-right: 0.35rem;
     }

@@ -7,13 +7,14 @@
 .sitio-body {
     --champagne-light: #e3c88f;
     --display: 'Tenor Sans', 'Palatino Linotype', Georgia, serif;
-    --texto: 'Hanken Grotesk Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --texto: 'Hanken Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
     --ancho: 1200px;
     --margen: clamp(1.1rem, 4vw, 2.25rem);
 
     display: block;
     min-height: 100vh;
+    min-height: 100dvh;
     background: var(--paper);
     color: var(--ink);
     font-family: var(--texto);
@@ -1295,8 +1296,16 @@
 /* ---------- Contacto ---------- */
 .contacto-grid {
     display: grid;
+    /* minmax(0, …): un correo o enlace largo no puede ensanchar la columna más que la pantalla. */
+    grid-template-columns: minmax(0, 1fr);
     gap: clamp(2rem, 5vw, 4rem);
     align-items: start;
+}
+
+/* Correos y direcciones sin espacios pueden partirse en celulares muy angostos (320 px). */
+.contacto-lista a,
+.contacto-lista div {
+    overflow-wrap: anywhere;
 }
 
 @media (min-width: 900px) {
@@ -1420,6 +1429,37 @@
     color: var(--paper);
 }
 
+/* En celular los filtros no se parten en dos renglones (quedaba "Eventos sin pantalla" solo abajo):
+   forman una sola fila que se desliza con el dedo, con un desvanecido a la derecha que indica que hay más. */
+@media (max-width: 600px) {
+    .galeria-filtros {
+        display: flex;
+        flex-wrap: nowrap;
+        max-width: 100%;
+        overflow-x: auto;
+        scroll-snap-type: x proximity;
+        scrollbar-width: none;
+        -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+        mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    }
+
+    .galeria-filtros::-webkit-scrollbar {
+        display: none;
+    }
+
+    /* Al llegar al final ya no hace falta el desvanecido. */
+    .galeria-filtros.al-final {
+        -webkit-mask-image: none;
+        mask-image: none;
+    }
+
+    .galeria-filtro {
+        flex: 0 0 auto;
+        white-space: nowrap;
+        scroll-snap-align: start;
+    }
+}
+
 .galeria-mosaico {
     columns: 2;
     column-gap: clamp(0.6rem, 1.6vw, 1.1rem);
@@ -1469,6 +1509,13 @@
 
 .galeria-instagram {
     margin-top: clamp(2rem, 4vw, 3rem);
+    text-align: center;
+}
+
+/* En celulares muy angostos el botón puede usar dos renglones antes que salirse de la pantalla. */
+.galeria-instagram .boton {
+    max-width: 100%;
+    white-space: normal;
     text-align: center;
 }
 
@@ -1546,6 +1593,7 @@
 /* ---------- Acceso (login) ---------- */
 .acceso {
     min-height: 100vh;
+    min-height: 100dvh;
     display: grid;
     align-items: center;
     padding: 7.5rem 0 3rem;
@@ -2156,6 +2204,33 @@
 
 .pasos-acciones .boton[hidden] {
     display: none;
+}
+
+/* En celular "Anterior" y "Siguiente" se reparten el ancho por partes iguales (antes no cabían y
+   "Siguiente" se salía de la tarjeta). */
+@media (max-width: 480px) {
+    /* Menos margen a los lados de la tarjeta: la lista comparte renglón con la cantidad y necesita
+       ese ancho para que se lea la opción elegida. */
+    .sitio-body.cotizador-body main {
+        padding-left: 0.75rem;
+        padding-right: 0.75rem;
+    }
+
+    .cotizador-body .card-panel {
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+
+    .pasos-acciones {
+        gap: 0.75rem;
+    }
+
+    .pasos-acciones .boton {
+        flex: 1 1 0;
+        min-width: 0;
+        justify-content: center;
+        padding-inline: 1rem;
+    }
 }
 
 /* La generación de PDF/Excel y el guardado del evento aparecen solo en el último paso. */
