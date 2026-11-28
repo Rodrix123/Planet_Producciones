@@ -770,12 +770,6 @@
     margin-bottom: 2rem;
 }
 
-/* El título se encoge antes de empujar los botones debajo de un subtítulo largo. */
-.page-header > div:first-child {
-    flex: 1 1 20rem;
-    min-width: 0;
-}
-
 .page-header h2 {
     font-size: 2rem;
     color: var(--ink);

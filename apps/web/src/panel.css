@@ -126,16 +126,6 @@
     border-color: var(--orange-main);
 }
 
-/* Junto a la tuerca el buscador mantiene su ancho y, si no cabe, es él quien se encoge. */
-.panel-acciones:has(> .panel-search) {
-    flex-wrap: nowrap;
-}
-
-.panel-acciones .panel-search {
-    width: 320px;
-    min-width: 0;
-}
-
 .panel-estado {
     padding: 2rem;
     text-align: center;

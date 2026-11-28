@@ -133,24 +133,28 @@ header {
     transform: translateY(-1px);
 }
 
-/* Esquina superior derecha de la cabecera de un panel: la tuerca y lo que la acompañe. */
-.panel-acciones {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-left: auto;
-    min-width: 0;
-}
-
 /* ---------- Menú de la cuenta (shared/menuCuenta.ts) ---------- */
-/* El tamaño se reserva desde el HTML para que nada salte cuando aparece la tuerca. */
+/* El div es hijo directo de <body> y fija su propio lugar: la distancia al borde izquierdo de la
+   ventana es la misma en todas las páginas. Se mide con 100vw (incluye la barra de desplazamiento)
+   para que no cambie entre páginas con y sin ella. */
 .menu-cuenta {
-    position: relative;
-    flex-shrink: 0;
+    position: absolute;
+    top: 1.125rem;
+    left: calc(100vw - 4.5rem);
+    z-index: 60;
     width: 40px;
     height: 40px;
+}
+
+/* Donde la cabecera se queda fija al desplazarse, el menú se queda con ella. */
+body:has(> header) > .menu-cuenta,
+body:has(.panel-topbar:not(.pagos-topbar)) > .menu-cuenta {
+    position: fixed;
+}
+
+/* Hueco que dejan las cabeceras para que nada quede debajo del menú. */
+body:has(> .menu-cuenta) :is(.header-container, .panel-topbar, .page-header) {
+    padding-right: 3.5rem;
 }
 
 .menu-cuenta [hidden] {
@@ -168,7 +172,8 @@ header {
     color: var(--text-light);
     font-size: 1.05rem;
     cursor: pointer;
-    transition: border-color 0.2s;
+    box-shadow: 0 0 0 0 var(--orange);
+    transition: border-color 0.25s, box-shadow 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .menu-cuenta-boton:hover,
@@ -176,12 +181,28 @@ header {
     border-color: var(--orange);
 }
 
-/* Se abre encima del contenido, alineado con el borde derecho de la tuerca. */
+/* Abierto: el borde engrosa. Se dibuja con una sombra sin desenfoque porque el navegador redondea
+   border-width a píxeles enteros y la animación iría a saltos. */
+.menu-cuenta-boton[aria-expanded="true"] {
+    box-shadow: 0 0 0 3px var(--orange);
+}
+
+/* El aro de foco del teclado queda por fuera del borde engrosado. */
+.menu-cuenta-boton:focus-visible {
+    outline-offset: 5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .menu-cuenta-boton {
+        transition: none;
+    }
+}
+
+/* Se abre encima del contenido, alineado con el borde derecho del botón. */
 .menu-cuenta-panel {
     position: absolute;
-    top: calc(100% + 0.5rem);
+    top: calc(100% + 0.65rem);
     right: 0;
-    z-index: 60;
     width: 15rem;
     padding: 0.4rem;
     background: var(--bg-card);

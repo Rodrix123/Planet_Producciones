@@ -1,12 +1,12 @@
-// Menú de la cuenta: la tuerca de la esquina superior derecha de cada panel. Reúne "Cambiar
-// contraseña" y "Cerrar sesión"; para cerrar la sesión hay que confirmarlo.
+// Menú de la cuenta: el botón con una persona en la esquina superior derecha de cada panel. Reúne
+// "Cambiar contraseña" y "Cerrar sesión"; para cerrar la sesión hay que confirmarlo.
 
 import { cerrarSesion, conManejoDeErrores } from './api';
 
 const HTML = `
     <button type="button" class="menu-cuenta-boton" aria-label="Opciones de la cuenta" title="Opciones de la cuenta"
             aria-expanded="false" aria-controls="menuCuentaPanel">
-        <i class="fa-solid fa-gear" aria-hidden="true"></i>
+        <i class="fa-solid fa-user" aria-hidden="true"></i>
     </button>
     <div class="menu-cuenta-panel" id="menuCuentaPanel" hidden>
         <div class="menu-cuenta-opciones">
