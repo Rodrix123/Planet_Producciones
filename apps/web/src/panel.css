@@ -520,7 +520,7 @@
         display: none;
     }
     .panel-main {
-        padding: 1rem;
+        padding: 1rem 2rem 1rem 1rem;
     }
 }
 

@@ -1235,7 +1235,7 @@
 .panel-main:has(> .asig-panel:not([hidden])) {
     max-width: none;
     margin: 0;
-    padding: 1rem 1.75rem 1.25rem;
+    padding: 1rem 2rem 1.25rem 1.75rem;
 }
 
 .panel-main:has(> .asig-panel:not([hidden])) .panel-topbar {
@@ -2712,7 +2712,7 @@
 
 @media (max-width: 640px) {
     .panel-main:has(> .asig-panel:not([hidden])) {
-        padding: 1rem;
+        padding: 1rem 2rem 1rem 1rem;
     }
 
     .asig-barra,

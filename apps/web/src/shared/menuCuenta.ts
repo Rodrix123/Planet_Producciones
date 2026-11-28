@@ -1,4 +1,4 @@
-// Menú de la cuenta: el botón con una persona en la esquina superior derecha de cada panel. Reúne
+// Menú de la cuenta: el botón con una persona al final de la fila del título de cada panel. Reúne
 // "Cambiar contraseña" y "Cerrar sesión"; para cerrar la sesión hay que confirmarlo.
 
 import { cerrarSesion, conManejoDeErrores } from './api';
