@@ -83,13 +83,13 @@
     pointer-events: none;
 }
 
-.rail-logout {
-    margin-top: auto;
-    width: 100%;
-}
-
-/* En celular el menú lateral pasa a ser una barra superior con botón ☰ (shared/menuPanel.css). */
-@media (max-width: 767px) {
+@media (max-width: 700px) {
+    .panel-rail {
+        width: 72px;
+    }
+    .rail-item span {
+        display: none;
+    }
     .panel-main {
         padding: 1rem;
     }

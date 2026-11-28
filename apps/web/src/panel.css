@@ -522,13 +522,8 @@
 /* En celular el menú lateral pasa a ser una barra superior con botón ☰ (shared/menuPanel.css). */
 @media (max-width: 767px) {
     .panel-main {
-        padding: 1rem;
+        padding: 1rem 2rem 1rem 1rem;
     }
-}
-
-.rail-logout {
-    margin-top: auto;
-    width: 100%;
 }
 
 /* ---------- CRUD: botones, formularios y ventana emergente ---------- */

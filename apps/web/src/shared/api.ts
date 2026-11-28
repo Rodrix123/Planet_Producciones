@@ -86,6 +86,17 @@ export function conManejoDeErrores(accion: () => Promise<void>): () => Promise<v
 }
 
 /**
+ * Cierra la sesión en el servidor y vuelve al menú principal. Reemplaza la página en el historial
+ * para que "atrás" no regrese al panel que se acaba de cerrar. Si el servidor no confirma el
+ * cierre lanza un error, para no dar por cerrada una sesión que sigue abierta.
+ */
+export async function cerrarSesion(): Promise<void> {
+    const res = await apiFetch('/api/auth/logout', { method: 'POST' });
+    if (!res.ok) throw new Error(`No se pudo cerrar la sesión (${res.status})`);
+    window.location.replace('index.html');
+}
+
+/**
  * Exige una sesión activa para la página actual. Si falta la sesión, redirige
  * a login. Si falta cambiar la contraseña obligatoria, redirige a esa pantalla
  * (salvo que la página actual ya sea cambiar-password.html). Si la sesión es

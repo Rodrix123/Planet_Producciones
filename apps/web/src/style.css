@@ -143,6 +143,227 @@ body {
     transform: translateY(-1px);
 }
 
+/* ---------- Menú de la cuenta (shared/menuCuenta.ts) ---------- */
+/* El menú va dentro de la fila del título (.header-container, .panel-topbar o .page-header). */
+.menu-cuenta {
+    position: relative;
+    width: 40px;
+    height: 40px;
+}
+
+/* La distancia al borde izquierdo es la misma en todas las páginas: cada fila del título termina a
+   2rem del borde derecho, sin tope de ancho, y se reserva el hueco de la barra de desplazamiento
+   aunque la página no la necesite. */
+html:has(.menu-cuenta) {
+    scrollbar-gutter: stable;
+}
+
+body:has(.menu-cuenta) .header-container {
+    max-width: none;
+}
+
+.panel-body > .panel-main {
+    max-width: none;
+    margin-inline: 0;
+}
+
+/* Fila del título: título | lo que ya tenía a la derecha, si lo hay | menú. */
+:is(.header-container, .panel-topbar, .page-header):has(> .menu-cuenta) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    grid-auto-columns: auto;
+    padding-right: 0;
+}
+
+:is(.header-container, .panel-topbar):has(> .menu-cuenta) > :first-child {
+    justify-self: start;
+}
+
+/* En .page-header el título y su descripción vienen en un mismo div: se reparten en dos filas para
+   que el menú quede centrado con el título y no con el bloque entero. */
+.page-header:has(> .menu-cuenta) {
+    align-items: center;
+    row-gap: 0.4rem;
+}
+
+.page-header:has(> .menu-cuenta) > :first-child {
+    display: contents;
+}
+
+.page-header:has(> .menu-cuenta) h2 {
+    grid-area: 1 / 1;
+    min-width: 0;
+    margin: 0;
+}
+
+.page-header:has(> .menu-cuenta) p {
+    grid-area: 2 / 1;
+}
+
+.page-header:has(> .menu-cuenta) > :is(.back-home-btn, .menu-cuenta) {
+    grid-row: 1;
+}
+
+/* En pantallas angostas lo demás baja de línea y el menú sigue junto al título. */
+@media (max-width: 760px) {
+    :is(.header-container, .panel-topbar) > :nth-child(2):not(.menu-cuenta):has(~ .menu-cuenta) {
+        grid-area: 2 / 1 / auto / span 2;
+        justify-self: start;
+    }
+
+    .page-header:has(> .menu-cuenta) p {
+        grid-column: 1 / span 2;
+    }
+
+    .page-header:has(> .menu-cuenta) > .back-home-btn {
+        grid-area: 3 / 1 / auto / span 2;
+        justify-self: start;
+    }
+
+    /* Títulos algo menores y sin sangría para que quepan junto al botón. */
+    .panel-topbar:has(> .menu-cuenta) {
+        padding-left: 0;
+    }
+
+    .page-header:has(> .menu-cuenta) h2,
+    .panel-topbar:not(.pagos-topbar):has(> .menu-cuenta) h1 {
+        font-size: 1.5rem;
+        overflow-wrap: anywhere;
+    }
+}
+
+.menu-cuenta [hidden] {
+    display: none;
+}
+
+.menu-cuenta-boton {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    color: var(--text-light);
+    font-size: 1.05rem;
+    cursor: pointer;
+    box-shadow: 0 0 0 0 var(--orange);
+    transition: border-color 0.25s, box-shadow 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.menu-cuenta-boton:hover,
+.menu-cuenta-boton[aria-expanded="true"] {
+    border-color: var(--orange);
+}
+
+/* Abierto: el borde engrosa. Se dibuja con una sombra sin desenfoque porque el navegador redondea
+   border-width a píxeles enteros y la animación iría a saltos. */
+.menu-cuenta-boton[aria-expanded="true"] {
+    box-shadow: 0 0 0 3px var(--orange);
+}
+
+/* El aro de foco del teclado queda por fuera del borde engrosado. */
+.menu-cuenta-boton:focus-visible {
+    outline-offset: 5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .menu-cuenta-boton {
+        transition: none;
+    }
+}
+
+/* Se abre encima del contenido, alineado con el borde derecho del botón. */
+.menu-cuenta-panel {
+    position: absolute;
+    top: calc(100% + 0.65rem);
+    right: 0;
+    z-index: 60;
+    width: 15rem;
+    padding: 0.4rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    box-shadow: 0 12px 30px rgba(28, 20, 16, 0.14);
+    text-align: left;
+}
+
+.menu-cuenta-opcion {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    width: 100%;
+    min-height: 40px;
+    padding: 0.5rem 0.7rem;
+    border: none;
+    border-radius: 9px;
+    background: none;
+    color: var(--text-light);
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.menu-cuenta-opcion i {
+    width: 1.1rem;
+    text-align: center;
+    color: var(--text-muted);
+}
+
+.menu-cuenta-opcion:hover,
+.menu-cuenta-opcion[aria-current="page"] {
+    background: var(--bg-input);
+}
+
+.menu-cuenta-confirmar {
+    padding: 0.5rem 0.4rem 0.3rem;
+}
+
+.menu-cuenta-confirmar p {
+    margin-bottom: 0.8rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text-light);
+}
+
+.menu-cuenta-botones {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+.menu-cuenta-botones button {
+    min-height: 36px;
+    padding: 0.45rem 0.8rem;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    background: var(--bg-input);
+    color: var(--text-light);
+    font-size: 0.8rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.menu-cuenta-botones button:hover {
+    border-color: var(--orange);
+}
+
+/* --orange y no --orange-main: en Pagos ese alias es un naranja oscuro y la tinta no se leería. */
+.menu-cuenta-botones [data-accion="confirmar"] {
+    border-color: var(--orange);
+    background: var(--orange);
+    color: var(--ink);
+}
+
+.menu-cuenta-botones button:disabled {
+    opacity: 0.6;
+    cursor: progress;
+}
+
 main {
     max-width: 1400px;
     margin: 1.5rem auto;

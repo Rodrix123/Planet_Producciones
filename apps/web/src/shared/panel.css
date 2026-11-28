@@ -18,11 +18,6 @@
     color: var(--text-light);
 }
 
-.panel-logout-btn {
-    cursor: pointer;
-    font-family: inherit;
-}
-
 .panel-main {
     max-width: 1100px;
     margin: 3rem auto;
