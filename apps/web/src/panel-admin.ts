@@ -89,6 +89,13 @@ function montarMarco(): void {
     // Un clic normal abre la página en el marco; con Ctrl, Mayús o la rueda se abre aparte, como siempre.
     document.addEventListener('click', (ev) => {
         if (ev.defaultPrevented || ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
+        // El logo vuelve al menú inicial sin recargar el panel.
+        if ((ev.target as Element).closest('.panel-rail a.rail-logo')) {
+            ev.preventDefault();
+            if (window.location.hash) window.history.pushState(null, '', window.location.pathname);
+            mostrar();
+            return;
+        }
         const enlace = (ev.target as Element).closest<HTMLAnchorElement>(ENLACES);
         if (!enlace) return;
         const pagina = paginaDe(enlace.getAttribute('href') ?? '');
