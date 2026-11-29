@@ -54,7 +54,7 @@
     padding: 2rem 0.25rem;
     color: var(--text-muted);
     text-decoration: none;
-    font-size: 0.7rem;
+    font-size: 0.8rem;
     font-weight: 600;
     transition: background 0.2s, color 0.2s;
     background: none;
@@ -66,7 +66,7 @@
 }
 
 .rail-item i {
-    font-size: 1.25rem;
+    font-size: 1.5rem;
 }
 
 .rail-item:hover {
@@ -94,6 +94,7 @@
 
     .panel-rail .rail-logo img {
         height: 36px;
+        
     }
 
     .panel-rail .rail-nav {
@@ -106,7 +107,7 @@
     }
 
     .panel-rail .rail-item i {
-        font-size: 1.05rem;
+        font-size: 1.75rem;
     }
 
     /* Menú de la administradora (panel-admin.html): botones pegados entre sí y de lado a lado, que
@@ -116,7 +117,8 @@
         width: 85px;
         width: clamp(71px, calc((100vh - 60px) / 7), 96px);
         padding-inline: 0;
-        padding-bottom: 0; /* el último botón llega hasta abajo */
+        padding-bottom: 0;
+        padding-top: 2rem; /* el último botón llega hasta abajo */
     }
 
     .panel-rail-completo .rail-nav {
