@@ -6,13 +6,15 @@ services:
     env_file:
       - ./apps/server/.env
     environment:
+      # La API no se publica: dentro de la red de Docker escucha en el 5173 y se entra por la web.
+      PORT: "5173"
+      # Nginx va delante: así los límites de peticiones cuentan por la IP del visitante.
+      TRUST_PROXY: "true"
       # Contratos firmados: viven en un volumen, no en el disco del contenedor (que se borra al
       # volver a desplegar). Haz copia de seguridad de este volumen.
       UPLOADS_DIR: /app/uploads
     volumes:
       - contratos_firmados:/app/uploads
-    ports:
-      - "3000:3000"
     restart: unless-stopped
 
   web:
@@ -20,7 +22,7 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile.vite
     ports:
-      - "8080:80"
+      - "5173:5173"
     depends_on:
       - server
     restart: unless-stopped

@@ -42,7 +42,7 @@ Esto instala las dependencias de todos los workspaces (`apps/server`,
 # Web y API a la vez: solo abre el puerto 5173
 npm run dev
 
-# Solo la API, en su propio puerto (para probarla sin la web)
+# Solo la API, también en el 5173 (para probarla sin la web; cierra antes `npm run dev`)
 npm run dev:server
 ```
 
@@ -58,7 +58,7 @@ npm start
 ```
 
 Tras el build, el servidor sirve también el frontend compilado en
-http://localhost:3000.
+http://localhost:5173.
 
 El servidor se compila en **un solo archivo** (`apps/server/dist/index.js`, con esbuild; ver
 `apps/server/scripts/build.mjs`) que ya incluye el paquete `@my-app/db` del monorepo. Antes se usaba
@@ -100,7 +100,8 @@ reales (usuario/clave SMTP, correo de destino, puerto).
 docker compose up --build
 ```
 
-Levanta el backend en `:3000` y el frontend (servido por Nginx) en `:8080`.
+Levanta el backend y el frontend (servido por Nginx). Solo se publica el puerto 5173
+(http://localhost:5173): Nginx reenvía `/api` al backend dentro de la red de Docker.
 
 Los contratos firmados se guardan en el volumen `contratos_firmados` (montado en `/app/uploads`), así
 que **sobreviven a volver a desplegar**. Haz copia de seguridad de ese volumen:

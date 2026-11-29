@@ -82,8 +82,8 @@ app.use('/api/consulta', crearConsultaRouter(pool));
 // Siempre al final: recoge los errores de todas las rutas anteriores.
 app.use(manejadorErrores);
 
-// Arranque del servidor.
-const PORT = process.env.PORT || 3000;
+// Arranque del servidor. Compilada o sola, la API usa el 5173; el hosting manda su propio PORT.
+const PORT = process.env.PORT || 5173;
 // En desarrollo, Vite pasa en PORT la ruta de una tubería local en vez de un número (apps/web/vite.config.ts).
 const sinPuerto = Number.isNaN(Number(PORT));
 // En Linux/Mac, al reiniciar (tsx watch) queda el archivo del socket anterior y hay que quitarlo.
