@@ -1,8 +1,64 @@
 /* Panel con el menú fijo (shared/marco.ts). */
 
-/* Dentro del marco, la página no muestra su propio menú: ya está el del panel. */
-.en-marco .panel-rail {
+/* Dentro del marco, la página no muestra su propio menú ni el de la cuenta: ya están los del panel. */
+.en-marco .panel-rail,
+.en-marco .menu-cuenta {
     display: none;
+}
+
+/* ---------- Barra superior del panel: el menú de la cuenta, sobre el contenido ---------- */
+.panel-barra {
+    position: sticky;
+    top: 0;
+    z-index: 61; /* el menú desplegado queda sobre el marco y, en celular, sobre la barra del ☰ */
+    display: flex;
+    flex-shrink: 0;
+    justify-content: flex-end;
+    align-items: center;
+    padding: 0.5rem 2rem;
+    background: var(--bg-card);
+    border-bottom: 1px solid var(--border-color);
+}
+
+/* Aquí no se reserva el hueco de la barra de desplazamiento (style.css): dejaría una franja vacía a
+   la derecha de la barra y del marco. */
+html:root:has(.panel-barra) {
+    scrollbar-gutter: auto;
+}
+
+/* El margen y el relleno salen del contenedor (el relleno pasa al inicio) para que la barra quede
+   pegada arriba y llegue de borde a borde. */
+.panel-body .panel-main.panel-inicio {
+    margin: 0;
+    padding: 0;
+}
+
+#vistaInicio {
+    padding: 1rem 2rem 3rem;
+}
+
+/* En celular el botón va al extremo derecho de la barra del ☰ (shared/menuPanel.css). */
+@media (max-width: 767px) {
+    .panel-body .panel-barra {
+        position: fixed;
+        top: 10px;
+        top: calc(max(0.5rem, env(safe-area-inset-top)) + 2px);
+        right: 1rem;
+        right: max(1rem, env(safe-area-inset-right));
+        padding: 0;
+        background: none;
+        border: none;
+    }
+
+    /* Hueco para el botón: el nombre de la sección no queda debajo de él. */
+    .panel-body .panel-rail-completo {
+        padding-right: calc(1rem + 40px + 0.75rem);
+        padding-right: calc(max(1rem, env(safe-area-inset-right)) + 40px + 0.75rem);
+    }
+
+    #vistaInicio {
+        padding: 1.25rem 1rem 2.5rem;
+    }
 }
 
 /* Contenedor con una página abierta: a la derecha del menú (o debajo, en celular) queda solo el marco,
