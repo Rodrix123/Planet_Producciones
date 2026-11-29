@@ -224,6 +224,7 @@ body:has(.menu-cuenta) .header-container {
 .panel-body > .panel-main {
     max-width: none;
     margin-inline: 0;
+    margin-top: 0; /* arriba basta con el relleno: sin esto se suma el margen de <main> */
 }
 
 /* Fila del título: título | lo que ya tenía a la derecha, si lo hay | menú. */

@@ -41,8 +41,9 @@ html:root:has(.panel-barra) {
     padding: 0;
 }
 
+/* El mismo relleno que las demás páginas del panel (.panel-main en panelRail.css). */
 #vistaInicio {
-    padding: 1rem 2rem 3rem;
+    padding: 1.5rem 2rem 3rem;
 }
 
 /* En celular el botón va al extremo derecho de la barra del ☰ (shared/menuPanel.css). */
