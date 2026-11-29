@@ -20,11 +20,11 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-/* Tan alta como ancho es el menú lateral (panelRail.css): el logo y el botón quedan centrados en la
-   misma franja. */
+/* Tan alta como la franja del logo (panelRail.css): el logo y el botón quedan centrados a la misma
+   altura. */
 @media (min-width: 768px) {
     .panel-barra {
-        height: var(--lado-esquina);
+        height: var(--alto-franja);
     }
 }
 

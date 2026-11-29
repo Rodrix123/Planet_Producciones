@@ -113,31 +113,30 @@
     /* Menú de la administradora (panel-admin.html): botones pegados entre sí y de lado a lado, que
        se reparten por igual toda la altura (el relleno ocupa el espacio, no hay márgenes). */
 
-    /* Lado de la esquina del logo: es el ancho del menú y también el alto de la barra superior
-       (.panel-barra en marco.css). Igual al alto de cada botón (casi cuadrados), sin pasar de 96px. */
+    /* Alto de la franja superior: lo comparten el logo y la barra (.panel-barra en marco.css). */
     :root {
-        --lado-esquina: 85px;
-    }
-
-    @supports (width: clamp(1px, 2px, 3px)) {
-        :root {
-            --lado-esquina: clamp(71px, calc((100vh - 60px) / 7), 96px);
-        }
+        --alto-franja: 72px;
     }
 
     .panel-rail.panel-rail-completo {
-        width: var(--lado-esquina);
+        /* Ancho: igual al alto de cada botón (casi cuadrados), sin pasar de los 96px originales. */
+        width: 85px;
+        width: clamp(71px, calc((100vh - 60px) / 7), 96px);
         gap: 0;
         padding: 0; /* el último botón llega hasta abajo */
         border-right: none; /* la línea la pone .rail-nav, solo por debajo de la franja del logo */
     }
 
-    /* El logo queda centrado en la esquina, a la altura de la barra superior. */
+    /* El logo queda centrado en la franja, a la altura de la barra superior. */
     .panel-rail-completo .rail-logo {
         display: flex;
         flex-shrink: 0;
         align-items: center;
-        height: var(--lado-esquina);
+        height: var(--alto-franja);
+    }
+
+    .panel-rail-completo .rail-logo img {
+        height: 52px;
     }
 
     .panel-rail-completo .rail-nav {
