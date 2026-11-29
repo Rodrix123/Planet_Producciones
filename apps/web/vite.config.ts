@@ -1,6 +1,7 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { connect } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 
@@ -15,49 +16,59 @@ const sitioUrl = (): Plugin => ({
     transformIndexHtml: (html) => html.split('__SITE_URL__').join(urlSitio)
 });
 
-/** true si ya hay algo escuchando en ese puerto (p. ej. la API lanzada a mano). */
-function puertoOcupado(port: number): Promise<boolean> {
-    return new Promise((resolve) => {
-        const socket = connect({ port, host: 'localhost' });
-        socket.once('connect', () => { socket.destroy(); resolve(true); });
-        socket.once('error', () => resolve(false));
-    });
+// En desarrollo la API no abre un puerto propio: escucha en una tubería local (named pipe en Windows,
+// socket de archivo en Linux/Mac) y Vite le reenvía /api. Así el único puerto abierto es el 5173. El nombre
+// lleva el número de proceso de Vite, para que dos ramas abiertas a la vez no se crucen.
+const tuberiaApi = process.platform === 'win32'
+    ? `\\\\.\\pipe\\planet-api-${process.pid}`
+    : join(tmpdir(), `planet-api-${process.pid}.sock`);
+
+// Vite se reinicia solo cuando cambia esta configuración, dentro del mismo proceso: la API que ya está
+// corriendo se guarda aquí para no lanzar otra.
+const compartido = globalThis as typeof globalThis & { __planetApi?: ChildProcess };
+
+/** Apaga la API. En Windows hay que cerrar también los procesos que lanza `tsx watch`. */
+function detenerApi(): void {
+    const api = compartido.__planetApi;
+    compartido.__planetApi = undefined;
+    if (!api?.pid || api.exitCode !== null) return;
+    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(api.pid), '/t', '/f'], { stdio: 'ignore' });
+    else api.kill();
 }
 
 /**
  * En desarrollo, arranca la API (apps/server, con tsx watch) junto con Vite, para
  * que con solo levantar la web en 5173 el login y demás llamadas a /api funcionen.
- * Si la API ya está corriendo en su puerto, no lanza otra.
  */
-function arrancarApi(port: number): Plugin {
-    let api: ChildProcess | undefined;
-    const detener = () => { api?.kill(); api = undefined; };
-
+function arrancarApi(): Plugin {
     return {
         name: 'planet-arrancar-api',
         apply: 'serve',
-        async configureServer() {
-            if (await puertoOcupado(port)) return;
+        configureServer() {
+            if (compartido.__planetApi) return;
             const tsxCli = createRequire(import.meta.url).resolve('tsx/cli');
-            api = spawn(process.execPath, [tsxCli, 'watch', 'src/index.ts'], { cwd: serverDir, stdio: 'inherit' });
-            // La API se apaga solo al cerrar `npm run dev`. No se ata al cierre del servidor web: Vite lo
-            // reinicia solo cada vez que cambia esta configuración, y al volver a arrancar encontraba el
-            // puerto todavía ocupado por la API que se estaba cerrando, así que se quedaba sin API.
-            process.once('exit', detener);
-            process.once('SIGINT', () => { detener(); process.exit(); });
-            process.once('SIGTERM', () => { detener(); process.exit(); });
+            // PORT con la ruta de la tubería: manda sobre el PORT de apps/server/.env.
+            compartido.__planetApi = spawn(process.execPath, [tsxCli, 'watch', 'src/index.ts'], {
+                cwd: serverDir,
+                stdio: 'inherit',
+                env: { ...process.env, PORT: tuberiaApi }
+            });
+            // La API se apaga solo al cerrar `npm run dev`.
+            process.once('exit', detenerApi);
+            process.once('SIGINT', () => { detenerApi(); process.exit(); });
+            process.once('SIGTERM', () => { detenerApi(); process.exit(); });
         }
     };
 }
 
 export default defineConfig(({ mode }) => {
-    // Puerto de la API tomado de apps/server/.env (PORT), para reenviar /api en desarrollo.
+    // Solo para `vite preview`, que no arranca la API: reenvía al PORT de apps/server/.env (la API
+    // compilada, con `npm start`).
     const serverEnv = loadEnv(mode, serverDir, '');
-    const apiPort = Number(serverEnv.PORT) || 3000;
-    const apiTarget = `http://localhost:${apiPort}`;
+    const apiCompilada = `http://localhost:${Number(serverEnv.PORT) || 3000}`;
 
     return {
-        plugins: [sitioUrl(), arrancarApi(apiPort)],
+        plugins: [sitioUrl(), arrancarApi()],
         root: '.',
         // Rutas relativas en el build para que dist/ funcione desde cualquier
         // servidor estático (Live Server, Express, Nginx).
@@ -108,7 +119,13 @@ export default defineConfig(({ mode }) => {
             // Con VITE_API_URL vacío la web llama a /api en su mismo origen; Vite lo
             // reenvía a la API (así la cookie de sesión queda en localhost:5173).
             proxy: {
-                '/api': { target: apiTarget, changeOrigin: true }
+                // socketPath manda: host y port solo completan lo que pide el tipo y no se usan.
+                '/api': { target: { host: 'localhost', port: 80, socketPath: tuberiaApi } }
+            }
+        },
+        preview: {
+            proxy: {
+                '/api': { target: apiCompilada, changeOrigin: true }
             }
         }
     };

@@ -39,14 +39,11 @@ Esto instala las dependencias de todos los workspaces (`apps/server`,
 ## Desarrollo
 
 ```bash
-# Backend (http://localhost:3000)
-npm run dev:server
-
-# Frontend (Vite dev server)
-npm run dev:web
-
-# Ambos a la vez
+# Web y API a la vez: solo abre el puerto 5173
 npm run dev
+
+# Solo la API, en su propio puerto (para probarla sin la web)
+npm run dev:server
 ```
 
 Abrir la app en http://localhost:5173 (Vite). El navegador no ejecuta
