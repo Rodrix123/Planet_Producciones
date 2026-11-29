@@ -524,7 +524,7 @@ async function abrirElementos(boton: HTMLElement): Promise<void> {
             <h2 id="elementosTitulo">Elementos del evento</h2>
             <button type="button" class="modal-cerrar" id="elementosCerrar" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
         </div>
-        <div id="elementosCuerpo"><p class="modal-texto"><i class="fa-solid fa-spinner fa-spin"></i> Cargando elementos...</p></div>`;
+        <div id="elementosCuerpo"><p class="modal-texto"><i class="fa-solid fa-spinner fa-spin"></i> Cargando...</p></div>`;
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
     $('elementosCerrar').focus();
@@ -537,7 +537,8 @@ async function abrirElementos(boton: HTMLElement): Promise<void> {
         cuerpo = htmlElementos(json.elementos);
     } catch (err) {
         if (pedido !== pedidoElementos) return;
-        cuerpo = `<p class="modal-texto"><i class="fa-solid fa-triangle-exclamation"></i> No se pudieron cargar los elementos: ${esc((err as Error).message)}</p>`;
+        console.error(err);
+        cuerpo = `<p class="modal-texto"><i class="fa-solid fa-triangle-exclamation"></i> No se pudo cargar el contenido</p>`;
     }
     $('elementosCuerpo').innerHTML = cuerpo;
 }
@@ -595,7 +596,8 @@ async function cargar(): Promise<void> {
         detalle.hidden = true;
         estadoCarga.hidden = false;
         estadoCarga.classList.add('error');
-        estadoCarga.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> No se pudo cargar: ${esc((err as Error).message)}`;
+        console.error(err);
+        estadoCarga.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> No se pudo cargar el contenido`;
     }
 }
 

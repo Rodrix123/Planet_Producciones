@@ -71,6 +71,11 @@ function montarMenuPanel(): void {
     MOVIL.addEventListener?.('change', () => { if (!MOVIL.matches) fijarAbierto(false); });
     // Volver con el botón "atrás" del navegador no debe dejar el menú abierto sobre la página.
     window.addEventListener('pageshow', () => fijarAbierto(false));
+    // El panel de la administradora cambia de sección sin recargar: se cierra el menú y cambia el nombre.
+    window.addEventListener('panel:seccion', (ev) => {
+        titulo.textContent = (ev as CustomEvent<string>).detail;
+        fijarAbierto(false);
+    });
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', montarMenuPanel);

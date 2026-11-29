@@ -51,11 +51,10 @@
     flex-direction: column;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.75rem 0.25rem;
-    border-radius: 14px;
+    padding: 2rem 0.25rem;
     color: var(--text-muted);
     text-decoration: none;
-    font-size: 0.7rem;
+    font-size: 0.8rem;
     font-weight: 600;
     transition: background 0.2s, color 0.2s;
     background: none;
@@ -63,10 +62,11 @@
     font-family: inherit;
     cursor: pointer;
     width: 100%;
+
 }
 
 .rail-item i {
-    font-size: 1.25rem;
+    font-size: 1.5rem;
 }
 
 .rail-item:hover {
@@ -94,10 +94,11 @@
 
     .panel-rail .rail-logo img {
         height: 36px;
+        
     }
 
     .panel-rail .rail-nav {
-        gap: 0.15rem;
+        gap: 1rem;
     }
 
     .panel-rail .rail-item {
@@ -106,7 +107,46 @@
     }
 
     .panel-rail .rail-item i {
-        font-size: 1.05rem;
+        font-size: 1.75rem;
+    }
+
+    /* Menú de la administradora (panel-admin.html): botones pegados entre sí y de lado a lado, que
+       se reparten por igual toda la altura (el relleno ocupa el espacio, no hay márgenes). */
+    .panel-rail.panel-rail-completo {
+        /* Ancho: igual al alto de cada botón (casi cuadrados), sin pasar de los 96px originales. */
+        width: 85px;
+        width: clamp(71px, calc((100vh - 60px) / 7), 96px);
+        padding-inline: 0;
+        padding-bottom: 0;
+        padding-top: 2rem; /* el último botón llega hasta abajo */
+    }
+
+    .panel-rail-completo .rail-nav {
+        flex: 1;
+        min-height: 0;
+        gap: 0;
+        overflow-y: auto; /* solo si la ventana es tan baja que no caben los siete */
+    }
+
+    .panel-rail-completo .rail-item {
+        flex: 1 0 auto;
+        flex-basis: 0;
+        min-height: 48px;
+        justify-content: center;
+        padding: 0.25rem 0;
+        /* Solo arriba y abajo, transparente: reserva el sitio de las líneas naranjas. */
+        border-style: solid;
+        border-width: 1px 0;
+        border-color: transparent;
+        border-radius: 0;
+    }
+
+    .panel-rail-completo .rail-item:not(.active):hover {
+        background: #e8e8e8;
+    }
+
+    .panel-rail-completo .rail-item.active {
+        border-color: rgba(229, 96, 26, 0.5);
     }
 }
 

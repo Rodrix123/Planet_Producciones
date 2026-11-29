@@ -29,6 +29,15 @@
         ],
         "createdAt": "2026-11-04T21:53:07.855Z",
         "reason": "Decidido por Claude, no confirmado por el usuario: el detector no resuelve el CSS importado desde src/panel-admin.ts; los tamanos reales son h1 1.9rem, h3 1.15rem y p 0.88rem (saltos de 1.65x y 1.31x)."
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "apps/web/cambiar-password.html"
+        ],
+        "createdAt": "2026-11-28T13:47:24.673Z",
+        "reason": "Claude (agent) judged false positive: detector reads the HTML without the CSS imported from cambiar-password.ts and reports 16px for body/h1/h2, same on main; real sizes are h2 1.3rem vs body 0.82rem (1.59x)"
       }
     ]
   }

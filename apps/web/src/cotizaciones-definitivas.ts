@@ -8,6 +8,7 @@ import './landing.css';
 import './shared/panel.css';
 import { apiFetch, apiUrl, conManejoDeErrores, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
+import { conCarga } from './shared/carga';
 
 declare const Swal: any;
 
@@ -188,5 +189,5 @@ document.addEventListener('DOMContentLoaded', async () => {
         await abrirDetalle(cotizacionActual.id);
     }));
 
-    await cargarLista();
+    await conCarga(['listaCotizaciones'], cargarLista);
 });

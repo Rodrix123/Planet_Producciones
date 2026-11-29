@@ -7,6 +7,7 @@ import './landing.css';
 import './shared/panel.css';
 import { apiFetch, apiUrl, conManejoDeErrores, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
+import { conCarga } from './shared/carga';
 
 // Un equipo que hay que cargar para el evento.
 interface Equipo {
@@ -133,7 +134,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.getElementById('btnVolverLista')?.addEventListener('click', volverALista);
 
-    const res = await apiFetch('/api/logistica/eventos');
-    const eventos = (await res.json()) as EventoLogistica[];
-    renderLista(eventos);
+    await conCarga(['listaEventos'], async () => {
+        const res = await apiFetch('/api/logistica/eventos');
+        const eventos = (await res.json()) as EventoLogistica[];
+        renderLista(eventos);
+    });
 });

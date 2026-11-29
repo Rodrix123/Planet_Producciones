@@ -185,7 +185,7 @@ function renderLista(): void {
 async function cargarClientes(): Promise<void> {
     estadoEl.hidden = false;
     estadoEl.classList.remove('error');
-    estadoEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Cargando clientes...';
+    estadoEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Cargando...';
     listaEl.hidden = true;
     filtrosEl.hidden = true;
 
@@ -198,7 +198,7 @@ async function cargarClientes(): Promise<void> {
         console.error(err);
         estadoEl.classList.add('error');
         estadoEl.innerHTML = `
-            <p>No se pudieron cargar los clientes. Verifica tu conexión e intenta de nuevo.</p>
+            <p>No se pudo cargar el contenido</p>
             <button type="button" class="btn btn-secondary btn-sm consulta-reintentar" id="btnReintentar">
                 <i class="fa-solid fa-rotate-right"></i> Reintentar
             </button>`;
@@ -313,7 +313,7 @@ async function abrirDetalle(id: number, apilar = true): Promise<void> {
     }
     const carga = ++cargaDetalle;
     mostrarDetalle(cliente, registro);
-    detalleContenido.innerHTML = '<div class="panel-estado"><i class="fa-solid fa-spinner fa-spin"></i> Cargando detalle...</div>';
+    detalleContenido.innerHTML = '<div class="panel-estado"><i class="fa-solid fa-spinner fa-spin"></i> Cargando...</div>';
 
     try {
         const [resDetalle, resHistorial, resContrato] = await Promise.all([
@@ -337,7 +337,7 @@ async function abrirDetalle(id: number, apilar = true): Promise<void> {
         if (carga !== cargaDetalle) return;
         detalleContenido.innerHTML = `
             <div class="panel-estado error">
-                <p>No se pudo cargar el detalle de esta cotización. Verifica tu conexión e intenta de nuevo.</p>
+                <p>No se pudo cargar el contenido</p>
                 <button type="button" class="btn btn-secondary btn-sm consulta-reintentar" id="btnReintentarDetalle">
                     <i class="fa-solid fa-rotate-right"></i> Reintentar
                 </button>

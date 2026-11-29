@@ -255,6 +255,16 @@
     color: var(--emerald-green);
 }
 
+.panel-estado {
+    padding: 2rem;
+    text-align: center;
+    color: var(--text-muted);
+}
+
+.panel-estado.error {
+    color: var(--danger);
+}
+
 .empty-state {
     text-align: center;
     color: var(--text-muted);

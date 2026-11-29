@@ -6,6 +6,7 @@ import './style.css';
 import './shared/panelRail.css';
 import { apiFetch, conManejoDeErrores, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
+import { conCarga } from './shared/carga';
 
 declare const Swal: any;
 
@@ -125,5 +126,5 @@ document.addEventListener('DOMContentLoaded', async () => {
     const sesion = await exigirSesion('secretaria');
     initPanelLayout(sesion);
 
-    await cargarPqrs();
+    await conCarga(['listaPendientes', 'listaRespondidos'], cargarPqrs);
 });

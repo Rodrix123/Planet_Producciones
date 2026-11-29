@@ -202,7 +202,8 @@ async function cargar(): Promise<void> {
         columnasEl.hidden = true;
         estadoCarga.hidden = false;
         estadoCarga.classList.add('error');
-        estadoCarga.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> No se pudieron cargar los eventos: ${esc((err as Error).message)}`;
+        console.error(err);
+        estadoCarga.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> No se pudo cargar el contenido`;
     }
 }
 

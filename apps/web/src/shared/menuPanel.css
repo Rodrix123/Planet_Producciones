@@ -11,12 +11,13 @@
 }
 
 @media (max-width: 767px) {
-    .panel-body {
+    /* Con "body" delante ganan a panelRail.css aunque la versión compilada cargue esa hoja después. */
+    body.panel-body {
         flex-direction: column;
     }
 
     /* Barra superior delgada: logo, sección actual y botón ☰. */
-    .panel-rail {
+    body .panel-rail {
         position: sticky;
         top: 0;
         z-index: 60;

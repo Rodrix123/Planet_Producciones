@@ -7,6 +7,7 @@ import './shared/panelRail.css';
 import { apiFetch, conManejoDeErrores, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
 import { avisar, abrirDrawer, cerrarDrawer, abrirModal, cerrarModal, initPanelShellGlobal, esc } from './shared/panelShell';
+import { conCarga } from './shared/carga';
 
 declare const Swal: any;
 
@@ -469,5 +470,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('btnNuevaCuenta')?.addEventListener('click', conManejoDeErrores(async () => abrirModalCrearCuenta()));
     drawerDelete.addEventListener('click', conManejoDeErrores(async () => abrirModalEliminarCuenta()));
 
-    await Promise.all([cargarEmpleados(), cargarCuentas()]);
+    await Promise.all([
+        conCarga(['listaConContrato', 'listaFreelanceFijo', 'listaFreelanceNoFijo'], cargarEmpleados),
+        conCarga(['rolesGrid'], cargarCuentas)
+    ]);
 });
