@@ -20,6 +20,14 @@
     border-bottom: 1px solid var(--border-color);
 }
 
+/* Tan alta como ancho es el menú lateral (panelRail.css): el logo y el botón quedan centrados en la
+   misma franja. */
+@media (min-width: 768px) {
+    .panel-barra {
+        height: var(--lado-esquina);
+    }
+}
+
 /* Aquí no se reserva el hueco de la barra de desplazamiento (style.css): dejaría una franja vacía a
    la derecha de la barra y del marco. */
 html:root:has(.panel-barra) {
