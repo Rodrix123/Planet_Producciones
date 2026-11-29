@@ -121,13 +121,13 @@ function esqueleto(): string {
             <span class="asig-barra-icono" aria-hidden="true"><i class="fa-regular fa-calendar"></i></span>
             <div class="asig-titulos">
                 <h2 id="asigTitulo" tabindex="-1">Asignar personal</h2>
-                <p class="asig-sub" id="asigSub">Cargando evento...</p>
+                <p class="asig-sub" id="asigSub">Cargando...</p>
             </div>
             <span id="asigEstadoEvento"></span>
         </div>
         <div id="asigAviso"></div>
         <div class="asig-cuerpo" id="asigCuerpo">
-            <p class="asig-estado-carga"><i class="fa-solid fa-spinner fa-spin"></i> Cargando personal...</p>
+            <p class="asig-estado-carga"><i class="fa-solid fa-spinner fa-spin"></i> Cargando...</p>
         </div>`;
 }
 
@@ -503,13 +503,15 @@ async function cargar(horaFin?: string): Promise<void> {
     } catch (err) {
         if (mia !== generacion) return;
         if (datos) {
-            error = (err as Error).message;
+            console.error(err);
+            error = 'No se pudo cargar el contenido';
             renderError();
         } else {
-            $('asigSub')!.textContent = 'No se pudo cargar el evento.';
+            console.error(err);
+            $('asigSub')!.textContent = 'No se pudo cargar el contenido';
             $('asigCuerpo')!.innerHTML = `
                 <div class="asig-col">
-                    <p class="asig-aviso asig-aviso-error"><i class="fa-solid fa-triangle-exclamation"></i> No se pudo cargar el personal: ${esc((err as Error).message)}</p>
+                    <p class="asig-aviso asig-aviso-error"><i class="fa-solid fa-triangle-exclamation"></i> No se pudo cargar el contenido</p>
                     <div class="asig-pie-barra"><button type="button" class="asig-btn-primario" data-asig-reintentar>Reintentar</button></div>
                 </div>`;
         }
@@ -614,7 +616,7 @@ panel.addEventListener('click', (ev) => {
         return;
     }
     if (t.closest('[data-asig-reintentar]')) {
-        $('asigCuerpo')!.innerHTML = '<p class="asig-estado-carga"><i class="fa-solid fa-spinner fa-spin"></i> Cargando personal...</p>';
+        $('asigCuerpo')!.innerHTML = '<p class="asig-estado-carga"><i class="fa-solid fa-spinner fa-spin"></i> Cargando...</p>';
         void cargar();
         return;
     }

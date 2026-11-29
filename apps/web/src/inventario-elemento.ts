@@ -237,7 +237,8 @@ async function cargar(): Promise<void> {
         conectarFiltros();
         render();
     } catch (err) {
-        mostrarError(`No se pudo cargar el inventario: ${esc((err as Error).message)}`);
+        console.error(err);
+        mostrarError('No se pudo cargar el contenido');
     }
 }
 

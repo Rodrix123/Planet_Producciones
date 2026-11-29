@@ -134,7 +134,7 @@ export function htmlBloquePersonal(e: EventoResumen): string {
     // Solo se consulta el servidor si puede haber personal (los no confirmados no admiten asignaciones).
     const conDatos = e.confirmado || total > 0;
     const contenido = total > 0
-        ? `${chips(e.personal)}<p class="personal-nota"><i class="fa-solid fa-spinner fa-spin"></i> Cargando etapas...</p>`
+        ? `${chips(e.personal)}<p class="personal-nota"><i class="fa-solid fa-spinner fa-spin"></i> Cargando...</p>`
         : '<p>Sin personal asignado</p>';
     const nota = e.confirmado ? '' : '<p><small>Solo los eventos confirmados admiten asignar personal.</small></p>';
     const composicion = conDatos
@@ -171,6 +171,7 @@ export async function hidratarBloquePersonal(raiz: HTMLElement): Promise<void> {
         if (!bloque.isConnected) return;
         composicion?.removeAttribute('aria-busy');
         const nota = bloque.querySelector('.personal-nota');
-        if (nota) nota.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> No se pudieron cargar las etapas: ${esc((err as Error).message)}`;
+        console.error(err);
+        if (nota) nota.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> No se pudo cargar el contenido`;
     }
 }

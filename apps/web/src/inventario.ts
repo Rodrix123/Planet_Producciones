@@ -224,7 +224,8 @@ async function cargar(): Promise<void> {
         if (scroll) window.scrollTo(0, scroll);
     } catch (err) {
         estado.classList.add('error');
-        estado.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> No se pudo cargar el inventario: ${esc((err as Error).message)}`;
+        console.error(err);
+        estado.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> No se pudo cargar el contenido`;
     }
 }
 

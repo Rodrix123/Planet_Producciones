@@ -8,6 +8,7 @@ import './style.css';
 import './shared/panelRail.css';
 import { apiFetch, apiUrl, conManejoDeErrores, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
+import { conCarga } from './shared/carga';
 
 declare const Swal: any;
 
@@ -309,5 +310,5 @@ document.addEventListener('DOMContentLoaded', async () => {
         volverALista();
     }));
 
-    await cargarLista();
+    await conCarga(['listaEventos'], cargarLista);
 });
