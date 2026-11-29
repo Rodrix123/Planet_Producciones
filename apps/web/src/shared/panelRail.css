@@ -90,6 +90,8 @@
     .panel-rail {
         gap: 0.5rem;
         padding-block: 0.6rem;
+        /* El aviso del logo se despliega por encima del contenido y de la barra superior. */
+        z-index: 62;
     }
 
     .panel-rail .rail-logo img {
