@@ -2060,6 +2060,17 @@
     margin-bottom: 1.25rem;
 }
 
+/* Y usa las letras de los paneles: Mozilla Headline en los títulos (incluidos los del catálogo y las
+   ventanas de aviso) y Hanken Grotesk en lo demás. La web pública sigue con Tenor Sans. */
+.en-marco .cotizador-body {
+    --display: 'Mozilla Headline', var(--texto);
+}
+
+.en-marco .cotizador-body :is(h1, h2),
+.en-marco .cotizador-body .card-panel h3 {
+    font-family: var(--display);
+}
+
 .pasos-barra ol {
     position: relative;
     z-index: 1;
