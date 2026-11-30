@@ -1414,51 +1414,82 @@
     }
 }
 
-/* ----- Pestaña Resumen (src/resumen-evento.ts): horarios a la izquierda, personal a la derecha ----- */
-.res-cuerpo {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 0.9rem;
-    align-items: start;
+/* ----- Pestaña Resumen (src/resumen-evento.ts): plan operativo y una tarjeta por actividad ----- */
+/* La pestaña se acomoda a su propio ancho (contenedor "resumen"), no al de la ventana. */
+#vistaResumen {
+    container: resumen / inline-size;
+    gap: 1rem;
 }
 
-.res-seccion {
+/* Barra del plan operativo: título, indicadores y accesos a editar, en una sola línea compacta. */
+.res-plan {
     display: flex;
-    flex-direction: column;
-    gap: 0.7rem;
-    min-width: 0;
-    padding: 0.9rem 1.15rem 1rem;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.7rem 1rem;
+    padding: 0.8rem 1.1rem;
     background: var(--asig-superficie);
-    border: 1px solid var(--hor-borde, var(--asig-borde));
-    border-radius: 18px;
+    border: 1px solid var(--hor-borde-suave, var(--asig-borde));
+    border-radius: 16px;
     box-shadow: var(--hor-sombra, none);
 }
 
-.res-seccion-cabeza {
+.res-plan-titulo {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem 1rem;
+    gap: 0.75rem;
+    min-width: 0;
 }
 
-.res-seccion-acciones {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 1rem;
+.res-plan-icono,
+.res-act-icono {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    color: var(--orange-main);
+    background: var(--asig-naranja-suave);
+    border-radius: 12px;
 }
 
-.res-seccion h3 {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-    font-size: 1.3rem;
+.res-plan-icono {
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.25rem;
+}
+
+.res-plan h3 {
+    font-size: 1.35rem;
     font-weight: 800;
 }
 
-.res-seccion h3 i {
-    color: var(--orange-main);
+.res-plan-datos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* Indicador: cuántas actividades, cuántas personas y, si hay, cuántas asignaciones se cruzan. */
+.res-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 1rem;
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--text-light);
+    background: var(--asig-control);
+    border: 1px solid var(--asig-borde);
+    border-radius: 999px;
+}
+
+.res-plan-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin-left: auto;
 }
 
 /* "Editar horarios" / "Editar personal": enlace subrayado en naranja con un lápiz. */
@@ -1491,27 +1522,192 @@
     font-size: 1rem;
 }
 
-.res-vacio,
-.res-nota {
+/* Las tres actividades en columnas del mismo ancho y, por fila, de la misma altura. */
+.res-actividades {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.res-act {
+    container: actividad / inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    min-width: 0;
+    padding: 1rem 1.1rem 1.1rem;
+    background: var(--asig-superficie);
+    border: 1px solid var(--hor-borde-suave, var(--asig-borde));
+    border-radius: 16px;
+    box-shadow: var(--hor-sombra, none);
+}
+
+.res-act-sin-etapa {
+    border-style: dashed;
+}
+
+.res-act-cabeza {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.res-act-icono {
+    width: 3rem;
+    height: 3rem;
+    font-size: 1.4rem;
+}
+
+.res-act-cabeza h3 {
+    flex: 1;
+    min-width: 0;
+    font-size: 1.4rem;
+    font-weight: 800;
+    overflow-wrap: anywhere;
+}
+
+.res-act-conteo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.35rem 0.85rem;
+    font-size: 0.88rem;
+    font-weight: 700;
+    white-space: nowrap;
+    color: var(--text-light);
+    background: var(--asig-control);
+    border: 1px solid var(--asig-borde);
+    border-radius: 999px;
+}
+
+.res-act-bloque {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    min-width: 0;
+}
+
+/* Barra de sección ("Horario", "Personal asignado") en naranja suave. */
+.res-act-subtitulo {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.45rem 0.75rem;
+    font-size: 1rem;
+    font-weight: 700;
+    background: var(--hor-calido-fuerte, #fdeadb);
+    border-radius: 10px;
+}
+
+.res-act-subtitulo i {
+    color: var(--orange-main);
+}
+
+/* Inicio, Fin y Duración: tres bloques compactos; la duración, resaltada. */
+.res-act-horario {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 0.5rem;
+    margin: 0;
+}
+
+.res-act-dato {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--asig-borde);
+    border-radius: 10px;
+}
+
+.res-act-dato dt {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.85rem;
+    color: var(--text-light);
+}
+
+.res-act-dato dt i {
+    color: var(--asig-tenue);
+}
+
+.res-act-dato dd {
+    margin: 0;
+    font-size: 1.05rem;
+    text-align: center;
+    color: var(--text-light);
+}
+
+.res-act-dia {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--orange-text);
+}
+
+.res-act-dato-duracion {
+    background: var(--hor-calido-fuerte, #fdeadb);
+    border-color: transparent;
+}
+
+.res-act-dato-duracion dt,
+.res-act-dato-duracion dt i {
+    font-weight: 700;
+    color: var(--orange-text);
+}
+
+.res-act-dato-duracion dd {
+    font-size: 1.15rem;
+    font-weight: 800;
+}
+
+.res-act-vacio,
+.res-act-nota {
+    margin: 0;
     font-size: 0.9rem;
     color: var(--asig-tenue);
 }
 
-.res-vacio {
-    padding: 1.5rem 1rem;
-    text-align: center;
-    border: 1px dashed var(--asig-borde-fuerte);
-    border-radius: 14px;
+.res-act-vacio {
+    padding: 0.5rem 0.7rem;
+    background: var(--asig-fila);
+    border-radius: 8px;
 }
 
-.res-nota {
+.res-act-nota {
     display: flex;
     align-items: center;
     gap: 0.5rem;
 }
 
-/* Tabla de horarios (también la usa el detalle del evento con su propia clase). */
-.res-tabla,
+/* Personal: una fila neutra por persona, con su nombre completo. */
+.res-act-personas {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.res-act-personas li {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.95rem;
+    background: var(--asig-fila);
+    border-radius: 8px;
+    overflow-wrap: anywhere;
+}
+
+.res-act-personas li > i {
+    flex-shrink: 0;
+    color: var(--asig-tenue);
+}
+
+/* Tabla de horarios del detalle del evento (src/personal-evento.ts). */
 .detalle-horarios-tabla {
     width: 100%;
     border-collapse: separate;
@@ -1519,8 +1715,6 @@
     font-size: 0.95rem;
 }
 
-.res-tabla th,
-.res-tabla td,
 .detalle-horarios-tabla th,
 .detalle-horarios-tabla td {
     padding: 0.55rem 0.8rem;
@@ -1528,25 +1722,20 @@
     vertical-align: middle;
 }
 
-.res-tabla thead th,
 .detalle-horarios-tabla thead th {
     font-weight: 700;
     white-space: nowrap;
     background: var(--hor-calido-fuerte, #fdeadb);
 }
 
-.res-tabla thead th:first-child,
 .detalle-horarios-tabla thead th:first-child {
     border-radius: 10px 0 0 10px;
 }
 
-.res-tabla thead th:last-child,
 .detalle-horarios-tabla thead th:last-child {
     border-radius: 0 10px 10px 0;
 }
 
-.res-tabla tbody th,
-.res-tabla tbody td,
 .detalle-horarios-tabla tbody th,
 .detalle-horarios-tabla tbody td {
     font-weight: 400;
@@ -1554,7 +1743,6 @@
     border-bottom: 1px solid var(--asig-borde);
 }
 
-.res-tabla tbody tr:last-child > *,
 .detalle-horarios-tabla tbody tr:last-child > * {
     border-bottom: none;
 }
@@ -1579,75 +1767,54 @@
     color: var(--orange-text);
 }
 
-/* Personal agrupado por actividad: cada una con su nombre, su cantidad y sus personas. */
-.res-etapas {
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
+/* Según el ancho de la pestaña: tabletas, dos columnas; celulares, una. */
+@container resumen (max-width: 1040px) {
+    .res-actividades {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
-.res-etapa {
-    padding: 0.5rem 0.8rem 0.6rem;
-    background: var(--asig-fila);
-    border: 1px solid var(--asig-borde);
-    border-radius: 14px;
+/* Con holgura, las acciones van en la misma línea que los indicadores, separadas por una línea fina. */
+@container resumen (min-width: 1300px) {
+    .res-plan-acciones {
+        padding-left: 1.1rem;
+        border-left: 1px solid var(--asig-borde);
+    }
 }
 
-.res-sin-etapa {
-    border-style: dashed;
+@container resumen (max-width: 640px) {
+    .res-actividades {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
-.res-etapa h4 {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-    padding-bottom: 0.35rem;
-    font-size: 1.02rem;
-    font-weight: 700;
+/* En una tarjeta angosta los tres bloques del horario ya no caben en una fila: pasan a una columna. */
+@container actividad (max-width: 330px) {
+    .res-act-horario {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
-.res-etapa h4 i {
-    color: var(--text-light);
-}
+/* Tarjeta justa de ancho: el nombre y el contador bajan un punto para no pisarse. */
+@container actividad (max-width: 420px) {
+    .res-act-cabeza {
+        gap: 0.6rem;
+    }
 
-.res-etapa-conteo {
-    font-weight: 800;
-    color: var(--asig-azul);
-}
+    .res-act-icono {
+        width: 2.6rem;
+        height: 2.6rem;
+        font-size: 1.2rem;
+    }
 
-.res-personas {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    background: var(--asig-superficie);
-    border-radius: 10px;
-}
+    .res-act-cabeza h3 {
+        font-size: 1.2rem;
+    }
 
-.res-personas li {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 0.32rem 0.7rem;
-    font-size: 0.9rem;
-    border-bottom: 1px solid var(--asig-borde);
-    overflow-wrap: anywhere;
-}
-
-.res-personas li:last-child {
-    border-bottom: none;
-}
-
-.res-personas i {
-    flex-shrink: 0;
-    color: var(--asig-tenue);
-}
-
-.res-etapa-vacia {
-    padding: 0.5rem 0.7rem;
-    font-size: 0.9rem;
-    color: var(--asig-tenue);
-    background: var(--asig-superficie);
-    border-radius: 10px;
+    .res-act-conteo {
+        padding: 0.3rem 0.65rem;
+        font-size: 0.82rem;
+    }
 }
 
 /* Pie: datos del evento y "Volver al evento". */
@@ -3076,15 +3243,8 @@
     }
 }
 
-@media (max-width: 1100px) {
-    .res-cuerpo {
-        grid-template-columns: minmax(0, 1fr);
-    }
-}
-
 @media (max-width: 1000px) {
-    .asig-cuerpo,
-    .res-cuerpo {
+    .asig-cuerpo {
         grid-template-columns: minmax(0, 1fr);
     }
 }
