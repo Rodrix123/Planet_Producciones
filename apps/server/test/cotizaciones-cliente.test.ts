@@ -88,6 +88,50 @@ describe('dos personas con el mismo correo', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
+// El formulario público no comprueba que quien escribe un correo sea su dueño
+// ---------------------------------------------------------------------------------------------
+
+describe('el formulario público no modifica a un cliente que ya existe', () => {
+    const correo = 'ana@correo.com';
+    const conDocumento = (nombre: string, documento: string) =>
+        ({ ...pedido(nombre, correo), cliente: { nombre, correo, telefono: '3009999999', documento } });
+    const clienteGuardado = async () =>
+        (await ctx.db.query('SELECT name, phone, documento FROM users')).rows[0] as any;
+
+    it('otra persona con el mismo correo no le añade una cédula', async () => {
+        const deAna = await cotizar(pedido('Ana', correo));
+        const ajena = await cotizar(conDocumento('Intruso', '99999999'));
+        assert.equal(ajena.status, 201);
+
+        assert.equal((await clienteGuardado()).documento, null);
+        const cotizacionDeAna = (await api('GET', `/api/cotizaciones/${deAna.json.id}`)).json;
+        assert.equal(cotizacionDeAna.clienteDocumento, null);
+        // Lo que escribió la otra persona queda solo en la cotización que ella envió.
+        const cotizacionAjena = (await api('GET', `/api/cotizaciones/${ajena.json.id}`)).json;
+        assert.equal(cotizacionAjena.clienteDocumento, '99999999');
+    });
+
+    it('el contrato de la cotización sin cédula no se genera con la cédula de otra persona', async () => {
+        const deAna = await cotizar({ ...pedido('Ana', correo), fechaEvento: '2026-12-01' });
+        await cotizar(conDocumento('Intruso', '99999999'));
+        const r = await api('GET', `/api/contratos/${deAna.json.id}/pdf`);
+        assert.equal(r.status, 400);
+        assert.match(r.json.message, /Faltan datos del cliente/);
+    });
+
+    it('tampoco completa un teléfono vacío', async () => {
+        await ctx.db.query("INSERT INTO users (email, name, phone) VALUES ('ana@correo.com', 'Ana', NULL)");
+        assert.equal((await cotizar(conDocumento('Intruso', '99999999'))).status, 201);
+        assert.deepEqual(await clienteGuardado(), { name: 'Ana', phone: null, documento: null });
+    });
+
+    it('un cliente nuevo sí queda guardado con sus datos', async () => {
+        await cotizar(conDocumento('Ana', '1012345678'));
+        assert.deepEqual(await clienteGuardado(), { name: 'Ana', phone: '3009999999', documento: '1012345678' });
+    });
+});
+
+// ---------------------------------------------------------------------------------------------
 // Cálculo del total
 // ---------------------------------------------------------------------------------------------
 

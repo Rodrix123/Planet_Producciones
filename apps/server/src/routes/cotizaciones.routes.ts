@@ -262,9 +262,11 @@ cotizacionesRouter.post('/', limiteCotizar, asyncHandler(async (req, res) => {
     let quoteId: number;
     let creadaEn: string;
     try {
-        // El cliente se identifica por su correo, pero su nombre y teléfono NO se pisan: si ese
-        // correo ya existía, se conserva lo que había (solo se completan datos que faltaban).
+        // El cliente se identifica por su correo, pero esta ruta es pública y nadie comprueba que
+        // quien lo escribe sea su dueño: si el correo ya existía, el cliente NO se modifica (ni
+        // siquiera los datos vacíos, para que un tercero no pueda ponerle un teléfono o una cédula).
         // Lo que escribió esta persona queda guardado en la propia cotización.
+        // El `do update` que no cambia nada solo sirve para que `returning id` devuelva el cliente.
         //
         // `total` arranca en solo el transporte (lo único que esta ruta no deriva de
         // quote_items): la tabla `quote` tiene un trigger propio (update_total_quote) que
@@ -274,9 +276,7 @@ cotizacionesRouter.post('/', limiteCotizar, asyncHandler(async (req, res) => {
         const { rows } = await pool.query<{ id: string; created_at: string }>(
             `with cliente as (
                  insert into users (email, name, phone, documento) values ($1, $2, $3, $4)
-                 on conflict (email) do update set
-                    phone = coalesce(nullif(users.phone, ''), excluded.phone),
-                    documento = coalesce(nullif(users.documento, ''), excluded.documento)
+                 on conflict (email) do update set email = users.email
                  returning id
              ), cotizacion as (
                  insert into quote (total, client_id, cliente_nombre, cliente_telefono, cliente_documento,
