@@ -90,6 +90,8 @@
     .panel-rail {
         gap: 0.5rem;
         padding-block: 0.6rem;
+        /* El aviso del logo se despliega por encima del contenido y de la barra superior. */
+        z-index: 62;
     }
 
     .panel-rail .rail-logo img {
@@ -112,13 +114,31 @@
 
     /* Menú de la administradora (panel-admin.html): botones pegados entre sí y de lado a lado, que
        se reparten por igual toda la altura (el relleno ocupa el espacio, no hay márgenes). */
+
+    /* Alto de la franja superior: lo comparten el logo y la barra (.panel-barra en marco.css). */
+    :root {
+        --alto-franja: 72px;
+    }
+
     .panel-rail.panel-rail-completo {
         /* Ancho: igual al alto de cada botón (casi cuadrados), sin pasar de los 96px originales. */
         width: 85px;
         width: clamp(71px, calc((100vh - 60px) / 7), 96px);
-        padding-inline: 0;
-        padding-bottom: 0;
-        padding-top: 2rem; /* el último botón llega hasta abajo */
+        gap: 0;
+        padding: 0; /* el último botón llega hasta abajo */
+        border-right: none; /* la línea la pone .rail-nav, solo por debajo de la franja del logo */
+    }
+
+    /* El logo queda centrado en la franja, a la altura de la barra superior. */
+    .panel-rail-completo .rail-logo {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        height: var(--alto-franja);
+    }
+
+    .panel-rail-completo .rail-logo img {
+        height: 52px;
     }
 
     .panel-rail-completo .rail-nav {
@@ -126,6 +146,9 @@
         min-height: 0;
         gap: 0;
         overflow-y: auto; /* solo si la ventana es tan baja que no caben los siete */
+        /* Sube 1px para unirse a la línea de la barra superior: juntas forman una sola línea en L. */
+        margin-top: -1px;
+        border-right: 1px solid var(--border-color);
     }
 
     .panel-rail-completo .rail-item {
@@ -959,14 +982,14 @@
 .item-list {
     display: flex;
     flex-direction: column;
-    gap: 1.1rem;
+    gap: 0.5rem;
 }
 
 .item-card {
     background-color: var(--bg-card);
     border: 1px solid var(--border-color);
     border-radius: 16px;
-    padding: 1.5rem 1.75rem;
+    padding: 0.75rem 1.75rem;
     cursor: pointer;
     transition: border-color 0.2s, transform 0.15s;
     display: flex;

@@ -145,6 +145,63 @@ body {
     transform: translateY(-1px);
 }
 
+/* ---------- Aviso "Volver al panel" del logo ---------- */
+/* Se despliega junto al logo al pasar el cursor o al llegar a él con el teclado. */
+.logo-volver {
+    position: relative;
+}
+
+.aviso-volver {
+    position: absolute;
+    top: 50%;
+    left: calc(100% + 0.5rem);
+    padding: 0.4rem 0.75rem;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--paper);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(-50%);
+    clip-path: inset(0 100% 0 0 round 999px); /* plegado hacia el logo */
+    transition: clip-path 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s, visibility 0s linear 0.35s;
+}
+
+/* En el encabezado clásico se despliega hacia abajo, para no tapar el nombre. */
+.logo-box .aviso-volver {
+    top: calc(100% + 0.35rem);
+    left: 0;
+    transform: none;
+    clip-path: inset(0 0 100% 0 round 999px);
+}
+
+/* En pantallas táctiles no hay cursor que pasar por encima: un toque lleva directo al panel. */
+@media (hover: hover) {
+    .logo-volver:hover .aviso-volver {
+        visibility: visible;
+        opacity: 1;
+        clip-path: inset(0 0 0 0 round 999px);
+        transition-delay: 0s;
+    }
+}
+
+.logo-volver:focus-visible .aviso-volver {
+    visibility: visible;
+    opacity: 1;
+    clip-path: inset(0 0 0 0 round 999px);
+    transition-delay: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .aviso-volver {
+        transition: none;
+    }
+}
+
 /* ---------- Menú de la cuenta (shared/menuCuenta.ts) ---------- */
 /* El menú va dentro de la fila del título (.header-container, .panel-topbar o .page-header). */
 .menu-cuenta {
@@ -167,6 +224,7 @@ body:has(.menu-cuenta) .header-container {
 .panel-body > .panel-main {
     max-width: none;
     margin-inline: 0;
+    margin-top: 0; /* arriba basta con el relleno: sin esto se suma el margen de <main> */
 }
 
 /* Fila del título: título | lo que ya tenía a la derecha, si lo hay | menú. */
@@ -203,7 +261,7 @@ body:has(.menu-cuenta) .header-container {
     grid-area: 2 / 1;
 }
 
-.page-header:has(> .menu-cuenta) > :is(.back-home-btn, .menu-cuenta) {
+.page-header:has(> .menu-cuenta) > .menu-cuenta {
     grid-row: 1;
 }
 
@@ -216,11 +274,6 @@ body:has(.menu-cuenta) .header-container {
 
     .page-header:has(> .menu-cuenta) p {
         grid-column: 1 / span 2;
-    }
-
-    .page-header:has(> .menu-cuenta) > .back-home-btn {
-        grid-area: 3 / 1 / auto / span 2;
-        justify-self: start;
     }
 
     /* Títulos algo menores y sin sangría para que quepan junto al botón. */

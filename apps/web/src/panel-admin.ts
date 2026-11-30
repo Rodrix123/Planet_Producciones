@@ -66,7 +66,7 @@ function montarMarco(): void {
         if (url.href === 'about:blank') return;
         const pagina = paginaDe(url.pathname);
 
-        // "Volver al panel" desde una página: se muestra el inicio, sin un panel dentro de otro.
+        // Un enlace al panel desde una página: se muestra el inicio, sin un panel dentro de otro.
         if (pagina === 'panel-admin') {
             window.history.replaceState(null, '', window.location.pathname);
             mostrarInicio();

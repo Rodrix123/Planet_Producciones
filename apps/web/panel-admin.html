@@ -15,8 +15,9 @@
 <body class="panel-body">
 
     <aside class="panel-rail panel-rail-completo">
-        <a href="panel-admin.html" class="rail-logo" title="Inicio">
+        <a href="panel-admin.html" class="rail-logo logo-volver">
             <img src="logo.png?v=2" alt="Planet Producciones">
+            <span class="aviso-volver">Volver al panel</span>
         </a>
         <nav class="rail-nav">
             <a href="cotizaciones.html" class="rail-item" data-contador="cotizaciones"><i class="fa-solid fa-file-invoice-dollar"></i><span>Cotizaciones</span></a>
@@ -30,10 +31,14 @@
     </aside>
 
     <main class="panel-main panel-inicio">
+        <!-- Barra superior: se queda a la vista en el inicio y en todas las secciones -->
+        <div class="panel-barra">
+            <div class="menu-cuenta" id="menuCuenta"></div>
+        </div>
+
         <div id="vistaInicio">
             <header class="panel-topbar">
                 <h1>Bienvenida, Maritza</h1>
-                <div class="menu-cuenta" id="menuCuenta"></div>
             </header>
             <p class="panel-inicio-texto">
                 Desde aquí administrarás las cotizaciones, los empleados, el inventario y los eventos programados.

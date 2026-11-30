@@ -1,5 +1,6 @@
-// Menú de la cuenta: el botón con una persona al final de la fila del título de cada panel. Reúne
-// "Cambiar contraseña" y "Cerrar sesión"; para cerrar la sesión hay que confirmarlo.
+// Menú de la cuenta: el botón con una persona al final de la fila del título de cada panel; en el de la
+// administradora está en la barra superior (panel-admin.html). Reúne "Cambiar contraseña" y "Cerrar
+// sesión"; para cerrar la sesión hay que confirmarlo.
 
 import { cerrarSesion, conManejoDeErrores } from './api';
 
@@ -92,4 +93,6 @@ export function montarMenuCuenta(): void {
     caja.addEventListener('focusout', (e) => {
         if (e.relatedTarget && !caja.contains(e.relatedTarget as Node)) mostrar(false);
     });
+    // Un clic dentro del marco del panel no llega a este documento, pero sí le quita el foco a la ventana.
+    window.addEventListener('blur', () => mostrar(false));
 }
