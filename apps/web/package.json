@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test test/consulta.test.ts"
+    "test": "node --import tsx --test test/consulta.test.ts test/filtrosCotizaciones.test.ts"
   },
   "devDependencies": {
     "autoprefixer": "^10.4.20",

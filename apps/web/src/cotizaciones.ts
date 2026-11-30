@@ -5,8 +5,11 @@
 import { esc } from './shared/panelShell';
 import './style.css';
 import './shared/panelRail.css';
+import './shared/filtrosLista.css';
 import { apiFetch, apiUrl, conManejoDeErrores, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
+import { iniciarBarraFiltros } from './shared/barraFiltros';
+import { filtrarCotizaciones } from './shared/filtrosCotizaciones';
 import {
     acotarCantidad,
     activarSelectoresCantidad,
@@ -107,6 +110,10 @@ const lugarOtroDireccionInput = document.getElementById('inpLugarOtroDireccion')
 // Valor de la opción "Otro (no está en la lista)" del selector de sede.
 const OTRO_VALUE = 'otro';
 
+// Las cotizaciones pendientes que llegaron del servidor; los filtros eligen cuáles se ven.
+let pendientes: Cotizacion[] = [];
+const barraFiltros = iniciarBarraFiltros('cotización', 'cotizaciones', renderLista);
+
 /** Rellena el select de Lugar con las sedes de `ciudad` + la opción "Otro". Si
  *  `ciudad` es null (sede manual sin ciudad conocida, guardada antes de este cambio,
  *  o cotización nueva sin ciudad aún elegida), solo deja disponible "Otro". */
@@ -171,20 +178,26 @@ function nombreItem(item: ItemSeleccionado): string {
 // Trae las cotizaciones por revisar (recibidas y en revisión).
 async function cargarLista() {
     const res = await apiFetch('/api/cotizaciones?estado=recibida,en_revision');
-    const cotizaciones = (await res.json()) as Cotizacion[];
-    renderLista(cotizaciones);
+    if (!res.ok) throw new Error(`Respuesta ${res.status}`);
+    pendientes = (await res.json()) as Cotizacion[];
+    renderLista();
 }
 
-// Dibuja la lista; cada tarjeta abre el detalle de su cotización.
-function renderLista(cotizaciones: Cotizacion[]) {
+// Dibuja las cotizaciones que pasan los filtros; cada tarjeta abre el detalle de la suya.
+function renderLista() {
+    const visibles = filtrarCotizaciones(pendientes, barraFiltros.leer());
+    barraFiltros.resumir(visibles.length, pendientes.length);
+    barraFiltros.mostrar(detalleEl.classList.contains('hidden'));
     listaCotizacionesEl.innerHTML = '';
 
-    if (cotizaciones.length === 0) {
-        listaCotizacionesEl.innerHTML = `<div class="empty-state"><i class="fa-solid fa-inbox" style="font-size:1.5rem; margin-bottom:0.75rem; display:block;"></i>No hay cotizaciones pendientes de revisión.</div>`;
+    if (visibles.length === 0) {
+        listaCotizacionesEl.innerHTML = pendientes.length === 0
+            ? `<div class="empty-state"><i class="fa-solid fa-inbox" style="font-size:1.5rem; margin-bottom:0.75rem; display:block;"></i>No hay cotizaciones pendientes de revisión.</div>`
+            : `<div class="empty-state"><i class="fa-solid fa-filter-circle-xmark" style="font-size:1.5rem; margin-bottom:0.75rem; display:block;"></i>Ninguna cotización coincide con los filtros. Prueba con otra fecha u otro estado, o limpia la búsqueda.</div>`;
         return;
     }
 
-    cotizaciones.forEach((c) => {
+    visibles.forEach((c) => {
         const card = document.createElement('div');
         card.className = 'item-card';
         card.innerHTML = `
@@ -253,6 +266,7 @@ async function abrirDetalle(id: string) {
     renderHistorial(historial);
 
     editorCatalogoEl.classList.add('hidden');
+    barraFiltros.mostrar(false);
     listaCotizacionesEl.classList.add('hidden');
     nuevaCotizacionEl.classList.add('hidden');
     detalleEl.classList.remove('hidden');
@@ -531,6 +545,7 @@ function renderHistorial(historial: HistorialEntry[]) {
 function volverALista() {
     cotizacionActualId = null;
     detalleEl.classList.add('hidden');
+    barraFiltros.mostrar(true);
     listaCotizacionesEl.classList.remove('hidden');
     nuevaCotizacionEl.classList.remove('hidden');
     cargarLista();
