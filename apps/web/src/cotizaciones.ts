@@ -94,6 +94,8 @@ let catalogo: Catalogo | null = null;
 
 const listaCotizacionesEl = document.getElementById('listaCotizaciones') as HTMLElement;
 const detalleEl = document.getElementById('detalleCotizacion') as HTMLElement;
+// El "+" de nueva cotización solo se ve con la lista, no dentro de una cotización abierta.
+const nuevaCotizacionEl = document.getElementById('nuevaCotizacion') as HTMLElement;
 const editorCatalogoEl = document.getElementById('editorCatalogo') as HTMLElement;
 const catalogoContenedorEl = document.getElementById('catalogoContenedor') as HTMLElement;
 const ciudadSelect = document.getElementById('inpCiudad') as HTMLSelectElement;
@@ -252,6 +254,7 @@ async function abrirDetalle(id: string) {
 
     editorCatalogoEl.classList.add('hidden');
     listaCotizacionesEl.classList.add('hidden');
+    nuevaCotizacionEl.classList.add('hidden');
     detalleEl.classList.remove('hidden');
 }
 
@@ -529,6 +532,7 @@ function volverALista() {
     cotizacionActualId = null;
     detalleEl.classList.add('hidden');
     listaCotizacionesEl.classList.remove('hidden');
+    nuevaCotizacionEl.classList.remove('hidden');
     cargarLista();
 }
 

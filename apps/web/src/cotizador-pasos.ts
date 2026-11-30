@@ -4,9 +4,18 @@
 // decide qué sección se ve en cada momento.
 
 import { montarSitio } from './shared/sitio';
+import { dentroDelMarco } from './shared/marco';
 
-// Menú y pie de página comunes de la web pública.
-montarSitio();
+// Menú y pie de página comunes de la web pública. Dentro del panel de la administradora sobran (ya está su
+// menú): ahí solo va el enlace para volver a las cotizaciones.
+if (dentroDelMarco) {
+    document.querySelector('main')?.insertAdjacentHTML('afterbegin', `
+        <a href="cotizaciones.html" class="boton boton-linea boton-chico cot-volver">
+            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Volver a cotizaciones
+        </a>`);
+} else {
+    montarSitio();
+}
 
 // Formulario del cotizador y contenedor donde main.ts dibuja el catálogo.
 const form = document.getElementById('quoteForm') as HTMLFormElement | null;

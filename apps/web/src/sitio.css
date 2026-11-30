@@ -2042,6 +2042,24 @@
     scroll-margin-top: 6.5rem;
 }
 
+/* Cotizador dentro del panel de la administradora (shared/marco.ts): no tiene la cabecera pública fija,
+   así que sobra el espacio que se le reservaba arriba. */
+.en-marco .sitio-body.cotizador-body main {
+    padding-top: 1.5rem;
+}
+
+.en-marco .cotizador-body .summary-card {
+    top: 1.5rem;
+}
+
+.en-marco .pasos-barra {
+    scroll-margin-top: 1.5rem;
+}
+
+.en-marco .cot-volver {
+    margin-bottom: 1.25rem;
+}
+
 .pasos-barra ol {
     position: relative;
     z-index: 1;
