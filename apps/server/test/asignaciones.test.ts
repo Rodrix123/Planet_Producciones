@@ -30,6 +30,7 @@ import {
     normalizarCelular,
     seSolapan
 } from '../src/asignaciones/reglas';
+import { configurarCuentas } from '../src/cuentaSesion';
 
 const RAIZ_REPO = path.resolve(__dirname, '..', '..', '..');
 const SQL_ESQUEMA = fs.readFileSync(path.join(__dirname, 'fixtures', 'esquema_asignacion.sql'), 'utf8');
@@ -107,8 +108,18 @@ function cuentasSimuladas(pg: PGlite): CuentasDePrueba {
     };
 }
 
+// Una cuenta vigente por rol.
+const IDS: Record<string, string> = {
+    administrador: '00000000-0000-4000-8000-000000000001',
+    secretaria: '00000000-0000-4000-8000-000000000002'
+};
+configurarCuentas(async (id) => {
+    const rol = Object.keys(IDS).find((r) => IDS[r] === id);
+    return rol ? { rol, nombre: 'Prueba', correo: 'prueba@ejemplo.test', debeCambiarPassword: false } : null;
+});
+
 const cookieDe = (rol: string): string =>
-    `pp_session=${jwt.sign({ id: '00000000-0000-4000-8000-000000000001', rol, nombre: 'Prueba', correo: 'prueba@ejemplo.test', debeCambiarPassword: false }, JWT_SECRET)}`;
+    `pp_session=${jwt.sign({ id: IDS[rol], rol, nombre: 'Prueba', correo: 'prueba@ejemplo.test', debeCambiarPassword: false }, JWT_SECRET)}`;
 const COOKIE_ADMIN = cookieDe('administrador');
 
 interface Respuesta {

@@ -155,6 +155,7 @@ export async function iniciarServidor(): Promise<void> {
     const { empleadosRouter } = require('../../src/routes/empleados.routes');
     const { cuentasAccesoRouter } = require('../../src/routes/cuentasAcceso.routes');
     const { signSessionToken } = require('../../src/auth');
+    const { configurarCuentas } = require('../../src/cuentaSesion');
     const { manejadorErrores } = require('../../src/manejadorErrores');
 
     const app = express();
@@ -174,6 +175,13 @@ export async function iniciarServidor(): Promise<void> {
     ctx.tokenAdmin = sesion(ID_ADMIN, 'administrador', 'Maritza');
     ctx.tokenSecretaria = sesion(ID_SECRETARIA, 'secretaria', 'Mariana');
     ctx.tokenLogistica = sesion(ID_LOGISTICA, 'jefe_logistica', 'Andrés');
+
+    // Cuentas vigentes de esas tres sesiones (la comprobación contra la base se prueba en sesion.test.ts).
+    const cuentas = new Map([[ID_ADMIN, ['administrador', 'Maritza']], [ID_SECRETARIA, ['secretaria', 'Mariana']], [ID_LOGISTICA, ['jefe_logistica', 'Andrés']]]);
+    configurarCuentas(async (id: string) => {
+        const [rol, nombre] = cuentas.get(id) ?? [];
+        return rol ? { rol, nombre, correo: `${rol}@prueba.co`, debeCambiarPassword: false } : null;
+    });
 
     servidor = http.createServer(app);
     await new Promise<void>((r) => servidor.listen(0, '127.0.0.1', r));

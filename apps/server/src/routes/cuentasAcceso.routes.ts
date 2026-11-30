@@ -3,6 +3,7 @@ import { pool } from '../db';
 import { requireAuth, requireRole } from '../auth';
 import { asyncHandler } from '../asyncHandler';
 import { supabaseAdmin } from '../supabaseAdmin';
+import { olvidarCuenta } from '../cuentaSesion';
 
 // Gestión de las 3 cuentas de acceso al sistema (administrador/secretaria/jefe_logistica):
 // distinto de /api/empleados, que es la nómina (salario/documento/banco) del personal
@@ -197,6 +198,7 @@ cuentasAccesoRouter.put('/:id', asyncHandler(async (req, res) => {
          where id = $4`,
         [nombre || null, correo || null, body.rolId ?? null, req.params.id]
     );
+    olvidarCuenta(req.params.id);
 
     res.json({ status: 'ok' });
 }));
@@ -211,6 +213,7 @@ cuentasAccesoRouter.delete('/:id', asyncHandler(async (req, res) => {
     // CASCADE desde profiles) se limpian solas al borrar el usuario de Auth.
     const { error } = await supabaseAdmin.auth.admin.deleteUser(req.params.id);
     if (error) return res.status(400).json({ status: 'error', message: error.message });
+    olvidarCuenta(req.params.id);
 
     res.json({ status: 'ok' });
 }));

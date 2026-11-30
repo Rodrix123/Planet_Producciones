@@ -64,8 +64,19 @@ before(async () => {
     const { crearConsultaRouter } = await import('../src/routes/consulta.routes');
     const { signSessionToken, COOKIE_NAME } = await import('../src/auth');
 
+    const { configurarCuentas } = await import('../src/cuentaSesion');
+    const ids: Record<string, string> = {
+        administrador: '00000000-0000-0000-0000-000000000001',
+        secretaria: '00000000-0000-0000-0000-000000000002',
+        jefe_logistica: '00000000-0000-0000-0000-000000000003'
+    };
+    configurarCuentas(async (id) => {
+        const rol = Object.keys(ids).find((r) => ids[r] === id);
+        return rol ? { rol, nombre: 'Persona de prueba', correo: 'prueba@ejemplo.test', debeCambiarPassword: false } : null;
+    });
+
     cookieDe = (rol) => `${COOKIE_NAME}=${signSessionToken({
-        id: '00000000-0000-0000-0000-000000000001',
+        id: ids[rol]!,
         rol: rol as 'administrador',
         nombre: 'Persona de prueba',
         correo: 'prueba@ejemplo.test',
