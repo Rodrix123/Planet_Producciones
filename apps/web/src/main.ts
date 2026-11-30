@@ -1,10 +1,12 @@
 // Cotizador público (cotizador.html): calcula el presupuesto en vivo con el catálogo, guarda la cotización
 // en la base de datos para que la administradora la revise y entrega al cliente su propuesta en PDF.
 // Si la persona viene de crear un evento (eventos.html), el botón "Crear evento" guarda evento y cotización juntos.
+// La administradora usa este mismo cotizador dentro de su panel (shared/marco.ts) para añadir cotizaciones.
 // La parte visual por pasos vive en cotizador-pasos.ts; este archivo no decide qué paso se ve.
 
 import './style.css';
 import { apiFetch, apiUrl } from './shared/api';
+import { dentroDelMarco } from './shared/marco';
 import { borrarBorrador, leerBorrador } from './borrador-evento';
 import {
     calcularDesdeCatalogo,
@@ -36,9 +38,10 @@ interface DatosCliente {
 // Valor de la opción "Otro" del selector de lugar: el cliente escribe el nombre y la dirección a mano.
 const OTRO_VALUE = 'otro';
 
-/** Intenta guardar la cotización en la base de datos para que Maritza la vea en su panel.
- *  Si falla (red/servidor caído), no interrumpe la descarga del PDF/Excel del cliente: solo
- *  se pierde la persistencia, no la experiencia de quien está cotizando. */
+/** Intenta guardar la cotización en la base de datos para que Maritza la vea en su panel. Devuelve su
+ *  número de referencia o, si no se pudo, el motivo. En la web pública un fallo (red/servidor caído) no
+ *  interrumpe la descarga del PDF/Excel del cliente: solo se pierde la persistencia, no la experiencia
+ *  de quien está cotizando. Dentro del panel sí la detiene (ver "Generar la propuesta"). */
 async function guardarCotizacionReal(
     datosCliente: DatosCliente,
     venueId: number | null,
@@ -65,7 +68,7 @@ async function guardarCotizacionReal(
         if (!res.ok) return null;
         return (await res.json()) as { id: number; numeroReferencia: string; nombreCliente?: string };
     } catch {
-        return null;
+        return { error: 'No se pudo conectar con el servidor. Verifica tu conexión e intenta nuevamente.' };
     }
 }
 
@@ -600,14 +603,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             // Exportación Excel Profesional
             generarExcelEjecutivo(datosCliente, itemsParaMostrar, resultado.total, refNum, fechaHoy);
 
-            // Aviso final con dos salidas: otra cotización (recarga desde el paso 1) o volver al inicio.
+            // Aviso final con dos salidas: otra cotización (recarga desde el paso 1) o volver al inicio
+            // (dentro del panel, a la lista de cotizaciones).
             const respuesta = await Swal.fire({
                 icon: 'success',
-                title: '¡Tu propuesta está lista!',
-                text: 'Tu propuesta en PDF ya se descargó. Gracias por cotizar con nosotros.',
+                title: dentroDelMarco ? '¡Cotización guardada!' : '¡Tu propuesta está lista!',
+                text: dentroDelMarco
+                    ? `Quedó en «Cotizaciones pendientes» con la referencia ${refNum}. El PDF y el Excel ya se descargaron.`
+                    : 'Tu propuesta en PDF ya se descargó. Gracias por cotizar con nosotros.',
                 showDenyButton: true,
                 confirmButtonText: 'Hacer otra cotización',
-                denyButtonText: 'Volver al inicio',
+                denyButtonText: dentroDelMarco ? 'Volver a cotizaciones' : 'Volver al inicio',
                 confirmButtonColor: '#f97316',
                 denyButtonColor: '#1c1410'
             });
@@ -616,7 +622,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (respuesta.isConfirmed) {
                 window.location.assign('cotizador.html');
             } else if (respuesta.isDenied) {
-                window.location.assign('index.html');
+                window.location.assign(dentroDelMarco ? 'cotizaciones.html' : 'index.html');
             }
 
         } catch (error) {

@@ -898,6 +898,86 @@
     color: var(--text-muted);
 }
 
+/* ---------- "+" que se extiende para decir lo que hace (nueva cotización) ---------- */
+/* El contenedor reserva solo el círculo: el botón crece hacia la izquierda, sobre el espacio libre del
+   encabezado, sin mover el título. El "+" no se desplaza de debajo del cursor. */
+.nueva-cotizacion {
+    position: relative;
+    grid-row: 1;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    margin-left: auto;
+}
+
+.btn-expandible {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    height: 44px;
+    border: 1px solid rgba(229, 96, 26, 0.4);
+    border-radius: 999px;
+    background: rgba(229, 96, 26, 0.1);
+    color: var(--orange-text);
+    font-size: 0.9rem;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 0.2s, color 0.2s;
+}
+
+.btn-expandible i {
+    width: 42px; /* con el borde, un círculo de 44px */
+    font-size: 1rem;
+    text-align: center;
+}
+
+.btn-expandible span {
+    max-width: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition: max-width 0.3s ease, padding 0.3s ease, opacity 0.2s;
+}
+
+/* Foco y cursor van en reglas separadas: un navegador sin :focus-visible descartaría la regla entera. */
+.btn-expandible:focus-visible {
+    background: var(--orange-main);
+    color: var(--ink);
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+}
+
+.btn-expandible:focus-visible span {
+    max-width: 18rem;
+    padding-left: 1.1rem;
+    opacity: 1;
+}
+
+/* Solo con cursor: en celular un toque abre el cotizador sin dejar el botón a medio extender. */
+@media (hover: hover) {
+    .btn-expandible:hover {
+        background: var(--orange-main);
+        color: var(--ink);
+    }
+
+    .btn-expandible:hover span {
+        max-width: 18rem;
+        padding-left: 1.1rem;
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .btn-expandible,
+    .btn-expandible span {
+        transition: none;
+    }
+}
+
 .tabs {
     display: flex;
     gap: 0.75rem;

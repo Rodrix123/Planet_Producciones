@@ -2042,6 +2042,35 @@
     scroll-margin-top: 6.5rem;
 }
 
+/* Cotizador dentro del panel de la administradora (shared/marco.ts): no tiene la cabecera pública fija,
+   así que sobra el espacio que se le reservaba arriba. */
+.en-marco .sitio-body.cotizador-body main {
+    padding-top: 1.5rem;
+}
+
+.en-marco .cotizador-body .summary-card {
+    top: 1.5rem;
+}
+
+.en-marco .pasos-barra {
+    scroll-margin-top: 1.5rem;
+}
+
+.en-marco .cot-volver {
+    margin-bottom: 1.25rem;
+}
+
+/* Y usa las letras de los paneles: Mozilla Headline en los títulos (incluidos los del catálogo y las
+   ventanas de aviso) y Hanken Grotesk en lo demás. La web pública sigue con Tenor Sans. */
+.en-marco .cotizador-body {
+    --display: 'Mozilla Headline', var(--texto);
+}
+
+.en-marco .cotizador-body :is(h1, h2),
+.en-marco .cotizador-body .card-panel h3 {
+    font-family: var(--display);
+}
+
 .pasos-barra ol {
     position: relative;
     z-index: 1;

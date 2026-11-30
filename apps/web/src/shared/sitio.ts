@@ -192,11 +192,16 @@ function montarWhatsApp(pagina: Pagina): void {
 // deja un error "Transition was aborted" en la consola del navegador.
 const PAGINAS_PUBLICAS = ['index', 'servicios', 'nosotros', 'galeria', 'ayuda', 'contacto', 'login', 'cotizador'];
 window.addEventListener('pageswap', (evento) => {
-    const e = evento as Event & { viewTransition?: { skipTransition(): void }; activation?: { entry?: { url?: string } } };
+    const e = evento as Event & { viewTransition?: { ready?: Promise<unknown>; skipTransition(): void }; activation?: { entry?: { url?: string } } };
     if (!e.viewTransition) return;
     const destino = new URL(e.activation?.entry?.url || window.location.href);
     const nombre = destino.pathname.split('/').pop()?.replace('.html', '') || 'index';
-    if (destino.pathname === window.location.pathname || !PAGINAS_PUBLICAS.includes(nombre)) e.viewTransition.skipTransition();
+    if (destino.pathname === window.location.pathname || !PAGINAS_PUBLICAS.includes(nombre)) {
+        // Al cancelarla el navegador rechaza `ready`; si nadie lo atiende (pasa con el cotizador dentro
+        // del panel) queda igualmente un error en la consola.
+        e.viewTransition.ready?.catch(() => {});
+        e.viewTransition.skipTransition();
+    }
 });
 
 export function montarSitio(): void {
