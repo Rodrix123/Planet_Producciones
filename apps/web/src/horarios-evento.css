@@ -20,7 +20,7 @@
 
 #vistaHorarios {
     container: horarios / inline-size;
-    gap: 1.15rem;
+    gap: 0.8rem;
 }
 
 /* Texto solo para lectores de pantalla. */
@@ -51,7 +51,7 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 0.75rem 1.5rem;
-    padding: 0.15rem 0.2rem 0;
+    padding: 0.1rem 0.2rem 0;
 }
 
 .hor-titulos {
@@ -59,7 +59,7 @@
 }
 
 .hor-titulos h2 {
-    font-size: 1.75rem;
+    font-size: 1.5rem;
     font-weight: 800;
     line-height: 1.15;
     letter-spacing: -0.01em;
@@ -71,18 +71,18 @@
 }
 
 .hor-subtitulo {
-    margin-top: 0.4rem;
-    font-size: 1.02rem;
+    margin-top: 0.2rem;
+    font-size: 0.92rem;
     color: var(--asig-tenue);
 }
 
 .hor-contador {
     display: inline-flex;
     align-items: center;
-    gap: 0.55rem;
-    margin-top: 0.3rem;
-    padding: 0.6rem 1.2rem;
-    font-size: 1rem;
+    gap: 0.5rem;
+    margin-top: 0.1rem;
+    padding: 0.4rem 0.95rem;
+    font-size: 0.92rem;
     font-weight: 700;
     white-space: nowrap;
     color: var(--asig-tenue);
@@ -95,7 +95,7 @@
 }
 
 .hor-contador i {
-    font-size: 1.2rem;
+    font-size: 1.05rem;
 }
 
 .hor-contador.todas {
@@ -111,7 +111,7 @@
 .hor-contenido {
     display: flex;
     flex-direction: column;
-    gap: 1.15rem;
+    gap: 0.8rem;
 }
 
 /* ----- Tarjetas ----- */
@@ -136,7 +136,7 @@
     display: flex;
     align-items: center;
     gap: 0.8rem;
-    padding: 1rem 1.6rem;
+    padding: 0.65rem 1.25rem;
     background:
         linear-gradient(115deg, transparent 80%, rgba(229, 96, 26, 0.06) 80%, rgba(229, 96, 26, 0.06) 88%, transparent 88%),
         linear-gradient(180deg, #fff0e4 0%, rgba(255, 244, 236, 0.35) 100%);
@@ -158,12 +158,12 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.7rem;
-    min-width: 10.5rem;
-    height: 3.1rem;
-    padding: 0 1.6rem;
+    gap: 0.6rem;
+    min-width: 9rem;
+    height: 2.55rem;
+    padding: 0 1.3rem;
     font: inherit;
-    font-size: 1.17rem;
+    font-size: 1.02rem;
     font-weight: 700;
     white-space: nowrap;
     color: var(--text-light);
@@ -175,7 +175,7 @@
 }
 
 .hor-actividad i {
-    font-size: 1.25rem;
+    font-size: 1.1rem;
     color: var(--orange-main);
 }
 
@@ -241,7 +241,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     column-gap: 2.25rem;
-    padding: 1.35rem 1.6rem 0.2rem;
+    padding: 0.9rem 1.25rem 0;
 }
 
 .hor-divisor-v {
@@ -259,21 +259,21 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0.3rem 1.35rem;
-    margin-bottom: 0.85rem;
+    gap: 0.3rem 1.1rem;
+    margin-bottom: 0.55rem;
 }
 
 .hor-columna-titulo {
     display: inline-flex;
     align-items: center;
-    gap: 0.6rem;
-    font-size: 1.17rem;
+    gap: 0.5rem;
+    font-size: 1.02rem;
     font-weight: 700;
     color: var(--text-light);
 }
 
 .hor-columna-titulo i {
-    font-size: 1.4rem;
+    font-size: 1.2rem;
 }
 
 .hor-icono-inicio {
@@ -285,7 +285,7 @@
 }
 
 .hor-columna-fecha {
-    font-size: 0.95rem;
+    font-size: 0.88rem;
     color: var(--asig-tenue);
 }
 
@@ -298,12 +298,12 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.6rem;
-    padding-left: 2rem;
+    gap: 0.5rem;
+    padding-left: 1.7rem;
 }
 
 .hor-dos-puntos {
-    font-size: 1.2rem;
+    font-size: 1.05rem;
     font-weight: 700;
 }
 
@@ -313,16 +313,16 @@
 }
 
 .hor-select select {
-    height: 3rem;
-    min-width: 5.4rem;
-    padding: 0 2.4rem 0 1.25rem;
+    height: 2.5rem;
+    min-width: 4.8rem;
+    padding: 0 2.2rem 0 1rem;
     font: inherit;
-    font-size: 1.1rem;
+    font-size: 1rem;
     font-weight: 700;
     color: var(--text-light);
     background: var(--asig-superficie);
     border: 1px solid var(--asig-borde-fuerte);
-    border-radius: 14px;
+    border-radius: 12px;
     box-shadow: 0 2px 6px rgba(28, 20, 16, 0.05);
     appearance: none;
     cursor: pointer;
@@ -330,11 +330,11 @@
 }
 
 .hor-select-periodo {
-    margin-left: 0.9rem;
+    margin-left: 0.6rem;
 }
 
 .hor-select-periodo select {
-    min-width: 6.4rem;
+    min-width: 5.6rem;
 }
 
 .hor-select i {
@@ -385,9 +385,9 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem 1.4rem;
-    margin: 1.1rem 1.6rem 1.4rem;
-    padding: 0.75rem 0.8rem 0.75rem 1rem;
+    gap: 0.6rem 1.2rem;
+    margin: 0.75rem 1.25rem 1rem;
+    padding: 0.5rem 0.6rem 0.5rem 0.8rem;
     background: var(--hor-calido);
     border-radius: 16px;
 }
@@ -396,9 +396,9 @@
     display: grid;
     flex-shrink: 0;
     place-items: center;
-    width: 3.2rem;
-    height: 3.2rem;
-    font-size: 1.5rem;
+    width: 2.6rem;
+    height: 2.6rem;
+    font-size: 1.25rem;
     color: var(--orange-main);
     background: rgba(229, 96, 26, 0.12);
     border-radius: 12px;
@@ -407,7 +407,7 @@
 .hor-barra-divisor {
     flex-shrink: 0;
     width: 1px;
-    height: 2.5rem;
+    height: 2rem;
     background: rgba(229, 96, 26, 0.22);
 }
 
@@ -415,8 +415,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0.2rem 0.7rem;
-    font-size: 1.1rem;
+    gap: 0.2rem 0.6rem;
+    font-size: 0.98rem;
     color: var(--text-light);
 }
 
@@ -438,14 +438,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.6rem;
-    height: 3.15rem;
-    padding: 0 1.7rem;
+    gap: 0.55rem;
+    height: 2.7rem;
+    padding: 0 1.4rem;
     font: inherit;
     font-size: 1.17rem;
     font-weight: 700;
     white-space: nowrap;
-    border-radius: 14px;
+    border-radius: 12px;
     cursor: pointer;
     transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.1s;
 }
@@ -505,34 +505,34 @@
 
 /* ----- Horarios asignados ----- */
 .hor-asignados .hor-card-cabeza {
-    padding: 0.95rem 1.6rem;
+    padding: 0.6rem 1.25rem;
 }
 
 .hor-card-icono {
-    font-size: 1.4rem;
+    font-size: 1.2rem;
     color: var(--orange-main);
 }
 
 .hor-asignados h3 {
-    font-size: 1.35rem;
+    font-size: 1.15rem;
     font-weight: 800;
     color: var(--text-light);
 }
 
 .hor-tabla-marco {
-    padding: 0 1.6rem 0.6rem;
+    padding: 0 1.25rem 0.5rem;
 }
 
 .hor-tabla {
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    font-size: 1.02rem;
+    font-size: 0.93rem;
 }
 
 .hor-tabla th,
 .hor-tabla td {
-    padding: 0.8rem 1rem;
+    padding: 0.5rem 0.9rem;
     text-align: left;
     vertical-align: middle;
 }
@@ -570,13 +570,13 @@
 .hor-tabla-actividad {
     display: inline-flex;
     align-items: center;
-    gap: 0.9rem;
+    gap: 0.7rem;
     font-weight: 700;
 }
 
 .hor-tabla-actividad i {
-    width: 1.9rem;
-    font-size: 1.4rem;
+    width: 1.6rem;
+    font-size: 1.2rem;
     text-align: center;
     color: var(--orange-main);
 }
@@ -585,8 +585,8 @@
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.45rem 1.05rem;
-    font-size: 0.98rem;
+    padding: 0.3rem 0.85rem;
+    font-size: 0.88rem;
     font-weight: 700;
     white-space: nowrap;
     color: var(--asig-tenue);
@@ -595,7 +595,7 @@
 }
 
 .hor-estado-actividad i {
-    font-size: 1.15rem;
+    font-size: 1rem;
 }
 
 .hor-estado-actividad.asignado {
@@ -609,8 +609,8 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem 1.25rem;
-    padding: 0.9rem 1.1rem 0.9rem 1.5rem;
+    gap: 0.6rem 1.25rem;
+    padding: 0.6rem 0.9rem 0.6rem 1.25rem;
     background: var(--asig-superficie);
     border: 1px solid var(--asig-borde);
     border-radius: 18px;
