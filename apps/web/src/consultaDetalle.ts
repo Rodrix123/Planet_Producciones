@@ -17,7 +17,7 @@ import {
     obtenerFormatterCOP,
     plural,
     revisarTotal,
-    type ClienteConsulta,
+    type ClienteFicha,
     type EstadoCotizacion,
     type RegistroConsulta,
     type ServicioCotizado
@@ -58,7 +58,7 @@ export interface ContratoInfo {
 }
 
 export interface DatosDetalle {
-    cliente: ClienteConsulta;
+    cliente: ClienteFicha;
     registro: RegistroConsulta;
     detalle: DetalleCotizacion;
     historial: EntradaHistorial[];
@@ -151,7 +151,7 @@ function seccionCotizacion(items: ServicioCotizado[], r: RegistroConsulta): stri
         </section>`;
 }
 
-function seccionCliente(c: ClienteConsulta): string {
+function seccionCliente(c: ClienteFicha): string {
     return `
         <section class="detail-section">
             <h3>Cliente</h3>
@@ -199,7 +199,7 @@ function filaDocumento(icono: string, titulo: string, nota: string, accion: stri
 const enlaceDocumento = (ruta: string, texto: string): string =>
     `<a class="btn btn-secondary btn-sm" href="${apiUrl(ruta)}" target="_blank" rel="noopener">${esc(texto)}</a>`;
 
-function documentosDeContrato(c: ClienteConsulta, r: RegistroConsulta, contrato: ContratoInfo): string {
+function documentosDeContrato(c: ClienteFicha, r: RegistroConsulta, contrato: ContratoInfo): string {
     const faltan = [!c.documento && 'el documento del cliente', !r.fecha && 'la fecha del evento'].filter(Boolean);
     const generado = faltan.length > 0
         ? filaDocumento('fa-solid fa-file-contract', 'Contrato', `No se puede generar: falta ${faltan.join(' y ')}.`, '')
@@ -220,7 +220,7 @@ function documentosDeContrato(c: ClienteConsulta, r: RegistroConsulta, contrato:
     return generado + firmado;
 }
 
-function seccionDocumentos(c: ClienteConsulta, r: RegistroConsulta, contrato: ContratoInfo): string {
+function seccionDocumentos(c: ClienteFicha, r: RegistroConsulta, contrato: ContratoInfo): string {
     return `
         <section class="detail-section">
             <h3>Documentos</h3>
@@ -233,7 +233,7 @@ function seccionDocumentos(c: ClienteConsulta, r: RegistroConsulta, contrato: Co
         </section>`;
 }
 
-function descargarExcel(c: ClienteConsulta, r: RegistroConsulta, items: ServicioCotizado[]): void {
+function descargarExcel(c: ClienteFicha, r: RegistroConsulta, items: ServicioCotizado[]): void {
     if (!excelDisponible()) {
         avisar('No se pudo cargar el generador de Excel. Revisa tu conexión y recarga la página.', true);
         return;
