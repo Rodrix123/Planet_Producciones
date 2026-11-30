@@ -2,15 +2,20 @@
 // vista de eventos y se organiza en tres pestañas:
 //   Horarios  horario del evento por tipo de actividad (horarios-evento.ts)
 //   Personal  la asignación de personal por función (asignacion-personal.ts)
-//   Resumen   por ahora solo su estructura, para desarrollarla después
+//   Resumen   consulta del horario y del personal (resumen-evento.ts)
 // Cambiar de pestaña solo muestra u oculta cada una: lo que se está editando en las demás se conserva
-// hasta volver al evento. Personal se carga la primera vez que se abre su pestaña. Con Horarios
-// abierta, el título de la página muestra la ruta "Eventos / Horarios" (#panelRuta en eventos.html).
+// hasta volver al evento. Personal se carga la primera vez que se abre su pestaña. El título de la
+// página muestra la ruta "Eventos / <pestaña>" y, a la derecha, la fecha y el lugar del evento
+// (#panelRuta y #panelEventoDatos en eventos.html).
+//
+// Aquí vive lo que comparten las pestañas: el evento y su personal asignado. Cada pestaña avisa
+// cuando lo cambia (al cargar, guardar, asignar o quitar) y el Resumen se pinta siempre desde ese
+// mismo estado, sin tener uno propio.
 
 import { abrirAsignacionPersonal, actualizarAsignacionPersonal, cerrarAsignacionPersonal } from './asignacion-personal';
 import { abrirHorarios, actualizarEventoHorarios, cerrarHorarios } from './horarios-evento';
-import { htmlEncabezadoEvento } from './shared/encabezadoEvento';
-import type { EventoDto } from './shared/etapasPersonal';
+import { htmlResumen } from './resumen-evento';
+import type { AsignadoDto, EventoDto } from './shared/etapasPersonal';
 import { formatearFechaMedia } from './shared/horarioEvento';
 import { esc } from './shared/panelShell';
 
@@ -44,21 +49,12 @@ let opciones: OpcionesPanelEvento = { avisar: () => undefined, alCerrar: () => u
 let personalAbierto = false;
 let huboCambios = false;
 let evento: EventoDto | null = null;
+/** Personal asignado al evento; null hasta que alguna pestaña lo carga. */
+let asignados: AsignadoDto[] | null = null;
 
-// ---------- Resumen (estructura) ----------
+// ---------- Resumen ----------
 function pintarResumen(): void {
-    vistas.resumen.innerHTML = `
-        ${htmlEncabezadoEvento({ idTitulo: 'resTitulo', idSub: 'resSub', titulo: 'Resumen del evento', icono: 'fa-solid fa-list-check', evento })}
-        <div class="res-cuerpo">
-            <section class="res-seccion" id="resHorario" aria-labelledby="resTituloHorario">
-                <h3 id="resTituloHorario"><i class="fa-regular fa-clock" aria-hidden="true"></i> Horario</h3>
-                <p class="res-vacio">Disponible próximamente.</p>
-            </section>
-            <section class="res-seccion" id="resPersonal" aria-labelledby="resTituloPersonal">
-                <h3 id="resTituloPersonal"><i class="fa-solid fa-users" aria-hidden="true"></i> Personal</h3>
-                <p class="res-vacio">Disponible próximamente.</p>
-            </section>
-        </div>`;
+    vistas.resumen.innerHTML = htmlResumen(eventoId, evento, asignados);
 }
 
 /** Fecha y lugar del evento, a la derecha del título de la página. */
@@ -82,6 +78,12 @@ function alCambiarEvento(e: EventoDto): void {
     pintarResumen();
 }
 
+/** Personal asignado nuevo (al cargar, guardar, asignar o quitar), con el evento que viene con él. */
+function alCambiarPersonal(respuesta: { evento: EventoDto; asignados: AsignadoDto[] }): void {
+    asignados = respuesta.asignados;
+    alCambiarEvento(respuesta.evento);
+}
+
 // ---------- Pestañas ----------
 function activar(pestana: Pestana, foco: 'pestana' | 'titulo'): void {
     for (const boton of botones) {
@@ -92,6 +94,8 @@ function activar(pestana: Pestana, foco: 'pestana' | 'titulo'): void {
     for (const p of PESTANAS) vistas[p].hidden = p !== pestana;
     if (ruta) ruta.hidden = false;
     if (rutaPestana) rutaPestana.textContent = NOMBRE[pestana];
+    // El horario puede haber quedado como borrador al guardar en Horarios: el Resumen lo lee al abrirse.
+    if (pestana === 'resumen') pintarResumen();
 
     if (pestana === 'personal' && !personalAbierto) {
         personalAbierto = true;
@@ -104,7 +108,7 @@ function activar(pestana: Pestana, foco: 'pestana' | 'titulo'): void {
             alActualizar: (respuesta) => {
                 huboCambios = true;
                 actualizarEventoHorarios(respuesta.evento);
-                alCambiarEvento(respuesta.evento);
+                alCambiarPersonal(respuesta);
             },
             alContinuar: () => activar('resumen', 'titulo'),
             irAHorarios: () => activar('horarios', 'titulo')
@@ -135,7 +139,13 @@ panel.addEventListener('click', (ev) => {
         activar(pestana, 'pestana');
         return;
     }
-    if (t.closest('[data-panel-volver]')) cerrar();
+    if (t.closest('[data-panel-volver]')) {
+        cerrar();
+        return;
+    }
+    // "Editar horarios" y "Editar personal" del Resumen llevan a su pestaña.
+    const editar = t.closest<HTMLElement>('[data-res-editar]')?.dataset.resEditar as Pestana | undefined;
+    if (editar) activar(editar, 'titulo');
 });
 
 // Teclado de las pestañas (patrón de pestañas de WAI-ARIA): flechas, Inicio y Fin.
@@ -161,14 +171,20 @@ export function abrirPanelEvento(id: number, opts: OpcionesPanelEvento): void {
     personalAbierto = false;
     huboCambios = false;
     evento = null;
+    asignados = null;
     panel.hidden = false;
     abrirHorarios(id, {
         avisar: opts.avisar,
         alCancelar: cerrar,
         alCargarEvento: alCambiarEvento,
+        alCargarPersonal: (personal) => {
+            asignados = personal;
+            pintarResumen();
+        },
         alGuardar: (respuesta) => {
             huboCambios = true;
             if (personalAbierto) actualizarAsignacionPersonal(respuesta);
+            alCambiarPersonal(respuesta);
         },
         alContinuar: () => activar('personal', 'titulo')
     });

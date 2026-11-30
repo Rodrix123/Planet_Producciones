@@ -17,7 +17,7 @@
 import './horarios-evento.css';
 import { api } from './api';
 import { esc } from './shared/panelShell';
-import { ETAPA_INFO, ETAPAS, type ConsultaPersonal, type Etapa, type EventoDto, type ResultadoCambio } from './shared/etapasPersonal';
+import { ETAPA_INFO, ETAPAS, type AsignadoDto, type ConsultaPersonal, type Etapa, type EventoDto, type ResultadoCambio } from './shared/etapasPersonal';
 import {
     a12Horas,
     actividadesDistintas,
@@ -42,6 +42,7 @@ import {
     type HorariosPorActividad,
     type Periodo
 } from './shared/horarioEvento';
+import { HTML_GUION } from './shared/tablaHorarios';
 import { borrarBorradorHorario, formatearGuardadoEn, guardarBorradorHorario, leerBorradorHorario } from './shared/borradorHorario';
 
 export interface OpcionesHorarios {
@@ -51,6 +52,8 @@ export interface OpcionesHorarios {
     alCancelar: () => void;
     /** Se cargó el evento o cambiaron sus datos. */
     alCargarEvento: (evento: EventoDto) => void;
+    /** Se cargó el personal asignado al evento (lo usa la pestaña Resumen). */
+    alCargarPersonal: (asignados: AsignadoDto[]) => void;
     /** Se guardó en el servidor: la respuesta trae el evento y su personal ya actualizados. */
     alGuardar: (respuesta: ResultadoCambio) => void;
     /** Después de "Guardar y continuar": pasar a la pestaña Personal. */
@@ -66,8 +69,6 @@ const ID: Record<Cual, { hora: string; minuto: string; periodo: string; nombre: 
     fin: { hora: 'horFinHora', minuto: 'horFinMinuto', periodo: 'horFinPeriodo', nombre: 'Hora de finalización' }
 };
 const VACIO: Horario = { inicio: null, fin: null };
-/** Guion de "sin información", con un texto para los lectores de pantalla. */
-const HTML_GUION = '<span aria-hidden="true">—</span><span class="hor-oculto">Sin definir</span>';
 
 const raiz = document.getElementById('vistaHorarios') as HTMLElement;
 
@@ -76,6 +77,7 @@ let opciones: OpcionesHorarios = {
     avisar: () => undefined,
     alCancelar: () => undefined,
     alCargarEvento: () => undefined,
+    alCargarPersonal: () => undefined,
     alGuardar: () => undefined,
     alContinuar: () => undefined
 };
@@ -457,6 +459,7 @@ async function cargar(): Promise<void> {
         const consulta = await api<ConsultaPersonal>('GET', `/api/eventos/${eventoId}/personal?vista=asignados`);
         if (mia !== generacion) return;
         iniciarFormulario(consulta.evento);
+        opciones.alCargarPersonal(consulta.asignados);
     } catch (err) {
         if (mia !== generacion) return;
         $('horContenido')!.innerHTML = `
