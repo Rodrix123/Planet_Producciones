@@ -1405,6 +1405,18 @@
     flex-shrink: 0;
 }
 
+/* Las barras inferiores de Personal y Resumen se comportan como la de Horarios: quedan fijas abajo
+   mientras se desplaza la página y tapan el contenido que pasa por detrás (con espacio; en celular la
+   barra apilada taparía demasiado). */
+@media (min-width: 800px) {
+    .asig-pie-pagina,
+    .res-pie {
+        position: sticky;
+        bottom: 0.75rem;
+        z-index: 4;
+    }
+}
+
 /* ----- Pestaña Resumen (src/resumen-evento.ts): horarios a la izquierda, personal a la derecha ----- */
 .res-cuerpo {
     display: grid;
@@ -1651,6 +1663,7 @@
     background: linear-gradient(90deg, var(--hor-calido, #fff4ec), var(--asig-superficie) 70%);
     border: 1px solid var(--hor-borde-suave, var(--asig-borde));
     border-radius: 18px;
+    box-shadow: 0 10px 30px rgba(28, 20, 16, 0.08);
 }
 
 .res-pie-icono {
