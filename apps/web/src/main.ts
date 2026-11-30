@@ -7,7 +7,7 @@
 import './style.css';
 import { apiFetch, apiUrl } from './shared/api';
 import { dentroDelMarco } from './shared/marco';
-import { esDocumentoValido, esTelefonoValido, MENSAJE_DOCUMENTO, MENSAJE_TELEFONO } from '../../../packages/db/src/contacto';
+import { primerErrorDeContacto } from '../../../packages/db/src/contacto';
 import { borrarBorrador, leerBorrador } from './borrador-evento';
 import {
     calcularDesdeCatalogo,
@@ -497,21 +497,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             : (lugarOpt?.textContent?.trim() || '');
         const transportationId = transportePorCiudad()?.id ?? null;
 
-        // Datos mínimos de contacto; sin ellos la administradora no podría responder.
-        if (!nombre || !correo || !telefono) {
-            Swal.fire({
-                icon: 'warning',
-                title: 'Faltan datos de contacto',
-                text: 'Completa el nombre, el correo y el WhatsApp de contacto.',
-                confirmButtonColor: '#f97316'
-            });
-            return;
-        }
-
-        // Misma regla que aplica el servidor: así se avisa antes de generar un PDF que no quedaría guardado.
-        const errorContacto = !esTelefonoValido(telefono) ? MENSAJE_TELEFONO
-            : documento && !esDocumentoValido(documento) ? MENSAJE_DOCUMENTO
-            : null;
+        // La sección 1 ya los verifica; se repite aquí por si se llegó sin pasar por los pasos. Es la
+        // misma regla del servidor: así se avisa antes de generar un PDF que no quedaría guardado.
+        const errorContacto = primerErrorDeContacto({ nombre, correo, telefono, documento });
         if (errorContacto) {
             Swal.fire({
                 icon: 'warning',
