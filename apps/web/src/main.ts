@@ -49,7 +49,7 @@ async function guardarCotizacionReal(
     venueDireccionManual: string | null,
     transportationId: number | null,
     items: ItemSeleccionado[]
-): Promise<{ id: number; numeroReferencia: string; nombreCliente?: string } | null> {
+): Promise<{ numeroReferencia?: string; nombreCliente?: string; error?: string }> {
     try {
         const res = await fetch(apiUrl('/api/cotizaciones'), {
             method: 'POST',
@@ -65,8 +65,9 @@ async function guardarCotizacionReal(
                 items: items.map((i) => ({ variantId: i.variantId, cantidad: i.cantidad }))
             })
         });
-        if (!res.ok) return null;
-        return (await res.json()) as { id: number; numeroReferencia: string; nombreCliente?: string };
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) return { error: json.message || `Error ${res.status}` };
+        return { numeroReferencia: json.numeroReferencia, nombreCliente: json.nombreCliente };
     } catch {
         return { error: 'No se pudo conectar con el servidor. Verifica tu conexión e intenta nuevamente.' };
     }
@@ -546,9 +547,21 @@ document.addEventListener('DOMContentLoaded', async () => {
             // número de referencia oficial; si no se pudo guardar, sigue con uno local
             // para no bloquear la descarga del PDF/Excel del cliente.
             const guardada = await guardarCotizacionReal(datosCliente, venueId, venueNombreManual, venueDireccionManual, transportationId, resultado.itemsSeleccionados);
-            const refNum = guardada?.numeroReferencia || `PL-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+
+            // Dentro del panel la cotización tiene que quedar en la lista de pendientes: si no se guardó, se
+            // avisa y no se generan archivos con una referencia que no existe. Los datos siguen en el formulario.
+            if (dentroDelMarco && !guardada.numeroReferencia) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'No se pudo guardar la cotización',
+                    text: guardada.error || 'Inténtalo de nuevo en unos minutos.',
+                    confirmButtonColor: '#f97316'
+                });
+                return;
+            }
+            const refNum = guardada.numeroReferencia || `PL-2026-${Math.floor(1000 + Math.random() * 9000)}`;
             // El PDF y el Excel muestran el nombre tal como quedó guardado (con sus mayúsculas).
-            if (guardada?.nombreCliente) datosCliente.nombre = guardada.nombreCliente;
+            if (guardada.nombreCliente) datosCliente.nombre = guardada.nombreCliente;
 
             const itemsParaMostrar = formatearItemsParaMostrar(formatterCOP, resultado.itemsSeleccionados);
             const transporte = transportePorCiudad();
