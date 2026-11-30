@@ -30,9 +30,7 @@ import {
     CONTRATO_INFO,
     ETAPA_INFO,
     ETAPAS,
-    formatearFecha,
     formatearHora,
-    horario,
     TIPOS_CONTRATO,
     type AsignadoDto,
     type ConsultaPersonal,
@@ -52,6 +50,8 @@ export interface OpcionesAsignacion {
     alCerrar: (huboCambios: boolean) => void | Promise<void>;
     /** Tras asignar o quitar: la respuesta trae el evento (con su hora de finalización) actualizado. */
     alActualizar?: (respuesta: ResultadoCambio) => void;
+    /** "Guardar y continuar": pasar a la pestaña siguiente (Resumen). */
+    alContinuar?: () => void;
     /** Pasar a la pestaña Horarios (el evento todavía no tiene hora de finalización). */
     irAHorarios?: () => void;
 }
@@ -122,21 +122,21 @@ function filtrados(): PersonaDto[] {
 // ---------- Estructura ----------
 function esqueleto(): string {
     return `
-        <div class="asig-barra">
-            <button type="button" class="asig-volver" data-asig-volver>
-                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Volver al evento
-            </button>
-            <span class="asig-divisor-v" aria-hidden="true"></span>
-            <span class="asig-barra-icono" aria-hidden="true"><i class="fa-regular fa-calendar"></i></span>
-            <div class="asig-titulos">
-                <h2 id="asigTitulo" tabindex="-1">Asignar personal</h2>
-                <p class="asig-sub" id="asigSub">Cargando evento...</p>
-            </div>
-            <span id="asigEstadoEvento"></span>
-        </div>
+        <h2 class="asig-titulo-pagina" id="asigTitulo" tabindex="-1">Asignar personal</h2>
         <div id="asigAviso"></div>
         <div class="asig-cuerpo" id="asigCuerpo">
             <p class="asig-estado-carga"><i class="fa-solid fa-spinner fa-spin"></i> Cargando personal...</p>
+        </div>
+        <div class="hor-pie asig-pie-pagina">
+            <div class="hor-pie-estado">
+                <p class="hor-estado" id="asigPieNota" aria-live="polite"></p>
+            </div>
+            <div class="hor-pie-botones">
+                <button type="button" class="hor-btn-sec hor-btn-cancelar" data-asig-volver>Cancelar</button>
+                <button type="button" class="hor-btn-primario hor-btn-guardar" data-asig-continuar>
+                    <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Guardar y continuar
+                </button>
+            </div>
         </div>`;
 }
 
@@ -459,6 +459,25 @@ function renderAcciones(): void {
     ajustarElegidos(acciones);
 }
 
+/**
+ * Nota del pie. Asignar y quitar se guardan al instante, así que "Guardar y continuar" solo pasa a
+ * la pestaña siguiente; lo único que se podría perder es una selección que no se llegó a asignar.
+ */
+function renderPie(): void {
+    const nota = $('asigPieNota');
+    if (!nota || !datos) return;
+    const n = seleccion.size;
+    const sinAsignar = n > 0;
+    nota.className = `hor-estado${sinAsignar ? ' pendiente' : ''}`;
+    const [icono, texto] = sinAsignar
+        ? ['fa-circle-info', `Tienes ${n} ${n === 1 ? 'empleado seleccionado' : 'empleados seleccionados'} sin asignar: pulsa «Asignar a seleccionados».`]
+        : !conHoraFin()
+            ? ['fa-circle-info', 'Define primero la hora de finalización en la pestaña Horarios.']
+            : ['fa-circle-check', 'Las asignaciones se guardan al asignar o quitar personal.'];
+    const html = `<i class="fa-solid ${icono}" aria-hidden="true"></i> ${esc(texto)}`;
+    if (nota.innerHTML !== html) nota.innerHTML = html;
+}
+
 function renderError(): void {
     const el = $('asigError');
     if (!el) return;
@@ -499,12 +518,6 @@ function renderAviso(e: EventoDto): void {
 function render(): void {
     if (!datos) return;
     const e = datos.evento;
-    const partes = [e.nombre, e.fecha ? formatearFecha(e.fecha) : 'Fecha por definir', horario(e.horaInicio, e.horaFin)];
-    if (e.lugar) partes.push(e.lugar);
-    $('asigSub')!.textContent = partes.join(' · ');
-    $('asigEstadoEvento')!.innerHTML = e.confirmado
-        ? '<span class="asig-estado-evento confirmado"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Confirmado</span>'
-        : '<span class="asig-estado-evento"><i class="fa-regular fa-circle" aria-hidden="true"></i> Sin confirmar</span>';
     renderAviso(e);
 
     const cuerpo = $('asigCuerpo')!;
@@ -516,6 +529,7 @@ function render(): void {
     renderLista();
     renderEtapas();
     renderAcciones();
+    renderPie();
     renderError();
 }
 
@@ -523,6 +537,7 @@ function render(): void {
 function renderSeleccion(): void {
     renderSeleccionarVisibles();
     renderAcciones();
+    renderPie();
 }
 
 // ---------- Datos ----------
@@ -540,7 +555,6 @@ async function cargar(): Promise<void> {
             error = (err as Error).message;
             renderError();
         } else {
-            $('asigSub')!.textContent = 'No se pudo cargar el evento.';
             $('asigCuerpo')!.innerHTML = `
                 <div class="asig-col">
                     <p class="asig-aviso asig-aviso-error"><i class="fa-solid fa-triangle-exclamation"></i> No se pudo cargar el personal: ${esc((err as Error).message)}</p>
@@ -678,6 +692,10 @@ panel.addEventListener('click', (ev) => {
     const t = ev.target as HTMLElement;
     if (t.closest('[data-asig-volver]')) {
         cerrar();
+        return;
+    }
+    if (t.closest('[data-asig-continuar]')) {
+        opciones.alContinuar?.();
         return;
     }
     if (t.closest('[data-asig-reintentar]')) {

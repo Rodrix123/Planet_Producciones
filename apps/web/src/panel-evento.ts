@@ -11,6 +11,8 @@ import { abrirAsignacionPersonal, actualizarAsignacionPersonal, cerrarAsignacion
 import { abrirHorarios, actualizarEventoHorarios, cerrarHorarios } from './horarios-evento';
 import { htmlEncabezadoEvento } from './shared/encabezadoEvento';
 import type { EventoDto } from './shared/etapasPersonal';
+import { formatearFechaMedia } from './shared/horarioEvento';
+import { esc } from './shared/panelShell';
 
 export type Pestana = 'horarios' | 'personal' | 'resumen';
 const PESTANAS: readonly Pestana[] = ['horarios', 'personal', 'resumen'];
@@ -24,12 +26,16 @@ export interface OpcionesPanelEvento {
 
 const panel = document.getElementById('panelAsignacion') as HTMLElement;
 const ruta = document.getElementById('panelRuta');
+const rutaPestana = document.getElementById('panelRutaPestana');
+const datosEvento = document.getElementById('panelEventoDatos');
 const botones = [...panel.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
 const vistas: Record<Pestana, HTMLElement> = {
     horarios: document.getElementById('vistaHorarios') as HTMLElement,
     personal: document.getElementById('vistaPersonal') as HTMLElement,
     resumen: document.getElementById('vistaResumen') as HTMLElement
 };
+/** Nombre de cada pestaña en la ruta del título: "Eventos / Personal". */
+const NOMBRE: Record<Pestana, string> = { horarios: 'Horarios', personal: 'Personal', resumen: 'Resumen' };
 /** Título de cada pestaña: recibe el foco al entrar en ella desde un botón del panel. */
 const TITULO: Record<Pestana, string> = { horarios: 'horTitulo', personal: 'asigTitulo', resumen: 'resTitulo' };
 
@@ -55,9 +61,24 @@ function pintarResumen(): void {
         </div>`;
 }
 
+/** Fecha y lugar del evento, a la derecha del título de la página. */
+function pintarDatosEvento(): void {
+    if (!datosEvento) return;
+    datosEvento.hidden = !evento;
+    if (!evento) {
+        datosEvento.innerHTML = '';
+        return;
+    }
+    datosEvento.innerHTML = `
+        <span><i class="fa-regular fa-calendar" aria-hidden="true"></i> ${evento.fecha ? esc(formatearFechaMedia(evento.fecha)) : 'Fecha por definir'}</span>
+        <span class="panel-evento-sep" aria-hidden="true"></span>
+        <span><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${esc(evento.lugar ?? 'Lugar por definir')}</span>`;
+}
+
 /** Datos nuevos del evento desde cualquier pestaña. */
 function alCambiarEvento(e: EventoDto): void {
     evento = e;
+    pintarDatosEvento();
     pintarResumen();
 }
 
@@ -69,7 +90,8 @@ function activar(pestana: Pestana, foco: 'pestana' | 'titulo'): void {
         boton.tabIndex = elegida ? 0 : -1;
     }
     for (const p of PESTANAS) vistas[p].hidden = p !== pestana;
-    if (ruta) ruta.hidden = pestana !== 'horarios';
+    if (ruta) ruta.hidden = false;
+    if (rutaPestana) rutaPestana.textContent = NOMBRE[pestana];
 
     if (pestana === 'personal' && !personalAbierto) {
         personalAbierto = true;
@@ -84,6 +106,7 @@ function activar(pestana: Pestana, foco: 'pestana' | 'titulo'): void {
                 actualizarEventoHorarios(respuesta.evento);
                 alCambiarEvento(respuesta.evento);
             },
+            alContinuar: () => activar('resumen', 'titulo'),
             irAHorarios: () => activar('horarios', 'titulo')
         });
     }
@@ -100,6 +123,8 @@ function cerrar(): void {
     vistas.resumen.innerHTML = '';
     panel.hidden = true;
     if (ruta) ruta.hidden = true;
+    evento = null;
+    pintarDatosEvento();
     void opciones.alCerrar(huboCambios);
 }
 

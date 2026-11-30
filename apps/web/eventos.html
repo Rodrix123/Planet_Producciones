@@ -32,7 +32,9 @@
 
     <main class="panel-main">
         <header class="panel-topbar">
-            <h1>Eventos<span class="panel-ruta" id="panelRuta" hidden><span class="panel-ruta-sep" aria-hidden="true">/</span>Horarios</span></h1>
+            <h1>Eventos<span class="panel-ruta" id="panelRuta" hidden><span class="panel-ruta-sep" aria-hidden="true">/</span><span id="panelRutaPestana">Horarios</span></span></h1>
+            <!-- Fecha y lugar del evento abierto (src/panel-evento.ts) -->
+            <p class="panel-evento-datos" id="panelEventoDatos" hidden></p>
         </header>
 
         <div class="filtros eventos-filtros">

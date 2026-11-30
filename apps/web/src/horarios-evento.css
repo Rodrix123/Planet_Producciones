@@ -5,7 +5,8 @@
    con texto pequeño (celular) el degradado es más oscuro (≥ 4.5:1). Usa los tonos del panel
    (variables --asig-* de eventos.css). Se acomoda al ancho de la pestaña, no al de la ventana. */
 
-#vistaHorarios {
+/* Las variables y los botones también los usan las pestañas Personal y Resumen: por eso van en el panel. */
+.asig-panel {
     --hor-borde: rgba(229, 96, 26, 0.3);
     --hor-borde-suave: rgba(229, 96, 26, 0.16);
     --hor-calido: #fff4ec;
@@ -15,6 +16,9 @@
     --hor-degradado-oscuro: linear-gradient(180deg, #c2490b 0%, #a63e08 100%);
     --hor-sombra: 0 10px 30px rgba(28, 20, 16, 0.06), 0 1px 2px rgba(28, 20, 16, 0.04);
     --hor-verde-suave: #e3f3e8;
+}
+
+#vistaHorarios {
     container: horarios / inline-size;
     gap: 1.15rem;
 }

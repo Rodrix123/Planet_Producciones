@@ -1303,6 +1303,25 @@
     display: none;
 }
 
+/* Título de la pestaña Personal ("Asignar personal"), con el mismo peso que el de Horarios. */
+.asig-titulo-pagina {
+    padding: 0.15rem 0.2rem 0;
+    font-size: 1.6rem;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    color: var(--text-light);
+}
+
+.asig-titulo-pagina:focus {
+    outline: none;
+}
+
+/* Pie de la pestaña Personal: la misma barra de acciones que Horarios, siempre abajo. */
+.asig-pie-pagina {
+    flex-shrink: 0;
+}
+
 /* ----- Pestaña Resumen: solo la estructura por ahora ----- */
 .res-cuerpo {
     display: grid;
@@ -1385,6 +1404,38 @@
 
 .panel-ruta-sep {
     color: var(--text-muted);
+}
+
+/* Fecha y lugar del evento abierto, a la derecha del título (#panelEventoDatos, panel-evento.ts). */
+.panel-evento-datos {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 1.1rem;
+    margin-left: auto;
+    font-size: 1.05rem;
+    color: var(--text-light);
+}
+
+.panel-evento-datos[hidden] {
+    display: none;
+}
+
+.panel-evento-datos span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.panel-evento-datos i {
+    font-size: 1.15rem;
+    color: var(--text-light);
+}
+
+.panel-evento-sep {
+    width: 1px;
+    height: 1.4rem;
+    background: var(--asig-borde-fuerte, var(--border-color));
 }
 
 /* En pantallas angostas, "/ Horarios" baja de línea en vez de salirse. */
