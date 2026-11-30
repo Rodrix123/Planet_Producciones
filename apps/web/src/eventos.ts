@@ -446,22 +446,22 @@ const HTML_VACIO = `<div class="detalle-vacio"><i class="fa-regular fa-hand-poin
     Selecciona un evento en la lista o en el calendario para ver su información.</div>`;
 
 // ---------- Plazo para asignar personal ----------
-// El servidor cierra la asignación 12 horas después de que termina el evento (sin hora de fin, al
-// terminar el día del evento) y rechaza lo que llegue después. El detalle lo refleja con la consulta
-// del personal que ya hace: el botón queda deshabilitado en su lugar, con el motivo debajo, y si el
-// plazo vence con el detalle abierto se deshabilita en ese momento.
+// El servidor cierra la asignación cuando termina el evento, es decir, cuando acaba la actividad que
+// termina más tarde (sin hora de fin, al terminar el día del evento) y rechaza lo que llegue después. El
+// detalle lo refleja con la consulta del personal que ya hace: el botón se quita y en su lugar queda el
+// aviso, y si el plazo vence con el detalle abierto se quita en ese momento.
 let plazoTimer: number | undefined;
 // setTimeout no admite esperas de más de ~24,8 días: un plazo tan lejano se programa al volver a abrir el detalle.
 const ESPERA_MAXIMA_MS = 2 ** 31 - 1;
 
+/** Plazo vencido: el botón "Asignar personal" desaparece y en su lugar queda el aviso de que está cerrada. */
 function cerrarAsignacion(boton: HTMLButtonElement): void {
-    if (!boton.isConnected || boton.disabled) return;
-    boton.disabled = true;
-    boton.setAttribute('aria-describedby', 'asignacionCerrada');
+    if (!boton.isConnected) return;
     boton.insertAdjacentHTML('afterend', `
-        <p class="asignacion-cerrada" id="asignacionCerrada">
+        <p class="asignacion-cerrada" id="asignacionCerrada" role="status">
             <i class="fa-solid fa-lock" aria-hidden="true"></i> La asignación de personal está cerrada para este evento
         </p>`);
+    boton.remove();
 }
 
 function aplicarPlazoAsignacion(datos: ConsultaPersonal | null): void {

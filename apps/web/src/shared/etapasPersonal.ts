@@ -50,7 +50,7 @@ export interface EventoDto {
     motivo: Motivo | null;
     /**
      * Milisegundos que faltan, según el reloj del servidor, para que se cierre la asignación de
-     * personal (12 horas después de que termina el evento). 0 si ya se cerró; null si no tiene fecha.
+     * personal (cuando termina el evento). 0 si ya se cerró; null si no tiene fecha.
      */
     asignacionCierraEnMs: number | null;
 }
