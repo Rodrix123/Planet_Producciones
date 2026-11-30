@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cliente | Directorio de clientes | Planet Producciones</title>
+
+    <link rel="icon" type="image/png" href="logo.png?v=2">
+    <link rel="shortcut icon" type="image/png" href="logo.png?v=2">
+    <link rel="apple-touch-icon" href="logo.png?v=2">
+
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11" defer></script>
+    <!-- LIBRERÍA EXCEL (SheetJS), la misma versión del cotizador -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+</head>
+<body class="panel-body">
+
+    <aside class="panel-rail">
+        <a href="index.html" class="rail-logo" title="Inicio">
+            <img src="logo.png?v=2" alt="Planet Producciones">
+        </a>
+        <nav class="rail-nav">
+            <a href="cotizaciones.html" class="rail-item" data-contador="cotizaciones"><i class="fa-solid fa-file-invoice-dollar"></i><span>Cotizaciones</span></a>
+            <a href="eventos-proceso.html" class="rail-item" data-contador="eventosProceso"><i class="fa-solid fa-truck-ramp-box"></i><span>En proceso</span></a>
+            <a href="eventos.html" class="rail-item"><i class="fa-solid fa-calendar-days"></i><span>Eventos</span></a>
+            <a href="pagos.html" class="rail-item"><i class="fa-solid fa-money-bill-wave"></i><span>Pagos</span></a>
+            <a href="consulta.html" class="rail-item active"><i class="fa-solid fa-address-book"></i><span>Clientes</span></a>
+            <a href="empleados.html" class="rail-item"><i class="fa-solid fa-users"></i><span>Empleados</span></a>
+            <a href="inventario.html" class="rail-item"><i class="fa-solid fa-boxes-stacked"></i><span>Inventario</span></a>
+        </nav>
+        <a href="cambiar-password.html" class="rail-item"><i class="fa-solid fa-key"></i><span>Contraseña</span></a>
+        <button type="button" id="btnLogout" class="rail-item rail-logout">
+            <i class="fa-solid fa-right-from-bracket"></i><span>Salir</span>
+        </button>
+    </aside>
+
+    <main class="panel-main panel-main-wide">
+        <div id="vistaPerfil">
+            <div class="perfil-ruta">
+                <nav class="perfil-migas" aria-label="Ruta de navegación">
+                    <ol>
+                        <li><a href="consulta.html" data-volver>Directorio de clientes</a></li>
+                        <li><span id="migaCliente" aria-current="page">Cliente</span></li>
+                    </ol>
+                </nav>
+                <a href="consulta.html" class="back-home-btn" data-volver><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Volver a clientes</a>
+            </div>
+
+            <div id="estadoPerfil" class="panel-estado" role="status">
+                <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Cargando cliente...
+            </div>
+
+            <section id="perfil" class="perfil" aria-labelledby="perfilNombre" hidden>
+                <div class="perfil-cabecera">
+                    <span class="avatar perfil-avatar" id="perfilAvatar" aria-hidden="true"></span>
+                    <div class="perfil-datos">
+                        <h2 id="perfilNombre"></h2>
+                        <ul class="perfil-contacto" id="perfilContacto"></ul>
+                    </div>
+                    <div class="perfil-cifras">
+                        <p class="perfil-cifra">
+                            <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                            <strong id="cifraEventos">0</strong>
+                            <span>Eventos</span>
+                        </p>
+                        <p class="perfil-cifra">
+                            <i class="fa-regular fa-file-lines" aria-hidden="true"></i>
+                            <strong id="cifraCotizaciones">0</strong>
+                            <span>Cotizaciones sin evento</span>
+                        </p>
+                    </div>
+                </div>
+
+                <div class="perfil-tarjeta">
+                    <div class="perfil-pestanas" role="tablist" aria-label="Registros del cliente">
+                        <button type="button" class="perfil-pestana" role="tab" id="tab-eventos" data-tipo="eventos" aria-controls="panelRegistros" aria-selected="true">
+                            Eventos agendados <span data-cuenta="eventos"></span>
+                        </button>
+                        <button type="button" class="perfil-pestana" role="tab" id="tab-cotizaciones" data-tipo="cotizaciones" aria-controls="panelRegistros" aria-selected="false" tabindex="-1">
+                            Cotizaciones sin evento <span data-cuenta="cotizaciones"></span>
+                        </button>
+                    </div>
+
+                    <div id="panelRegistros" class="perfil-panel" role="tabpanel" aria-labelledby="tab-eventos">
+                        <div class="filtros consulta-filtros perfil-filtros">
+                            <label class="filtro perfil-filtro-buscar">
+                                <span><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Buscar por código o tipo de evento</span>
+                                <input type="search" id="rBuscar" placeholder="Ej. PL-2026-0001 o Boda" autocomplete="off">
+                            </label>
+                            <label class="filtro">
+                                <span><i class="fa-solid fa-flag" aria-hidden="true"></i> Estado</span>
+                                <select id="rEstado">
+                                    <option value="">Todos los estados</option>
+                                </select>
+                            </label>
+                            <div class="filtro-grupo">
+                                <label class="filtro">
+                                    <span><i class="fa-regular fa-calendar" aria-hidden="true"></i> Fecha inicio</span>
+                                    <input type="date" id="rDesde">
+                                </label>
+                                <label class="filtro">
+                                    <span><i class="fa-regular fa-calendar-minus" aria-hidden="true"></i> Fecha final</span>
+                                    <input type="date" id="rHasta">
+                                </label>
+                            </div>
+                            <label class="filtro">
+                                <span><i class="fa-solid fa-arrow-down-wide-short" aria-hidden="true"></i> Ordenar por</span>
+                                <select id="rOrden"></select>
+                            </label>
+                            <button type="button" id="rLimpiar" class="btn-secundario filtro-limpiar" hidden>
+                                <i class="fa-solid fa-filter-circle-xmark" aria-hidden="true"></i> Limpiar filtros
+                            </button>
+                        </div>
+
+                        <div id="estadoRegistros" class="panel-estado" role="status" hidden></div>
+
+                        <div class="servicios-marco perfil-marco" id="marcoRegistros" hidden>
+                            <table class="servicios-tabla registros-tabla">
+                                <caption class="consulta-oculto" id="tituloTabla">Eventos agendados</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Código</th>
+                                        <th scope="col">Tipo de evento</th>
+                                        <th scope="col" id="columnaFecha">Fecha del evento</th>
+                                        <th scope="col">Estado</th>
+                                        <th scope="col" class="num">Valor</th>
+                                        <th scope="col"><span class="consulta-oculto">Detalle</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="filasRegistros"></tbody>
+                            </table>
+                        </div>
+
+                        <div id="vacioRegistros" class="servicios-sin-resultados" hidden></div>
+
+                        <div id="pieRegistros" class="consulta-pie-lista" hidden>
+                            <span id="intervaloRegistros" class="consulta-intervalo" role="status"></span>
+                            <nav id="paginacionRegistros" class="servicios-paginacion" aria-label="Páginas de registros" hidden></nav>
+                            <span id="porPaginaRegistros"></span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- Detalle de una cotización: ocupa el lugar del perfil, como en "Eventos en proceso" -->
+        <section id="detalleConsulta" class="consulta-detalle" aria-labelledby="detalleTitulo" hidden>
+            <!-- Encabezado fijo: sigue visible al desplazarse, en cualquier pestaña -->
+            <div class="consulta-detalle-fijo">
+                <div class="consulta-detalle-barra">
+                    <button type="button" id="btnVolverLista" class="btn btn-secondary btn-sm" aria-label="Volver a la lista">
+                        <i class="fa-solid fa-arrow-left"></i> Volver
+                    </button>
+                    <span class="badge" id="detalleEstado"></span>
+                    <div class="consulta-detalle-titulos">
+                        <h2 id="detalleTitulo" tabindex="-1"></h2>
+                        <p id="detalleSubtitulo"></p>
+                    </div>
+                    <div class="consulta-detalle-total">
+                        <span>Total cotizado</span>
+                        <strong class="item-card-total" id="detalleTotal"></strong>
+                    </div>
+                </div>
+                <div class="tabs consulta-pestanas" role="tablist" aria-label="Secciones del detalle">
+                    <button type="button" class="tab-btn active" role="tab" id="tab-resumen" data-pestana="resumen" aria-controls="panel-resumen" aria-selected="true">
+                        <i class="fa-solid fa-circle-info" aria-hidden="true"></i> Resumen
+                    </button>
+                    <button type="button" class="tab-btn" role="tab" id="tab-servicios" data-pestana="servicios" aria-controls="panel-servicios" aria-selected="false" tabindex="-1">
+                        <i class="fa-solid fa-list-ul" aria-hidden="true"></i> Servicios <span class="consulta-pestana-cuenta" data-cuenta="servicios"></span>
+                    </button>
+                    <button type="button" class="tab-btn" role="tab" id="tab-documentos" data-pestana="documentos" aria-controls="panel-documentos" aria-selected="false" tabindex="-1">
+                        <i class="fa-solid fa-folder-open" aria-hidden="true"></i> Documentos
+                    </button>
+                    <button type="button" class="tab-btn" role="tab" id="tab-historial" data-pestana="historial" aria-controls="panel-historial" aria-selected="false" tabindex="-1">
+                        <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Historial <span class="consulta-pestana-cuenta" data-cuenta="historial"></span>
+                    </button>
+                </div>
+            </div>
+            <div id="detalleContenido"></div>
+        </section>
+    </main>
+
+    <div id="toast" class="toast" role="status"></div>
+
+    <script type="module" src="/src/consulta-cliente.ts"></script>
+</body>
+</html>

@@ -1,5 +1,5 @@
-/* Directorio de clientes (consulta.html). Solo
-   lo propio de esta página: filtros, botones, tarjetas y secciones de detalle base vienen de
+/* Directorio de clientes (consulta.html) y perfil de cada cliente (consulta-cliente.html). Solo
+   lo propio de estas páginas: filtros, botones, tarjetas y secciones de detalle base vienen de
    shared/panelRail.css; colores y tipografía, de los tokens de style.css.
 
    En el build, Vite separa el CSS compartido y puede enlazarlo después de este archivo:
@@ -71,7 +71,8 @@
     display: none;
 }
 
-.consulta-lista[aria-busy="true"] {
+.consulta-lista[aria-busy="true"],
+.perfil-panel[aria-busy="true"] .perfil-marco {
     opacity: 0.6;
     transition: opacity 0.2s;
 }
@@ -189,9 +190,300 @@
     border-color: var(--orange-main);
 }
 
+/* ---------- Perfil del cliente ---------- */
+.perfil-ruta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.perfil-migas ol {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    list-style: none;
+    font-size: 1rem;
+}
+
+.perfil-migas li + li::before {
+    content: "/";
+    margin-right: 0.5rem;
+    color: var(--text-muted);
+}
+
+.perfil-migas a {
+    color: var(--orange-text);
+    text-decoration: none;
+}
+
+.perfil-migas a:hover {
+    text-decoration: underline;
+}
+
+.perfil-migas [aria-current="page"] {
+    font-weight: 600;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+}
+
+.perfil[hidden] {
+    display: none;
+}
+
+.perfil-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 1.25rem;
+    margin-bottom: 1.25rem;
+    padding: 1.1rem 1.25rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+}
+
+.perfil-cabecera .perfil-avatar {
+    width: 56px;
+    height: 56px;
+    font-size: 1.2rem;
+}
+
+.perfil-datos {
+    flex: 1 1 260px;
+    min-width: 0;
+}
+
+.perfil-datos h2 {
+    font-size: 1.6rem;
+    line-height: 1.2;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+}
+
+.perfil-contacto {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    margin-top: 0.35rem;
+    list-style: none;
+    font-size: 0.92rem;
+    overflow-wrap: anywhere;
+}
+
+.perfil-contacto i {
+    margin-right: 0.3rem;
+    color: var(--text-muted);
+}
+
+.perfil-sin-dato {
+    color: var(--text-muted);
+}
+
+.perfil-cifras {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.perfil-cifra {
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-rows: auto auto;
+    justify-content: start;
+    column-gap: 0.75rem;
+    align-items: center;
+    min-width: 180px;
+    padding: 0.7rem 1rem;
+    background: var(--bg-dark);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+}
+
+.perfil-cifra i {
+    grid-row: 1 / 3;
+    font-size: 1.4rem;
+    color: var(--orange-main);
+}
+
+.perfil-cifra strong {
+    font-size: 1.4rem;
+    line-height: 1.1;
+    color: var(--forest);
+    font-variant-numeric: tabular-nums;
+}
+
+.perfil-cifra span {
+    font-size: 0.82rem;
+    color: var(--text-muted);
+}
+
+.perfil-tarjeta {
+    padding: 0 1.25rem 1.25rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+}
+
+/* Pestañas subrayadas: separan dos listas del mismo cliente, no secciones de un documento. */
+.perfil-pestanas {
+    display: flex;
+    gap: 0.25rem;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--border-color);
+    scrollbar-width: none;
+}
+
+.perfil-pestanas::-webkit-scrollbar {
+    display: none;
+}
+
+.perfil-pestana {
+    flex-shrink: 0;
+    margin-bottom: -1px;
+    padding: 0.9rem 1rem 0.8rem;
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--text-muted);
+    background: none;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    transition: color 0.2s, border-color 0.2s;
+}
+
+.perfil-pestana:hover {
+    color: var(--ink);
+}
+
+.perfil-pestana[aria-selected="true"] {
+    color: var(--orange-text);
+    border-bottom-color: var(--orange-main);
+}
+
+.perfil-pestana span {
+    font-variant-numeric: tabular-nums;
+}
+
+.perfil-panel {
+    padding-top: 1rem;
+}
+
+/* Los filtros del perfil van dentro de la tarjeta: sin el margen negativo de la barra general. */
+.filtros.perfil-filtros {
+    margin: 0 0 1rem;
+    padding: 0.9rem 1rem;
+    background: var(--bg-dark);
+}
+
+.perfil-filtros .perfil-filtro-buscar {
+    flex: 1 1 260px;
+}
+
+.perfil-panel .panel-estado {
+    margin: 0.5rem 0;
+}
+
+/* ---------- Tabla de eventos y cotizaciones del perfil ---------- */
+.registros-tabla td {
+    vertical-align: middle;
+    border-bottom-style: solid;
+}
+
+.registros-tabla tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.registros-fila {
+    cursor: pointer;
+}
+
+.registros-codigo,
+.registros-fecha {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.registros-codigo {
+    font-weight: 600;
+    color: var(--ink);
+}
+
+.registros-tipo strong {
+    display: block;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+.registros-fila-pasada .registros-fecha {
+    color: var(--text-muted);
+}
+
+.registros-tabla .registros-valor {
+    font-weight: 700;
+    color: var(--emerald-green);
+}
+
+.registros-accion {
+    width: 2.5rem;
+    text-align: right;
+}
+
+.registros-ir {
+    display: inline-grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    font-size: 0.8rem;
+    color: var(--orange-text);
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.registros-fila:hover .registros-ir,
+.registros-ir:hover {
+    border-color: var(--border-color);
+    background: var(--bg-card);
+}
+
+/* Estado de cada registro: naranja si espera revisión, neutro mientras avanza, verde si quedó
+   programado y rojo si se canceló. Es el mismo .badge del sistema, con otro tono. */
+.badge.consulta-estado {
+    white-space: nowrap;
+}
+
+.badge.consulta-estado[data-estado="finalizada"],
+.badge.consulta-estado[data-estado="contrato_enviado"] {
+    color: var(--ink-soft);
+    background-color: var(--sunken);
+    border-color: var(--line);
+}
+
+.badge.consulta-estado[data-estado="programada"] {
+    color: var(--forest);
+    background-color: var(--forest-soft);
+    border-color: rgba(31, 74, 58, 0.3);
+}
+
+.badge.consulta-estado[data-estado="cancelada"] {
+    color: var(--danger);
+    background-color: rgba(180, 35, 24, 0.08);
+    border-color: rgba(180, 35, 24, 0.25);
+}
+
 .consulta-cliente:focus-visible,
 .consulta-hist > summary:focus-visible,
 .consulta-pestanas .tab-btn:focus-visible,
+.perfil-pestana:focus-visible,
+.perfil-migas a:focus-visible,
+.registros-ir:focus-visible,
 .servicios-pagina:focus-visible {
     outline: 2px solid var(--orange-main);
     outline-offset: 2px;

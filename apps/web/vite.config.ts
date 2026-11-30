@@ -80,6 +80,7 @@ export default defineConfig(({ mode }) => {
                     eventosProceso: 'eventos-proceso.html',
                     eventosProgramados: 'eventos-programados.html',
                     consulta: 'consulta.html',
+                    consultaCliente: 'consulta-cliente.html',
                     cotizacionesDefinitivas: 'cotizaciones-definitivas.html',
                     pqrsAdmin: 'pqrs-admin.html',
                     inventario: 'inventario.html',
