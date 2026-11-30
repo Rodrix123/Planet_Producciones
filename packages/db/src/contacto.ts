@@ -26,3 +26,37 @@ export function esDocumentoValido(documento: string): boolean {
   const limpio = documento.replace(/[\s.]/g, "");
   return DOCUMENTO_CARACTERES.test(limpio) && contarDigitos(limpio) >= 5;
 }
+
+export const CAMPOS_CONTACTO = ["nombre", "correo", "telefono", "documento"] as const;
+export type CampoContacto = (typeof CAMPOS_CONTACTO)[number];
+export type DatosContacto = Record<CampoContacto, string>;
+
+const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Qué tiene mal un dato de contacto del cotizador, o "" si está bien. Los cuatro son obligatorios. */
+export function errorDeContacto(campo: CampoContacto, valor: string): string {
+  const limpio = valor.trim();
+  switch (campo) {
+    case "nombre":
+      if (!limpio) return "Escribe el nombre completo.";
+      return limpio.length > 100 ? "El nombre es demasiado largo (máximo 100 caracteres)." : "";
+    case "correo":
+      if (!limpio) return "Escribe el correo electrónico.";
+      return limpio.length > 150 || !CORREO.test(limpio) ? "El correo no es válido." : "";
+    case "telefono":
+      if (!limpio) return "Escribe el teléfono o celular.";
+      return limpio.length > 30 || !esTelefonoValido(limpio) ? MENSAJE_TELEFONO : "";
+    case "documento":
+      if (!limpio) return "Escribe el documento.";
+      return limpio.length > 50 || !esDocumentoValido(limpio) ? MENSAJE_DOCUMENTO : "";
+  }
+}
+
+/** El primer error en el orden del formulario, o "" si todos los datos están bien. */
+export function primerErrorDeContacto(datos: DatosContacto): string {
+  for (const campo of CAMPOS_CONTACTO) {
+    const error = errorDeContacto(campo, datos[campo]);
+    if (error) return error;
+  }
+  return "";
+}
