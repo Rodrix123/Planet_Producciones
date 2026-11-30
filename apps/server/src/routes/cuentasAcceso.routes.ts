@@ -5,6 +5,7 @@ import { limitePanel } from '../limitador';
 import { asyncHandler } from '../asyncHandler';
 import { supabaseAdmin } from '../supabaseAdmin';
 import { olvidarCuenta } from '../cuentaSesion';
+import { problemaConPassword } from '../passwordSegura';
 
 // Gestión de las 3 cuentas de acceso al sistema (administrador/secretaria/jefe_logistica):
 // distinto de /api/empleados, que es la nómina (salario/documento/banco) del personal
@@ -122,9 +123,9 @@ cuentasAccesoRouter.post('/', asyncHandler(async (req, res) => {
     if (nombre.length > MAX.nombre) return res.status(400).json({ status: 'error', message: `El nombre es demasiado largo (máximo ${MAX.nombre} caracteres)` });
     if (!FORMATO_CORREO.test(correo) || correo.length > MAX.correo) return res.status(400).json({ status: 'error', message: 'El correo no es válido' });
     if (telefono.length > MAX.telefono) return res.status(400).json({ status: 'error', message: 'El teléfono no es válido' });
-    if (password.length < 8) {
-        return res.status(400).json({ status: 'error', message: 'La contraseña debe tener al menos 8 caracteres' });
-    }
+    // La contraseña temporal también cumple las reglas: la persona la usa hasta cambiarla en su primer ingreso.
+    const problema = problemaConPassword(password, { nombre, correo });
+    if (problema) return res.status(400).json({ status: 'error', message: problema });
     if (!(await rolExiste(body.rolId))) return res.status(400).json({ status: 'error', message: 'El rol no existe' });
 
     const { data, error } = await supabaseAdmin.auth.admin.createUser({
@@ -135,7 +136,8 @@ cuentasAccesoRouter.post('/', asyncHandler(async (req, res) => {
     });
     if (error || !data.user) {
         const duplicado = /already|registered|exists/i.test(error?.message || '');
-        return res.status(duplicado ? 409 : 400).json({ status: 'error', message: duplicado ? 'Ya existe una cuenta con ese correo o teléfono' : error?.message });
+        if (!duplicado) console.error('Supabase no creó la cuenta:', error?.message);
+        return res.status(duplicado ? 409 : 400).json({ status: 'error', message: duplicado ? 'Ya existe una cuenta con ese correo o teléfono' : 'No se pudo crear la cuenta. Revisa los datos e inténtalo de nuevo.' });
     }
 
     try {
@@ -187,7 +189,8 @@ cuentasAccesoRouter.put('/:id', asyncHandler(async (req, res) => {
         const { error } = await supabaseAdmin.auth.admin.updateUserById(req.params.id, attrs);
         if (error) {
             const duplicado = /already|registered|exists|duplicate/i.test(error.message);
-            return res.status(duplicado ? 409 : 400).json({ status: 'error', message: duplicado ? 'Ya existe una cuenta con ese correo o teléfono' : error.message });
+            if (!duplicado) console.error('Supabase no actualizó la cuenta:', error.message);
+            return res.status(duplicado ? 409 : 400).json({ status: 'error', message: duplicado ? 'Ya existe una cuenta con ese correo o teléfono' : 'No se pudo actualizar la cuenta. Revisa los datos e inténtalo de nuevo.' });
         }
     }
 
@@ -213,7 +216,10 @@ cuentasAccesoRouter.delete('/:id', asyncHandler(async (req, res) => {
     // profiles (ON DELETE CASCADE desde auth.users) y unavailability_users (ON DELETE
     // CASCADE desde profiles) se limpian solas al borrar el usuario de Auth.
     const { error } = await supabaseAdmin.auth.admin.deleteUser(req.params.id);
-    if (error) return res.status(400).json({ status: 'error', message: error.message });
+    if (error) {
+        console.error('Supabase no eliminó la cuenta:', error.message);
+        return res.status(400).json({ status: 'error', message: 'No se pudo eliminar la cuenta. Inténtalo de nuevo.' });
+    }
     olvidarCuenta(req.params.id);
 
     res.json({ status: 'ok' });

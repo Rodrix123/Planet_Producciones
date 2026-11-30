@@ -11,6 +11,7 @@ import compression from 'compression';
 import { pool } from './db';
 import { configurarCuentas, cuentasDeLaBase } from './cuentaSesion';
 import { protegerCsrf } from './csrf';
+import { cabecerasDeSeguridad, sinCacheConSesion } from './cabecerasSeguridad';
 import { authRouter } from './routes/auth.routes';
 import { cotizacionesRouter } from './routes/cotizaciones.routes';
 import { empleadosRouter } from './routes/empleados.routes';
@@ -44,20 +45,15 @@ const app = express();
 // Detrás de nginx o un balanceador, la IP real del visitante viene en X-Forwarded-For (la usan los límites de peticiones).
 if (process.env.TRUST_PROXY === 'true') app.set('trust proxy', 1);
 app.disable('x-powered-by');
-// Cabeceras de seguridad básicas: que el navegador no adivine tipos de archivo, que nadie incruste el sitio en
-// otra página (clickjacking) y que no se envíe la dirección completa a otros sitios.
-app.use((_req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-    next();
-});
+// Cabeceras de seguridad de todas las respuestas (ver cabecerasSeguridad.ts).
+app.use(cabecerasDeSeguridad);
 app.use(cors({ origin: process.env.WEB_ORIGIN || 'http://localhost:5173', credentials: true }));
 // Respuestas JSON y archivos estáticos comprimidos: el catálogo, por ejemplo, baja de ~18 KB a ~3 KB.
 app.use(compression());
 app.use(express.json());
 app.use(cookieParser());
+// Con sesión, la API no deja guardar sus respuestas en la caché del navegador (datos privados).
+app.use('/api', sinCacheConSesion);
 // Quien tiene sesión debe demostrar que la petición sale de nuestra web antes de modificar algo.
 app.use(protegerCsrf);
 // Archivos públicos del servidor (logo).

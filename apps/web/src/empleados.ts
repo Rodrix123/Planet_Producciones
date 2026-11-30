@@ -15,7 +15,7 @@ declare const Swal: any;
 // Los tres tipos de contrato; deben coincidir con los del servidor (empleados.routes.ts).
 type TipoContrato = 'con_contrato' | 'freelance_fijo' | 'freelance_no_fijo';
 
-// Un empleado de la nómina tal como lo devuelve /api/empleados.
+// Un empleado con todos sus datos, como lo devuelve /api/empleados/:id (para "ver" y editar).
 interface Empleado {
     id: string;
     nombre: string;
@@ -27,20 +27,45 @@ interface Empleado {
     tipoContrato: TipoContrato;
 }
 
+// Un empleado en la lista (/api/empleados): el documento y la cuenta llegan OCULTOS ("•••• 4050"),
+// con otro nombre de campo para no confundirlos nunca con los reales.
+type EmpleadoLista = Omit<Empleado, 'documento' | 'numeroCuenta'> & {
+    documentoOculto: string | null;
+    numeroCuentaOculto: string | null;
+};
+
 const formatterCOP = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 });
+
+/** Datos completos de un empleado (documento y cuenta sin ocultar). */
+async function traerEmpleado(id: string): Promise<Empleado | null> {
+    const res = await apiFetch(`/api/empleados/${id}`);
+    if (!res.ok) {
+        const error = await res.json().catch(() => ({}));
+        Swal.fire({ icon: 'error', title: 'No se pudo abrir', text: error.message || 'Intenta de nuevo.', confirmButtonColor: '#f97316' });
+        return null;
+    }
+    return (await res.json()) as Empleado;
+}
+
+/** Línea de datos de la tarjeta: documento, teléfono y cuenta (ocultos o completos). */
+function lineaDatos(documento: string | null, telefono: string | null, cuenta: string | null, banco: string | null): string {
+    return (documento ? 'CC ' + documento + ' · ' : '') + (telefono || 'Sin teléfono')
+        + (cuenta ? ' · Cuenta ' + cuenta + (banco ? ' (' + banco + ')' : '') : '');
+}
 
 // Trae la nómina y la reparte en sus tres grupos según el tipo de contrato.
 async function cargarEmpleados() {
     const res = await apiFetch('/api/empleados');
-    const empleados = (await res.json()) as Empleado[];
+    const empleados = (await res.json()) as EmpleadoLista[];
 
     renderGrupo('listaConContrato', empleados.filter((e) => e.tipoContrato === 'con_contrato'));
     renderGrupo('listaFreelanceFijo', empleados.filter((e) => e.tipoContrato === 'freelance_fijo'));
     renderGrupo('listaFreelanceNoFijo', empleados.filter((e) => e.tipoContrato === 'freelance_no_fijo'));
 }
 
-// Dibuja un grupo de la nómina; tocar una tarjeta abre su formulario y la papelera la elimina.
-function renderGrupo(contenedorId: string, empleados: Empleado[]) {
+// Dibuja un grupo de la nómina; tocar una tarjeta abre su formulario, el ojo muestra u oculta el
+// documento y la cuenta completos, y la papelera la elimina.
+function renderGrupo(contenedorId: string, empleados: EmpleadoLista[]) {
     const cont = document.getElementById(contenedorId) as HTMLElement;
     cont.innerHTML = '';
 
@@ -55,19 +80,50 @@ function renderGrupo(contenedorId: string, empleados: Empleado[]) {
         card.innerHTML = `
             <div class="item-card-main">
                 <h3>${esc(emp.nombre)}</h3>
-                <p>${esc((emp.documento ? 'CC ' + emp.documento + ' · ' : '') + (emp.telefono || 'Sin teléfono') + (emp.numeroCuenta ? ' · Cuenta ' + emp.numeroCuenta + (emp.banco ? ' (' + emp.banco + ')' : '') : ''))}</p>
+                <p class="empleado-datos">
+                    <span data-datos>${esc(lineaDatos(emp.documentoOculto, emp.telefono, emp.numeroCuentaOculto, emp.banco))}</span>
+                    ${emp.documentoOculto || emp.numeroCuentaOculto ? `
+                    <button type="button" class="btn-ver-datos" data-accion="ver" aria-pressed="false"
+                            title="Ver documento y cuenta completos" aria-label="Ver documento y cuenta completos de ${esc(emp.nombre)}">
+                        <i class="fa-solid fa-eye" aria-hidden="true"></i>
+                    </button>` : ''}
+                </p>
             </div>
             <div class="item-card-side">
                 <div class="item-card-total">${emp.salario ? formatterCOP.format(emp.salario) : 'Sin salario definido'}</div>
-                <button class="btn btn-danger btn-sm" data-id="${emp.id}" title="Eliminar">
+                <button class="btn btn-danger btn-sm" data-accion="eliminar" data-id="${emp.id}" title="Eliminar">
                     <i class="fa-solid fa-trash"></i>
                 </button>
             </div>
         `;
-        card.addEventListener('click', conManejoDeErrores(() => abrirFormularioEmpleado(emp)));
-        card.querySelector('button')?.addEventListener('click', (e) => {
+        // Editar: primero se traen los datos completos (la lista solo tiene los ocultos).
+        card.addEventListener('click', conManejoDeErrores(async () => {
+            const completo = await traerEmpleado(emp.id);
+            if (completo) await abrirFormularioEmpleado(completo);
+        }));
+        card.querySelector('[data-accion="eliminar"]')?.addEventListener('click', (e) => {
             e.stopPropagation();
             void conManejoDeErrores(() => eliminarEmpleado(emp.id))();
+        });
+        // Ver / ocultar el documento y la cuenta de esta persona. Se vuelven a ocultar al recargar la lista.
+        const botonVer = card.querySelector<HTMLButtonElement>('[data-accion="ver"]');
+        botonVer?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            void conManejoDeErrores(async () => {
+                const datosEl = card.querySelector('[data-datos]') as HTMLElement;
+                const visible = botonVer.getAttribute('aria-pressed') === 'true';
+                if (visible) {
+                    datosEl.textContent = lineaDatos(emp.documentoOculto, emp.telefono, emp.numeroCuentaOculto, emp.banco);
+                } else {
+                    const completo = await traerEmpleado(emp.id);
+                    if (!completo) return;
+                    datosEl.textContent = lineaDatos(completo.documento, completo.telefono, completo.numeroCuenta, completo.banco);
+                }
+                botonVer.setAttribute('aria-pressed', String(!visible));
+                botonVer.title = visible ? 'Ver documento y cuenta completos' : 'Ocultar documento y cuenta';
+                botonVer.setAttribute('aria-label', `${visible ? 'Ver' : 'Ocultar'} documento y cuenta completos de ${emp.nombre}`);
+                botonVer.innerHTML = `<i class="fa-solid ${visible ? 'fa-eye' : 'fa-eye-slash'}" aria-hidden="true"></i>`;
+            })();
         });
         cont.appendChild(card);
     });
@@ -383,7 +439,7 @@ function abrirModalCrearCuenta(): void {
         <label class="campo"><span>Nombre completo</span><input type="text" id="cNombre" placeholder="Ej. Juan Pérez"></label>
         <label class="campo"><span>Correo</span><input type="email" id="cCorreo" placeholder="correo@planetproducciones.com"></label>
         <label class="campo"><span>Teléfono (opcional)</span><input type="text" id="cTelefono" placeholder="+57 300 123 4567"></label>
-        <label class="campo"><span>Contraseña temporal</span><input type="password" id="cPassword" placeholder="Mínimo 8 caracteres"></label>
+        <label class="campo"><span>Contraseña temporal</span><input type="password" id="cPassword" placeholder="Mínimo 10 caracteres" autocomplete="new-password"></label>
         <label class="campo"><span>Rol</span>
             <select id="cRol">
                 ${roles.map(r => `<option value="${r.id}">${esc(tituloRol(r.nombre))}</option>`).join('')}

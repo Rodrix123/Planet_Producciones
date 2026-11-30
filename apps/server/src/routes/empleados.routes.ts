@@ -1,5 +1,8 @@
 // Nómina del personal operativo (/api/empleados): nombre, documento, salario, cuenta bancaria y
 // tipo de contrato. Solo la administradora la ve.
+// La lista entrega el documento y la cuenta bancaria OCULTOS (solo los últimos 4 dígitos): así no
+// quedan a la vista de todos los trabajadores a la vez en la pantalla, en una captura o en la memoria
+// del navegador. Los datos completos de UNA persona salen de GET /:id, al pulsar "ver" o "editar".
 // No confundir con las cuentas de acceso al sistema (ver cuentasAcceso.routes.ts).
 
 import { Router } from 'express';
@@ -40,6 +43,20 @@ function mapEmpleado(row: EmpleadoRow) {
     };
 }
 
+/** Deja a la vista solo los últimos 4 caracteres: "•••• 4050". Con 4 o menos se oculta todo. */
+export function ocultarDato(valor: string | null): string | null {
+    if (!valor) return null;
+    const limpio = valor.trim();
+    return limpio.length > 4 ? `•••• ${limpio.slice(-4)}` : '••••';
+}
+
+/** Un empleado para la lista: documento y cuenta ocultos, con otro nombre de campo para que nadie
+ *  confunda el dato oculto con el real (p. ej. al llenar el formulario de edición). */
+function mapEmpleadoLista(row: EmpleadoRow) {
+    const { documento: _documento, numeroCuenta: _numeroCuenta, ...resto } = mapEmpleado(row);
+    return { ...resto, documentoOculto: ocultarDato(row.documento), numeroCuentaOculto: ocultarDato(row.numero_cuenta) };
+}
+
 export const empleadosRouter = Router();
 
 // Toda la nómina es solo para la administradora.
@@ -50,7 +67,7 @@ empleadosRouter.get('/', asyncHandler(async (_req, res) => {
     const { rows } = await pool.query<EmpleadoRow>(
         'select * from empleados where activo = true order by nombre asc'
     );
-    res.json(rows.map(mapEmpleado));
+    res.json(rows.map(mapEmpleadoLista));
 }));
 
 // Largos máximos de lo que se escribe en el formulario (la base guarda texto sin límite: aquí se pone)
@@ -64,6 +81,13 @@ empleadosRouter.param('id', (_req, res, next, valor) => {
     if (UUID.test(String(valor))) return next();
     res.status(404).json({ status: 'error', message: 'Empleado no encontrado' });
 });
+
+// Datos completos de un empleado activo (documento y cuenta sin ocultar): para "ver" y para editar.
+empleadosRouter.get('/:id', asyncHandler(async (req, res) => {
+    const { rows } = await pool.query<EmpleadoRow>('select * from empleados where id = $1 and activo = true', [req.params.id]);
+    if (!rows[0]) return res.status(404).json({ status: 'error', message: 'Empleado no encontrado' });
+    res.json(mapEmpleado(rows[0]));
+}));
 
 type Campo = 'nombre' | 'documento' | 'telefono' | 'salario' | 'numeroCuenta' | 'banco' | 'tipoContrato';
 // Lo que llega ya validado: solo aparecen los campos que vinieron en la petición (null = dejarlo vacío).
@@ -101,6 +125,8 @@ function normalizarEmpleado(cuerpo: unknown, creando: boolean): { ok: true; dato
         if (valor !== null && typeof valor !== 'string') return error(`${etiqueta} no es válido`);
         const limpio = (valor ?? '').trim();
         if (limpio.length > max) return error(`${etiqueta} es demasiado largo (máximo ${max} caracteres)`);
+        // Un dato oculto de la lista ("•••• 4050") nunca debe guardarse encima del real.
+        if (limpio.includes('•')) return error(`${etiqueta} no es válido`);
         datos[campo] = limpio || null;
     }
 
