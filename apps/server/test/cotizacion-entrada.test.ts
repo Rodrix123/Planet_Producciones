@@ -191,13 +191,41 @@ describe('normalizarCotizacion: datos del cliente', () => {
     });
     it('frontera del teléfono: 30 caracteres sí, 31 no', () => {
         const b = base();
-        b.cliente.telefono = '3'.repeat(LIMITES.telefono);
+        b.cliente.telefono = '300123456789012'.split('').join('-') + '-'; // 15 números en 30 caracteres
+        assert.equal(b.cliente.telefono.length, LIMITES.telefono);
         ok(b);
-        b.cliente.telefono = '3'.repeat(LIMITES.telefono + 1);
+        b.cliente.telefono += '-';
         assert.match(error(b), /teléfono es demasiado largo/);
     });
+    it('teléfono: acepta fijos, celulares y formato internacional', () => {
+        for (const telefono of ['8801234', '3001234567', '+57 300 123 4567', '(606) 880-1234', '300.123.4567', '123456789012345']) {
+            const b = base();
+            b.cliente.telefono = telefono;
+            assert.equal(ok(b).cliente.telefono, telefono, 'se guarda como se escribió');
+        }
+    });
+    it('teléfono: rechaza letras, muy pocos o demasiados números y símbolos', () => {
+        for (const telefono of ['123456', '1234567890123456', 'tres cero cero', '300123456a', '300+1234567', '-------', '<b>3001234567</b>']) {
+            const b = base();
+            b.cliente.telefono = telefono;
+            assert.match(error(b), /teléfono no es válido/, telefono);
+        }
+    });
+    it('documento: acepta cédula, extranjería, NIT y pasaporte', () => {
+        for (const documento of ['12345', '1012345678', '1.012.345.678', '900123456-7', 'PA1234567', '10 123 456']) {
+            const b = { ...base(), cliente: { ...base().cliente, documento } };
+            assert.equal(ok(b).cliente.documento, documento, 'se guarda como se escribió');
+        }
+    });
+    it('documento: rechaza lo que no parece un documento', () => {
+        for (const documento of ['1234', 'abcdefgh', 'AB1234', '1012345678;', "1' OR '1'='1", '<script>12345</script>', '.....']) {
+            const b = { ...base(), cliente: { ...base().cliente, documento } };
+            assert.match(error(b), /documento no es válido/, documento);
+        }
+    });
     it('frontera del documento: 50 sí, 51 no; vacío se guarda como nulo', () => {
-        const b = { ...base(), cliente: { ...base().cliente, documento: '1'.repeat(LIMITES.documento) } };
+        // 20 números (el máximo del formato) escritos con puntos hasta completar los 50 caracteres.
+        const b = { ...base(), cliente: { ...base().cliente, documento: '1'.repeat(20) + '.'.repeat(LIMITES.documento - 20) } };
         assert.equal(ok(b).cliente.documento?.length, 50);
         b.cliente.documento = '1'.repeat(LIMITES.documento + 1);
         assert.match(error(b), /documento es demasiado largo/);

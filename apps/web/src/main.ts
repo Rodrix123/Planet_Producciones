@@ -7,6 +7,7 @@
 import './style.css';
 import { apiFetch, apiUrl } from './shared/api';
 import { dentroDelMarco } from './shared/marco';
+import { esDocumentoValido, esTelefonoValido, MENSAJE_DOCUMENTO, MENSAJE_TELEFONO } from '../../../packages/db/src/contacto';
 import { borrarBorrador, leerBorrador } from './borrador-evento';
 import {
     calcularDesdeCatalogo,
@@ -502,6 +503,20 @@ document.addEventListener('DOMContentLoaded', async () => {
                 icon: 'warning',
                 title: 'Faltan datos de contacto',
                 text: 'Completa el nombre, el correo y el WhatsApp de contacto.',
+                confirmButtonColor: '#f97316'
+            });
+            return;
+        }
+
+        // Misma regla que aplica el servidor: así se avisa antes de generar un PDF que no quedaría guardado.
+        const errorContacto = !esTelefonoValido(telefono) ? MENSAJE_TELEFONO
+            : documento && !esDocumentoValido(documento) ? MENSAJE_DOCUMENTO
+            : null;
+        if (errorContacto) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Revisa tus datos',
+                text: errorContacto,
                 confirmButtonColor: '#f97316'
             });
             return;

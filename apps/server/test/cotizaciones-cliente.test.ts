@@ -217,10 +217,22 @@ describe('fronteras de la entrada', () => {
         assert.match(r.json.message, /nombre es demasiado largo/);
     });
 
-    it('teléfono de 30 caracteres sí; de 31 no', async () => {
+    it('teléfono de 15 números sí; de 16 no', async () => {
         const p = (t: string, c: string) => ({ ...pedido('Ana', c), cliente: { nombre: 'Ana', correo: c, telefono: t } });
-        assert.equal((await cotizar(p('3'.repeat(30), 'a@a.co'))).status, 201);
-        assert.equal((await cotizar(p('3'.repeat(31), 'b@a.co'))).status, 400);
+        assert.equal((await cotizar(p('3'.repeat(15), 'a@a.co'))).status, 201);
+        assert.equal((await cotizar(p('3'.repeat(16), 'b@a.co'))).status, 400);
+    });
+
+    it('un teléfono o documento mal escrito se rechaza y no guarda nada', async () => {
+        const con = (cliente: Record<string, string>) => cotizar({ ...pedido('Ana', 'a@a.co'), cliente: { nombre: 'Ana', correo: 'a@a.co', telefono: '3000000000', ...cliente } });
+        const malTelefono = await con({ telefono: 'llámame' });
+        const malDocumento = await con({ documento: 'ninguno' });
+        assert.equal(malTelefono.status, 400);
+        assert.match(malTelefono.json.message, /teléfono no es válido/);
+        assert.equal(malDocumento.status, 400);
+        assert.match(malDocumento.json.message, /documento no es válido/);
+        assert.equal(await contar('users'), 0);
+        assert.equal(await contar('quote'), 0);
     });
 
     it('cantidades inválidas: 0, negativa, decimal, texto y demasiado grande', async () => {
@@ -302,11 +314,11 @@ describe('corregir los datos de una cotización', () => {
         const correo = 'compartido@correo.com';
         const a = await cotizar(pedido('Ana', correo));
         const b = await cotizar(pedido('Beto', correo));
-        const r = await api('PUT', `/api/cotizaciones/${a.json.id}/datos`, { clienteNombre: 'Ana María', clienteTelefono: '3119999999', clienteDocumento: '123' });
+        const r = await api('PUT', `/api/cotizaciones/${a.json.id}/datos`, { clienteNombre: 'Ana María', clienteTelefono: '3119999999', clienteDocumento: '1012345678' });
         assert.equal(r.status, 200);
         assert.equal(r.json.clienteNombre, 'Ana María');
         assert.equal(r.json.clienteTelefono, '3119999999');
-        assert.equal(r.json.clienteDocumento, '123');
+        assert.equal(r.json.clienteDocumento, '1012345678');
         const otra = (await api('GET', `/api/cotizaciones/${b.json.id}`)).json;
         assert.equal(otra.clienteNombre, 'Beto', 'la otra cotización no cambia');
         assert.equal(otra.clienteTelefono, '3000000000');
@@ -336,6 +348,26 @@ describe('corregir los datos de una cotización', () => {
         const r = await api('PUT', `/api/cotizaciones/${a.json.id}/datos`, { clienteCorreo: 'no-es-correo' });
         assert.equal(r.status, 400);
         assert.equal((await api('GET', `/api/cotizaciones/${a.json.id}`)).json.clienteCorreo, 'a@a.co');
+    });
+
+    it('un teléfono o documento mal escrito se rechaza y no cambia nada', async () => {
+        const a = await cotizar(pedido('Ana', 'a@a.co'));
+        for (const cambio of [{ clienteTelefono: 'abc' }, { clienteDocumento: '12' }]) {
+            const r = await api('PUT', `/api/cotizaciones/${a.json.id}/datos`, { clienteNombre: 'Otro Nombre', ...cambio });
+            assert.equal(r.status, 400);
+        }
+        const despues = (await api('GET', `/api/cotizaciones/${a.json.id}`)).json;
+        assert.equal(despues.clienteNombre, 'Ana');
+        assert.equal(despues.clienteTelefono, '3000000000');
+        assert.equal(despues.clienteDocumento, null);
+    });
+
+    it('un dato antiguo mal escrito no impide editar el resto si se envía sin cambios', async () => {
+        await ctx.db.query("INSERT INTO users (email, name, phone, documento) VALUES ('viejo@correo.com', 'Cliente Antiguo', 'sin tel', '99')");
+        await ctx.db.query('INSERT INTO quote (total, client_id) VALUES (500000, 1)');
+        const r = await api('PUT', '/api/cotizaciones/1/datos', { clienteNombre: 'Cliente Corregido', clienteTelefono: 'sin tel', clienteDocumento: '99' });
+        assert.equal(r.status, 200);
+        assert.equal(r.json.clienteNombre, 'Cliente Corregido');
     });
 
     it('campos vacíos o en blanco no borran los datos existentes', async () => {

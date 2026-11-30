@@ -10,6 +10,7 @@
 // El estado no se guarda en una sola columna: se deduce de quote + events (ver derivarEstado).
 
 import { Router } from 'express';
+import { esDocumentoValido, esTelefonoValido, MENSAJE_DOCUMENTO, MENSAJE_TELEFONO } from '@my-app/db/contacto';
 import { capitalizarNombre } from '@my-app/db/nombres';
 import { pool } from '../db';
 import { requireAuth, requireRole } from '../auth';
@@ -490,6 +491,17 @@ cotizacionesRouter.put('/:id/datos', requireRole('administrador'), asyncHandler(
     // El nombre se guarda siempre con mayúscula inicial en cada nombre y apellido.
     const nombreNuevo = capitalizarNombre(limpiarTexto(body.clienteNombre)).slice(0, LIMITES.nombre) || null;
 
+    // El formato se comprueba antes de guardar nada, y solo en lo que cambia: un dato antiguo que no
+    // cumpla la regla no impide editar el resto de la cotización.
+    const telefonoNuevo = limpiarTexto(body.clienteTelefono);
+    const documentoNuevo = limpiarTexto(body.clienteDocumento);
+    if (telefonoNuevo && telefonoNuevo !== fila.cliente_telefono && !esTelefonoValido(telefonoNuevo)) {
+        return res.status(400).json({ status: 'error', message: MENSAJE_TELEFONO });
+    }
+    if (documentoNuevo && documentoNuevo !== fila.cliente_documento && !esDocumentoValido(documentoNuevo)) {
+        return res.status(400).json({ status: 'error', message: MENSAJE_DOCUMENTO });
+    }
+
     // Nombre, teléfono y documento se corrigen SOLO en esta cotización: antes se cambiaban en el
     // cliente compartido y arrastraban a todas las demás cotizaciones con el mismo correo.
     await pool.query(
@@ -500,8 +512,8 @@ cotizacionesRouter.put('/:id/datos', requireRole('administrador'), asyncHandler(
          where id = $4`,
         [
             nombreNuevo,
-            limpiarTexto(body.clienteTelefono).slice(0, LIMITES.telefono) || null,
-            limpiarTexto(body.clienteDocumento).slice(0, LIMITES.documento) || null,
+            telefonoNuevo.slice(0, LIMITES.telefono) || null,
+            documentoNuevo.slice(0, LIMITES.documento) || null,
             fila.id
         ]
     );

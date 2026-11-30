@@ -2,6 +2,7 @@
 // Es lógica pura (sin base de datos) para poder probarla a fondo: cada regla responde a un
 // límite real de la base (varchar(100) del nombre, enteros en las cantidades, PK por variante).
 
+import { esDocumentoValido, esTelefonoValido, MENSAJE_DOCUMENTO, MENSAJE_TELEFONO } from '@my-app/db/contacto';
 import { capitalizarNombre } from '@my-app/db/nombres';
 
 export interface ItemEntrada {
@@ -171,8 +172,10 @@ export function normalizarCotizacion(body: unknown): ResultadoEntrada {
     if (nombre.length > LIMITES.nombre) return { ok: false, message: `El nombre es demasiado largo (máximo ${LIMITES.nombre} caracteres)` };
     if (!esCorreoValido(correo)) return { ok: false, message: 'El correo no es válido' };
     if (telefono.length > LIMITES.telefono) return { ok: false, message: `El teléfono es demasiado largo (máximo ${LIMITES.telefono} caracteres)` };
+    if (!esTelefonoValido(telefono)) return { ok: false, message: MENSAJE_TELEFONO };
     const documento = limpiarTexto(c.documento);
     if (documento.length > LIMITES.documento) return { ok: false, message: `El documento es demasiado largo (máximo ${LIMITES.documento} caracteres)` };
+    if (documento && !esDocumentoValido(documento)) return { ok: false, message: MENSAJE_DOCUMENTO };
 
     const tipoEvento = limpiarTexto(b.tipoEvento);
     if (tipoEvento.length > LIMITES.tipoEvento) return { ok: false, message: 'El tipo de evento es demasiado largo' };
