@@ -26,12 +26,24 @@ export interface Motivo {
     mensaje: string;
 }
 
+/** Horario de una actividad en horas HH:MM; si el fin es menor que el inicio, termina al día siguiente. */
+export interface HorarioActividadDto {
+    inicio: string;
+    fin: string;
+}
+
+/** Horario de cada actividad (events.carga_inicio...); null = sin asignar. */
+export type HorariosDto = Record<Etapa, HorarioActividadDto | null>;
+
 export interface EventoDto {
     id: number;
     nombre: string;
     fecha: string | null;
+    /** Primera hora de inicio de las actividades (o la hora del evento, si ninguna tiene horario propio). */
     horaInicio: string | null;
+    /** Última hora de finalización de las actividades (o la hora de fin guardada del evento). */
     horaFin: string | null;
+    horarios: HorariosDto;
     lugar: string | null;
     confirmado: boolean;
     asignable: boolean;

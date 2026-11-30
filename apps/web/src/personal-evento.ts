@@ -8,14 +8,13 @@
 // El detalle se pinta primero con los nombres que ya trae la lista de eventos y luego se completa
 // con GET /api/eventos/:id/personal?vista=asignados, que trae etapas y tipo de contrato. Como el
 // detalle se vuelve a pintar al asignar o quitar personal, todo se recalcula con los datos reales.
-// De la misma consulta salen los horarios de cada actividad (el guardado del evento con el borrador
-// del navegador encima: el mismo que ven las pestañas Horarios y Resumen). Si la consulta falla (p. ej.
+// De la misma consulta salen los horarios de cada actividad (los que guarda el evento: los mismos que ven
+// las pestañas Horarios y Resumen). Si la consulta falla (p. ej.
 // falta aplicar una migración), quedan los nombres, los horarios en guion y un aviso.
 
 import { api } from './api';
 import { esc } from './shared/panelShell';
-import { horariosDelEvento } from './shared/borradorHorario';
-import { mismoParaTodas } from './shared/horarioEvento';
+import { horariosDeEvento, mismoParaTodas } from './shared/horarioEvento';
 import { htmlTablaHorarios } from './shared/tablaHorarios';
 import {
     agruparPorEtapa,
@@ -178,7 +177,7 @@ export async function hidratarBloquePersonal(raiz: HTMLElement): Promise<Consult
         const datos = await api<ConsultaPersonal>('GET', `/api/eventos/${id}/personal?vista=asignados`);
         if (!bloque.isConnected) return null; // mientras tanto se eligió otro evento
         const horarios = raiz.querySelector<HTMLElement>('[data-horarios-evento]');
-        if (horarios) horarios.innerHTML = htmlTablaHorarios(horariosDelEvento(Number(id), datos.evento), 'detalle-horarios-tabla', 'Horarios del evento');
+        if (horarios) horarios.innerHTML = htmlTablaHorarios(horariosDeEvento(datos.evento), 'detalle-horarios-tabla', 'Horarios del evento');
         const total = datos.asignados.length;
         bloque.querySelector('[data-personal-total]')!.textContent = String(total);
         bloque.querySelector('[data-personal-contenido]')!.innerHTML = htmlEtapas(datos);

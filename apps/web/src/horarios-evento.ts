@@ -6,13 +6,10 @@
 // pestaña se conserva al pasar a otra. Los cálculos (duración, medianoche y qué se puede guardar)
 // están en shared/horarioEvento.ts.
 //
-// Guardado: hoy la base tiene un solo horario por evento (su hora de inicio y events.hora_fin), el
-// mismo para las tres actividades. Si las tres comparten horario y empiezan a la hora del evento,
-// "Guardar y continuar" guarda la hora de finalización con el endpoint que ya usa la pestaña Personal
-// (POST /api/eventos/:id/personal, sin personas), así que el servidor aplica sus mismas reglas
-// (evento confirmado, plazo de 12 horas, choques del personal ya asignado). Cualquier otro horario
-// (distinto por actividad, incompleto o con otra hora de inicio) todavía no tiene dónde guardarse en
-// la base: queda como borrador en el navegador (shared/borradorHorario.ts). Después pasa a Personal.
+// Guardado: cada actividad tiene sus columnas en events (inicio y fin). "Guardar y continuar" las guarda
+// con PUT /api/eventos/:id/horarios, así que el servidor aplica sus reglas (evento confirmado, plazo de
+// 12 horas, un tramo de menos de 24 horas y choques del personal ya asignado). Las actividades sin
+// asignar se guardan vacías. Después pasa a Personal.
 
 import './horarios-evento.css';
 import { api } from './api';
@@ -31,8 +28,8 @@ import {
     formatearDuracion,
     formatearFechaMedia,
     formatearHora12,
-    horarioGuardado,
-    horariosConBorrador,
+    horariosDeEvento,
+    mismoAsignado,
     mismoHorario,
     mismoParaTodas,
     problemaDelHorario,
@@ -43,7 +40,6 @@ import {
     type Periodo
 } from './shared/horarioEvento';
 import { HTML_GUION } from './shared/tablaHorarios';
-import { borrarBorradorHorario, formatearGuardadoEn, guardarBorradorHorario, leerBorradorHorario } from './shared/borradorHorario';
 
 export interface OpcionesHorarios {
     /** Aviso flotante de la página. */
@@ -82,8 +78,8 @@ let opciones: OpcionesHorarios = {
     alContinuar: () => undefined
 };
 let evento: EventoDto | null = null;
-/** Horario que el evento tiene guardado en el servidor (el mismo para las tres actividades). */
-let guardado: Horario = VACIO;
+/** Horario de cada actividad que el evento tiene guardado en el servidor. */
+let guardado: HorariosPorActividad = mismoParaTodas(VACIO);
 /** Horario asignado a cada actividad: lo que muestra la tabla y lo que se guarda. */
 let asignados: HorariosPorActividad = mismoParaTodas(VACIO);
 /** Lo que se está editando en la pestaña de cada actividad; se conserva al cambiar de pestaña. */
@@ -93,15 +89,15 @@ let activa: Etapa = ETAPAS[0];
 let marcarFaltantes = false;
 let guardando = false;
 let error: string | null = null;
-/** Cuándo se guardó el borrador que se está mostrando (null = no hay borrador). */
-let borradorGuardadoEn: string | null = null;
 /** Cada carga y cada guardado llevan un número: lo que llegue de un evento anterior se descarta. */
 let generacion = 0;
 
 const $ = <T extends HTMLElement>(id: string): T | null => document.getElementById(id) as T | null;
 /** Actividades con horas cambiadas que todavía no se aplicaron con "Actualizar horario". */
 const sinAplicar = (): Etapa[] => actividadesDistintas(edicion, asignados);
-const hayCambios = (): boolean => sinAplicar().length > 0 || ETAPAS.some((e) => !mismoHorario(asignados[e], guardado));
+const hayCambios = (): boolean => sinAplicar().length > 0 || ETAPAS.some((e) => !mismoAsignado(asignados[e], guardado[e]));
+/** Copia de los horarios: lo que se edita no debe cambiar lo guardado. */
+const cloneHorarios = (h: HorariosPorActividad): HorariosPorActividad => ({ carga: { ...h.carga }, organizacion: { ...h.organizacion }, desmonte: { ...h.desmonte } });
 const textoPeriodo = (periodo: Periodo): string => (periodo === 'am' ? 'a. m.' : 'p. m.');
 
 /** Solo reescribe si cambió: así las regiones aria-live no repiten lo mismo en cada cambio. */
@@ -225,7 +221,6 @@ function htmlFormulario(): string {
         <div class="hor-pie">
             <div class="hor-pie-estado">
                 <p class="hor-estado" id="horEstadoGuardado"></p>
-                <p class="hor-borrador" id="horBorrador" hidden></p>
                 <p class="form-error hor-error" id="horError" role="alert" hidden></p>
             </div>
             <div class="hor-pie-botones">
@@ -371,21 +366,12 @@ function pintarPie(soloLectura: boolean): void {
         const [clase, icono, texto] = soloLectura
             ? ['pendiente', 'fa-lock', evento?.motivo?.mensaje ?? 'Este horario ya no se puede modificar.']
             : resultado.estado === 'listo'
-                ? ['listo', 'fa-circle-check', 'Al guardar se actualiza la hora de finalización del evento para Carga, Organización y Desmonte.']
+                ? ['listo', 'fa-circle-check', 'Al guardar se actualizan los horarios de Carga, Organización y Desmonte del evento.']
                 : resultado.estado === 'sin-cambios'
                     ? ['', 'fa-circle-check', 'Los horarios son los que ya tiene guardados el evento.']
                     : ['pendiente', 'fa-circle-info', resultado.mensaje];
         estado.className = `hor-estado ${clase}`.trim();
         ponerHtml(estado, `<i class="fa-solid ${icono}" aria-hidden="true"></i> ${esc(texto)}`);
-    }
-
-    const borrador = $('horBorrador');
-    if (borrador) {
-        borrador.hidden = !borradorGuardadoEn;
-        ponerHtml(borrador, borradorGuardadoEn
-            ? `<i class="fa-regular fa-floppy-disk" aria-hidden="true"></i> Borrador guardado en este navegador el ${esc(formatearGuardadoEn(borradorGuardadoEn))}.
-               <button type="button" class="asig-btn-texto" data-hor-descartar ${soloLectura || guardando ? 'disabled' : ''}>Descartar borrador</button>`
-            : '');
     }
 
     const errorEl = $('horError');
@@ -420,16 +406,14 @@ function pintarAviso(): void {
 }
 
 // ---------- Datos ----------
-/** Arranca el formulario con el horario del evento o, si lo hay, con el borrador guardado. */
+/** Arranca el formulario con el horario que el evento tiene guardado. */
 function iniciarFormulario(e: EventoDto): void {
     evento = e;
-    guardado = horarioGuardado(e);
-    const borrador = e.fecha ? leerBorradorHorario(eventoId, e.fecha) : null;
-    asignados = horariosConBorrador(guardado, borrador?.horarios);
+    guardado = horariosDeEvento(e);
+    asignados = cloneHorarios(guardado);
     edicion = { ...asignados };
     activa = ETAPAS[0];
     marcarFaltantes = false;
-    borradorGuardadoEn = borrador?.guardadoEn ?? null;
     $('horContenido')!.innerHTML = htmlFormulario();
     pintarAviso();
     cargarControles();
@@ -441,9 +425,9 @@ function iniciarFormulario(e: EventoDto): void {
 function aplicarEvento(e: EventoDto, reiniciar: boolean): void {
     const limpio = !hayCambios();
     evento = e;
-    guardado = horarioGuardado(e);
+    guardado = horariosDeEvento(e);
     if (reiniciar || limpio) {
-        asignados = mismoParaTodas(guardado);
+        asignados = cloneHorarios(guardado);
         edicion = { ...asignados };
         marcarFaltantes = false;
         cargarControles();
@@ -495,34 +479,6 @@ function actualizarHorario(): void {
     opciones.avisar(`Horario de ${ETAPA_INFO[activa].nombre} actualizado.`);
 }
 
-function descartarBorrador(): void {
-    borrarBorradorHorario(eventoId);
-    borradorGuardadoEn = null;
-    asignados = mismoParaTodas(guardado);
-    edicion = { ...asignados };
-    marcarFaltantes = false;
-    error = null;
-    cargarControles();
-    pintar();
-    opciones.avisar('Se descartó el borrador del horario.');
-}
-
-/** Sin dónde guardarse en la base: los horarios quedan como borrador en el navegador. */
-function guardarComoBorrador(): boolean {
-    if (!evento?.fecha) {
-        error = 'El evento no tiene fecha: los horarios todavía no se pueden guardar.';
-        return false;
-    }
-    const guardadoEn = new Date().toISOString();
-    if (!guardarBorradorHorario(eventoId, { fecha: evento.fecha, horarios: { ...asignados }, guardadoEn })) {
-        error = 'No se pudo guardar el borrador: este navegador no permite guardar datos (revisa si está en modo privado).';
-        return false;
-    }
-    borradorGuardadoEn = guardadoEn;
-    error = null;
-    return true;
-}
-
 async function guardarYContinuar(): Promise<void> {
     const resultado = evaluarGuardado(asignados, guardado, sinAplicar());
     if (resultado.estado === 'invalido') {
@@ -531,19 +487,9 @@ async function guardarYContinuar(): Promise<void> {
         return;
     }
     if (resultado.estado === 'sin-cambios') {
-        // Ya es el horario guardado del evento: un borrador igual no hace falta.
-        borrarBorradorHorario(eventoId);
-        borradorGuardadoEn = null;
+        // Ya es el horario guardado del evento: no hay nada que enviar.
         error = null;
         pintar();
-        opciones.alContinuar();
-        return;
-    }
-    if (resultado.estado === 'borrador') {
-        const ok = guardarComoBorrador();
-        pintar();
-        if (!ok) return;
-        opciones.avisar('Horarios guardados como borrador en este navegador.');
         opciones.alContinuar();
         return;
     }
@@ -552,11 +498,9 @@ async function guardarYContinuar(): Promise<void> {
     pintar();
     const mia = generacion;
     try {
-        const respuesta = await api<ResultadoCambio>('POST', `/api/eventos/${eventoId}/personal`, { horaFin: resultado.horaFin, personal: [] });
+        const respuesta = await api<ResultadoCambio>('PUT', `/api/eventos/${eventoId}/horarios`, { horarios: resultado.horarios });
         if (mia !== generacion) return;
         guardando = false;
-        borrarBorradorHorario(eventoId);
-        borradorGuardadoEn = null;
         aplicarEvento(respuesta.evento, true);
         opciones.alGuardar(respuesta);
         opciones.avisar(respuesta.mensaje);
@@ -601,9 +545,7 @@ raiz.addEventListener('click', (ev) => {
         actualizarHorario();
     } else if (boton.matches('[data-hor-cancelar]')) {
         opciones.alCancelar();
-    } else if (boton.matches('[data-hor-descartar]')) {
-        descartarBorrador();
-    } else if (boton.matches('[data-hor-guardar]')) {
+        } else if (boton.matches('[data-hor-guardar]')) {
         void guardarYContinuar();
     }
 });
@@ -638,14 +580,13 @@ export function abrirHorarios(id: number, opts: OpcionesHorarios): void {
     eventoId = id;
     opciones = opts;
     evento = null;
-    guardado = VACIO;
+    guardado = mismoParaTodas(VACIO);
     asignados = mismoParaTodas(VACIO);
     edicion = mismoParaTodas(VACIO);
     activa = ETAPAS[0];
     marcarFaltantes = false;
     guardando = false;
     error = null;
-    borradorGuardadoEn = null;
     raiz.innerHTML = esqueleto();
     void cargar();
 }

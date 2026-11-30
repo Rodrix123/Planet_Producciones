@@ -2,16 +2,14 @@
 //
 // A la izquierda, el horario de cada actividad; a la derecha, el personal agrupado por actividad, y
 // abajo los datos del evento con "Volver al evento". No guarda nada propio: se pinta con lo que ya
-// cargaron las otras pestañas (el evento y su personal asignado) y con el horario de cada actividad
-// (guardado en el evento, con el borrador del navegador encima: shared/borradorHorario.ts), así que
-// nunca muestra algo distinto de lo que muestran Horarios y Personal. "Editar horarios" y "Editar
+// cargaron las otras pestañas (el evento, con el horario de cada actividad, y su personal asignado),
+// así que nunca muestra algo distinto de lo que muestran Horarios y Personal. "Editar horarios" y "Editar
 // personal" llevan a esas pestañas (data-res-editar, que atiende panel-evento.ts).
 
 import { esc } from './shared/panelShell';
-import { horariosDelEvento } from './shared/borradorHorario';
 import { datosDelEvento } from './shared/datosEvento';
 import { agruparPorEtapa, ETAPA_INFO, ETAPAS, type AsignadoDto, type EventoDto } from './shared/etapasPersonal';
-import { contarAsignadas } from './shared/horarioEvento';
+import { contarAsignadas, horariosDeEvento } from './shared/horarioEvento';
 import { htmlTablaHorarios } from './shared/tablaHorarios';
 
 const etiquetaPersonas = (n: number): string => (n === 1 ? 'persona' : 'personas');
@@ -20,8 +18,8 @@ function htmlEditar(destino: 'horarios' | 'personal', texto: string): string {
     return `<button type="button" class="res-editar" data-res-editar="${destino}"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${texto}</button>`;
 }
 
-function htmlHorarios(eventoId: number, evento: EventoDto | null): string {
-    const horarios = evento ? horariosDelEvento(eventoId, evento) : null;
+function htmlHorarios(evento: EventoDto | null): string {
+    const horarios = evento ? horariosDeEvento(evento) : null;
     const asignadas = horarios ? contarAsignadas(horarios) : 0;
     const cuerpo = !horarios
         ? '<p class="res-vacio"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Cargando horarios...</p>'
@@ -74,11 +72,11 @@ function htmlPersonal(asignados: AsignadoDto[] | null): string {
 /**
  * @param asignados personal asignado al evento; null mientras todavía no se ha cargado
  */
-export function htmlResumen(eventoId: number, evento: EventoDto | null, asignados: AsignadoDto[] | null): string {
+export function htmlResumen(evento: EventoDto | null, asignados: AsignadoDto[] | null): string {
     return `
         <h2 class="hor-oculto" id="resTitulo" tabindex="-1">Resumen del evento</h2>
         <div class="res-cuerpo">
-            ${htmlHorarios(eventoId, evento)}
+            ${htmlHorarios(evento)}
             ${htmlPersonal(asignados)}
         </div>
         <section class="res-pie" aria-label="Datos del evento">

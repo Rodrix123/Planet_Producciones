@@ -1,6 +1,6 @@
 // Pruebas de la pestaña Horarios del panel del evento: cálculo de horarios (duración y eventos que
 // terminan al día siguiente), horario de cada actividad (estado, contador, cambios sin aplicar), qué
-// se guarda con "Guardar y continuar" y el borrador. Son funciones puras: no necesitan navegador ni
+// se guarda con "Guardar y continuar" y los horarios que guarda el evento. Son funciones puras: no necesitan navegador ni
 // servidor.
 //
 // Ejecutar:  npm run test --workspace apps/web
@@ -25,11 +25,12 @@ import {
     formatearFechaMedia,
     formatearHora12,
     horarioRegistrado,
-    MENSAJE_EVENTO_SIN_INICIO,
-    MENSAJE_HORARIOS_DISTINTOS,
-    mensajeOtroInicio,
+    duracionDelTramo,
+    horariosDeEvento,
+    MENSAJE_SIN_ACTIVIDADES,
+    MENSAJE_TRAMO_MUY_LARGO,
     mensajeSinAplicar,
-    mensajeSinAsignar,
+    mismoAsignado,
     mismoParaTodas,
     nombresDeActividades,
     problemaDelHorario,
@@ -38,7 +39,6 @@ import {
     type Horario,
     type HorariosPorActividad
 } from '../src/shared/horarioEvento';
-import { borrarBorradorHorario, guardarBorradorHorario, leerBorradorHorario, type Almacen, type BorradorHorario } from '../src/shared/borradorHorario';
 
 /** "21:00" -> minutos, para escribir los casos como se leen. */
 const m = (hora: string): number => {
@@ -201,46 +201,77 @@ describe('horario de cada actividad', () => {
     });
 });
 
+describe('horarios que guarda el evento', () => {
+    const unHorario = (inicio: string, fin: string) => ({ inicio, fin });
+
+    it('lee el horario de cada actividad y sugiere la hora del evento a la que no tiene', () => {
+        const horarios = horariosDeEvento({
+            horaInicio: '08:00:00',
+            horarios: { carga: unHorario('08:00', '12:00'), organizacion: null, desmonte: unHorario('22:00', '01:00') }
+        });
+        assert.deepEqual(horas(horarios.carga), ['08:00', '12:00']);
+        assert.deepEqual(horas(horarios.organizacion), ['08:00', null]);
+        assert.deepEqual(horas(horarios.desmonte), ['22:00', '01:00']);
+        assert.equal(estadoDeActividad(horarios.organizacion), 'sin-asignar');
+    });
+
+    it('un evento sin horarios ni hora de inicio no sugiere nada', () => {
+        const horarios = horariosDeEvento({ horaInicio: null, horarios: { carga: null, organizacion: null, desmonte: null } });
+        assert.deepEqual(horas(horarios.carga), [null, null]);
+    });
+
+    it('dos actividades sin asignar son iguales aunque tengan horas sueltas distintas', () => {
+        assert.equal(mismoAsignado(h('08:00', null), h(null, null)), true);
+        assert.equal(mismoAsignado(h('08:00', '12:00'), h('08:00', '12:00')), true);
+        assert.equal(mismoAsignado(h('08:00', '12:00'), h('08:00', '13:00')), false);
+        assert.equal(mismoAsignado(h('08:00', '12:00'), h('08:00', null)), false);
+    });
+
+    it('el tramo va de la primera hora de inicio a la última de finalización, pasando la medianoche', () => {
+        assert.equal(duracionDelTramo(por({ carga: ['08:00', '12:00'], organizacion: [null, null], desmonte: ['22:00', '01:00'] }, h(null, null))), 17 * 60);
+        assert.equal(duracionDelTramo(mismoParaTodas(h(null, null))), null);
+    });
+});
+
 describe('"Guardar y continuar": qué se puede guardar', () => {
-    const guardado = h('21:00', '01:00');
+    const guardado = mismoParaTodas(h('21:00', '01:00'));
+    const sinHorarios = mismoParaTodas(h('21:00', null));
 
-    it('con las tres actividades iguales y la hora de inicio del evento, guarda la nueva hora de finalización', () => {
-        assert.deepEqual(evaluarGuardado(mismoParaTodas(h('21:00', '02:00')), guardado, []), { estado: 'listo', horaFin: '02:00' });
-        assert.deepEqual(evaluarGuardado(mismoParaTodas(guardado), guardado, []), { estado: 'sin-cambios' });
+    it('sin tocar nada no hay nada que guardar', () => {
+        assert.deepEqual(evaluarGuardado(mismoParaTodas(h('21:00', '01:00')), guardado, []), { estado: 'sin-cambios' });
+        assert.deepEqual(evaluarGuardado(mismoParaTodas(h('21:00', null)), sinHorarios, []), { estado: 'sin-cambios' });
     });
 
-    it('un evento sin hora de finalización guardada recibe la primera', () => {
-        assert.deepEqual(evaluarGuardado(mismoParaTodas(h('21:00', '01:00')), h('21:00', null), []), { estado: 'listo', horaFin: '01:00' });
-        // Sin tocar nada, las tres siguen como el evento (sin asignar): no hay nada que guardar.
-        assert.deepEqual(evaluarGuardado(mismoParaTodas(h('21:00', null)), h('21:00', null), []), { estado: 'sin-cambios' });
+    it('guarda el horario de cada actividad, distinto por actividad, con las sin asignar en null', () => {
+        const resultado = evaluarGuardado(por({ carga: ['08:00', '12:00'], desmonte: ['22:00', '01:00'] }, h('21:00', null)), sinHorarios, []);
+        assert.deepEqual(resultado, {
+            estado: 'listo',
+            horarios: { carga: { inicio: '08:00', fin: '12:00' }, organizacion: null, desmonte: { inicio: '22:00', fin: '01:00' } }
+        });
     });
 
-    it('horarios distintos por actividad, alguna sin asignar u otra hora de inicio quedan como borrador', () => {
-        assert.deepEqual(
-            evaluarGuardado(por({ carga: ['08:08', '14:12'] }, guardado), guardado, []),
-            { estado: 'borrador', mensaje: MENSAJE_HORARIOS_DISTINTOS }
-        );
-        assert.deepEqual(
-            evaluarGuardado(por({ carga: ['21:00', '02:00'] }, h('21:00', null)), h('21:00', null), []),
-            { estado: 'borrador', mensaje: mensajeSinAsignar(['desmonte', 'organizacion']) }
-        );
-        assert.match(mensajeSinAsignar(['desmonte', 'organizacion']), /^Organización y Desmonte siguen sin asignar/);
-        assert.match(mensajeSinAsignar(['organizacion']), /^Organización sigue sin asignar/);
-        assert.deepEqual(
-            evaluarGuardado(mismoParaTodas(h('20:00', '00:00')), guardado, []),
-            { estado: 'borrador', mensaje: mensajeOtroInicio(m('21:00')) }
-        );
-        assert.match(mensajeOtroInicio(m('21:00')), /\(9:00 p\. m\.\)/);
-        assert.deepEqual(
-            evaluarGuardado(mismoParaTodas(h('21:00', '02:00')), h(null, null), []),
-            { estado: 'borrador', mensaje: MENSAJE_EVENTO_SIN_INICIO }
-        );
+    it('cambiar solo una actividad guarda también las otras como están', () => {
+        const resultado = evaluarGuardado(por({ organizacion: ['20:00', '00:00'] }, h('21:00', '01:00')), guardado, []);
+        assert.deepEqual(resultado, {
+            estado: 'listo',
+            horarios: { carga: { inicio: '21:00', fin: '01:00' }, organizacion: { inicio: '20:00', fin: '00:00' }, desmonte: { inicio: '21:00', fin: '01:00' } }
+        });
     });
 
     it('con cambios sin aplicar no guarda nada y dice en qué actividades están', () => {
         const resultado = evaluarGuardado(mismoParaTodas(h('21:00', '02:00')), guardado, ['organizacion', 'carga']);
         assert.deepEqual(resultado, { estado: 'invalido', mensaje: mensajeSinAplicar(['carga', 'organizacion']) });
         assert.match(mensajeSinAplicar(['carga', 'organizacion']), /en Carga y Organización: pulsa «Actualizar horario»/);
+    });
+
+    it('no deja pasar 24 horas o más entre la primera hora de inicio y la última de finalización', () => {
+        // Carga 08:00 a 07:00 (día siguiente) y Desmonte desde las 06:00: el tramo dura 25 horas
+        const muyLargo = por({ carga: ['08:00', '07:00'], organizacion: [null, null], desmonte: ['06:00', '05:59'] }, h(null, null));
+        assert.deepEqual(evaluarGuardado(muyLargo, sinHorarios, []), { estado: 'invalido', mensaje: MENSAJE_TRAMO_MUY_LARGO });
+    });
+
+    it('si se vació todo el horario que había, pide al menos una actividad', () => {
+        assert.deepEqual(evaluarGuardado(mismoParaTodas(h(null, null)), guardado, []), { estado: 'invalido', mensaje: MENSAJE_SIN_ACTIVIDADES });
     });
 });
 
@@ -258,88 +289,5 @@ describe('formatos de la pantalla', () => {
         assert.equal(formatearFechaMedia('2026-11-29'), '29 nov. 2026');
         assert.equal(formatearFechaMedia('2027-01-01'), '1 ene. 2027');
         assert.equal(formatearFechaMedia('2026-09-05'), '5 sept. 2026');
-    });
-});
-
-describe('borrador del horario (almacenamiento del navegador)', () => {
-    function almacenEnMemoria(): Almacen & { datos: Map<string, string> } {
-        const datos = new Map<string, string>();
-        return {
-            datos,
-            getItem: (k) => datos.get(k) ?? null,
-            setItem: (k, v) => void datos.set(k, v),
-            removeItem: (k) => void datos.delete(k)
-        };
-    }
-    const clave = 'planet.horarioBorrador.7';
-    const borrador: BorradorHorario = {
-        fecha: '2026-11-29',
-        horarios: { carga: h('08:08', '14:12'), organizacion: h('21:00', '01:00'), desmonte: h('01:00', null) },
-        guardadoEn: '2026-11-16T15:30:00.000Z'
-    };
-
-    it('guarda y recupera el horario de cada actividad, por evento', () => {
-        const almacen = almacenEnMemoria();
-        assert.equal(guardarBorradorHorario(7, borrador, almacen), true);
-        assert.deepEqual(leerBorradorHorario(7, '2026-11-29', almacen), borrador);
-        assert.equal(leerBorradorHorario(8, '2026-11-29', almacen), null);
-        borrarBorradorHorario(7, almacen);
-        assert.equal(leerBorradorHorario(7, '2026-11-29', almacen), null);
-    });
-
-    it('lee el formato anterior (un horario para los tipos elegidos) como ese horario en cada uno', () => {
-        const almacen = almacenEnMemoria();
-        almacen.datos.set(clave, JSON.stringify({ fecha: '2026-11-29', inicio: m('21:00'), fin: m('01:30'), etapas: ['carga', 'desmonte'], guardadoEn: borrador.guardadoEn }));
-        assert.deepEqual(leerBorradorHorario(7, '2026-11-29', almacen), {
-            fecha: '2026-11-29',
-            horarios: { carga: h('21:00', '01:30'), desmonte: h('21:00', '01:30') },
-            guardadoEn: borrador.guardadoEn
-        });
-    });
-
-    it('descarta el borrador si el evento cambió de fecha', () => {
-        const almacen = almacenEnMemoria();
-        guardarBorradorHorario(7, borrador, almacen);
-        assert.equal(leerBorradorHorario(7, '2026-11-30', almacen), null);
-    });
-
-    it('ignora borradores dañados o con datos que no son de un horario', () => {
-        const almacen = almacenEnMemoria();
-        const anterior = { fecha: '2026-11-29', inicio: m('21:00'), fin: m('01:30'), etapas: ['carga'], guardadoEn: borrador.guardadoEn };
-        const casos: unknown[] = [
-            '{no es json',
-            JSON.stringify(null),
-            JSON.stringify([]),
-            JSON.stringify({ ...borrador, guardadoEn: undefined }),
-            JSON.stringify({ ...borrador, horarios: null }),
-            JSON.stringify({ ...borrador, horarios: [h('21:00', '01:00')] }),
-            JSON.stringify({ ...borrador, horarios: { montaje: h('21:00', '01:00') } }),
-            JSON.stringify({ ...borrador, horarios: { carga: { inicio: 1440, fin: null } } }),
-            JSON.stringify({ ...borrador, horarios: { carga: { inicio: 12.5, fin: null } } }),
-            JSON.stringify({ ...borrador, horarios: { carga: { inicio: m('21:00') } } }),
-            JSON.stringify({ ...anterior, inicio: 1440 }),
-            JSON.stringify({ ...anterior, fin: -1 }),
-            JSON.stringify({ ...anterior, etapas: ['montaje'] }),
-            JSON.stringify({ ...anterior, etapas: ['carga', 'carga'] }),
-            JSON.stringify({ ...anterior, etapas: 'carga' })
-        ];
-        for (const crudo of casos) {
-            almacen.datos.set(clave, crudo as string);
-            assert.equal(leerBorradorHorario(7, '2026-11-29', almacen), null, String(crudo));
-        }
-    });
-
-    it('sin almacenamiento disponible (bloqueado o lleno) avisa que no se guardó', () => {
-        const lleno: Almacen = {
-            getItem: () => null,
-            setItem: () => {
-                throw new Error('QuotaExceededError');
-            },
-            removeItem: () => undefined
-        };
-        assert.equal(guardarBorradorHorario(7, borrador, lleno), false);
-        assert.equal(guardarBorradorHorario(7, borrador, null), false);
-        assert.equal(leerBorradorHorario(7, '2026-11-29', null), null);
-        assert.doesNotThrow(() => borrarBorradorHorario(7, null));
     });
 });

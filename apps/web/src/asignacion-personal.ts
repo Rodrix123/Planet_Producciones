@@ -337,16 +337,17 @@ function htmlPersonaEtapa(a: AsignadoDto, etapa: Etapa | null): string {
 }
 
 /**
- * Horario de cada función. Hoy el evento tiene un solo horario (su hora de inicio y su hora de
- * finalización) para las tres funciones: es el que se usa para comprobar los choques.
+ * Horario de cada función, el que se le asignó en la pestaña Horarios. Los choques del personal se
+ * comprueban con el tramo completo del evento (de la primera hora de inicio a la última de fin).
  */
-function htmlHorarioEtapa(e: EventoDto): string {
-    const hora = (valor: string | null): string => (valor ? esc(formatearHora(valor)) : 'Por definir');
+function htmlHorarioEtapa(e: EventoDto, etapa: Etapa): string {
+    const h = e.horarios[etapa];
+    const hora = (valor: string | undefined): string => (valor ? esc(formatearHora(valor)) : 'Por definir');
     return `
         <p class="asig-etapa-horario">
-            <span><span class="asig-etapa-rotulo">Hora de inicio:</span> ${hora(e.horaInicio)}</span>
+            <span><span class="asig-etapa-rotulo">Hora de inicio:</span> ${hora(h?.inicio)}</span>
             <span class="asig-etapa-sep" aria-hidden="true">•</span>
-            <span><span class="asig-etapa-rotulo">Hora de fin:</span> ${hora(e.horaFin)}</span>
+            <span><span class="asig-etapa-rotulo">Hora de fin:</span> ${hora(h?.fin)}</span>
         </p>`;
 }
 
@@ -368,7 +369,7 @@ function renderEtapas(): void {
                         <h4 id="asigEtapa-${et}">${nombreEtapa(et)}</h4>
                         <span class="asig-etapa-conteo" aria-label="${lista.length} asignados">${lista.length}</span>
                     </span>
-                    ${htmlHorarioEtapa(datos!.evento)}
+                    ${htmlHorarioEtapa(datos!.evento, et)}
                 </div>
                 ${lista.length
                     ? `<ul class="asig-etapa-lista">${lista.map((a) => htmlPersonaEtapa(a, et)).join('')}</ul>`

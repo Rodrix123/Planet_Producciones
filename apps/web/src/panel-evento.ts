@@ -54,7 +54,7 @@ let asignados: AsignadoDto[] | null = null;
 
 // ---------- Resumen ----------
 function pintarResumen(): void {
-    vistas.resumen.innerHTML = htmlResumen(eventoId, evento, asignados);
+    vistas.resumen.innerHTML = htmlResumen(evento, asignados);
 }
 
 /** Fecha y lugar del evento, a la derecha del título de la página. */
@@ -94,7 +94,7 @@ function activar(pestana: Pestana, foco: 'pestana' | 'titulo'): void {
     for (const p of PESTANAS) vistas[p].hidden = p !== pestana;
     if (ruta) ruta.hidden = false;
     if (rutaPestana) rutaPestana.textContent = NOMBRE[pestana];
-    // El horario puede haber quedado como borrador al guardar en Horarios: el Resumen lo lee al abrirse.
+    // Se pinta al abrirse con lo último que cargó o guardó cualquier pestaña.
     if (pestana === 'resumen') pintarResumen();
 
     if (pestana === 'personal' && !personalAbierto) {

@@ -25,7 +25,8 @@ before(async () => {
 });
 
 const evento = (extra: Partial<EventoDto> = {}): EventoDto => ({
-    id: 1, nombre: 'Grado / Prom Night', fecha: '2026-12-25', horaInicio: '08:08:00', horaFin: '14:12:00', lugar: 'Pereira 1',
+    id: 1, nombre: 'Grado / Prom Night', fecha: '2026-12-25', horaInicio: '08:08', horaFin: '14:12', lugar: 'Pereira 1',
+    horarios: { carga: { inicio: '08:08', fin: '14:12' }, organizacion: { inicio: '08:08', fin: '14:12' }, desmonte: { inicio: '08:08', fin: '14:12' } },
     confirmado: true, asignable: true, motivo: null, asignacionCierraEnMs: null, ...extra
 });
 
@@ -70,21 +71,21 @@ describe('htmlTablaHorarios', () => {
 
 describe('htmlResumen', () => {
     it('mientras no llega el evento ni el personal muestra que está cargando', () => {
-        const html = htmlResumen(1, null, null);
+        const html = htmlResumen(null, null);
         assert.match(html, /Cargando horarios/);
         assert.match(html, /Cargando personal/);
         assert.match(html, /Cargando evento/);
     });
 
     it('sin personal ni horarios muestra un estado vacío claro por actividad', () => {
-        const html = htmlResumen(1, evento({ horaInicio: null, horaFin: null }), []);
+        const html = htmlResumen(evento({ horaInicio: null, horaFin: null, horarios: { carga: null, organizacion: null, desmonte: null } }), []);
         assert.equal((html.match(/Sin personal asignado/g) ?? []).length, 3);
         assert.match(html, /0 personas/);
         assert.match(html, /Todavía no hay horarios asignados/);
     });
 
     it('agrupa el personal por actividad y cuenta cada persona una sola vez en el total', () => {
-        const html = htmlResumen(1, evento(), [
+        const html = htmlResumen(evento(), [
             persona('a', ['carga', 'organizacion']),
             persona('b', ['carga']),
             persona('c', ['desmonte'])
@@ -97,13 +98,13 @@ describe('htmlResumen', () => {
     });
 
     it('el personal sin etapa se muestra aparte y cuenta en el total', () => {
-        const html = htmlResumen(1, evento(), [persona('a', null)]);
+        const html = htmlResumen(evento(), [persona('a', null)]);
         assert.match(html, /Sin etapa/);
         assert.match(html, />1 persona</);
     });
 
     it('incluye los datos del evento, Volver al evento y los accesos a editar', () => {
-        const html = htmlResumen(1, evento(), []);
+        const html = htmlResumen(evento(), []);
         assert.match(html, /Grado \/ Prom Night · Viernes, 25 de diciembre de 2026 · Pereira 1/);
         assert.match(html, /data-panel-volver/);
         assert.match(html, /data-res-editar="horarios"/);
@@ -111,7 +112,7 @@ describe('htmlResumen', () => {
     });
 
     it('escapa los nombres del personal', () => {
-        const html = htmlResumen(1, evento(), [{ ...persona('a', ['carga']), nombre: '<img src=x>' }]);
+        const html = htmlResumen(evento(), [{ ...persona('a', ['carga']), nombre: '<img src=x>' }]);
         assert.doesNotMatch(html, /<img src=x>/);
         assert.match(html, /&lt;img src=x&gt;/);
     });

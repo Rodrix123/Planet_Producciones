@@ -1,12 +1,12 @@
 // Horario de cada actividad del evento (pestaña Horarios del panel del evento).
 //
 // Funciones puras, sin navegador ni servidor, para poder probarlas (test/horarioEvento.test.ts).
-// Las horas se manejan en minutos desde las 00:00 del día del evento (0 a 1439), igual que el
-// servidor guarda el horario: la hora de inicio del evento y events.hora_fin, sin fecha propia.
-// Si la hora de finalización es menor que la de inicio, el evento termina al día siguiente; si son
-// iguales, el horario no es válido (apps/server/src/asignaciones/reglas.ts, intervaloDe).
+// Las horas se manejan en minutos desde las 00:00 del día del evento (0 a 1439); el servidor guarda
+// cada actividad con su fecha (events.carga_inicio...), que aquí es siempre la del evento o la del día
+// siguiente. Si la hora de finalización es menor que la de inicio, la actividad termina al día
+// siguiente; si son iguales, el horario no es válido (apps/server/src/asignaciones/reglas.ts).
 
-import { ETAPA_INFO, ETAPAS, type Etapa } from './etapasPersonal';
+import { ETAPA_INFO, ETAPAS, type Etapa, type HorariosDto } from './etapasPersonal';
 import { unirNombres } from './listaPersonal';
 
 export const MINUTOS_DIA = 24 * 60;
@@ -131,24 +131,17 @@ export type EstadoAsignacion = 'asignado' | 'sin-asignar';
 
 export const estadoDeActividad = (h: Horario): EstadoAsignacion => (horarioRegistrado(h) ? 'asignado' : 'sin-asignar');
 
-/** Horario que el evento tiene guardado en el servidor (su hora de inicio y events.hora_fin). */
-export const horarioGuardado = (e: { horaInicio: string | null; horaFin: string | null }): Horario => ({
-    inicio: aMinutos(e.horaInicio),
-    fin: aMinutos(e.horaFin)
-});
-
 /**
- * Horario de cada actividad: el guardado del evento para las tres, salvo las que el borrador
- * (shared/borradorHorario.ts) cambia por otro. Es lo que muestran la pestaña Horarios, el Resumen y
- * el detalle del evento, para que los tres coincidan.
+ * Horario de cada actividad, tal como lo tiene guardado el evento. Una actividad sin horario conserva,
+ * como hora de inicio sugerida, la del evento; su hora de fin queda por definir.
  */
-export function horariosConBorrador(guardado: Horario, borrador: Partial<Record<Etapa, Horario>> | undefined): HorariosPorActividad {
-    const horarios = mismoParaTodas(guardado);
-    for (const etapa of ETAPAS) {
-        const delBorrador = borrador?.[etapa];
-        if (delBorrador) horarios[etapa] = { ...delBorrador };
-    }
-    return horarios;
+export function horariosDeEvento(e: { horaInicio: string | null; horarios: HorariosDto }): HorariosPorActividad {
+    const sugerido = aMinutos(e.horaInicio);
+    const horario = (etapa: Etapa): Horario => {
+        const h = e.horarios[etapa];
+        return h ? { inicio: aMinutos(h.inicio), fin: aMinutos(h.fin) } : { inicio: sugerido, fin: null };
+    };
+    return { carga: horario('carga'), organizacion: horario('organizacion'), desmonte: horario('desmonte') };
 }
 
 /** Lo que se muestra de una actividad en una tabla de horarios; sin horario completo todo queda en null. */
@@ -197,53 +190,50 @@ export function problemaDelHorario(h: Horario): { campo: 'inicio' | 'fin'; mensa
 
 /**
  * Lo que pasa al pulsar "Guardar y continuar":
- * - invalido:    hay horarios editados sin aplicar con "Actualizar horario" (no se guarda nada).
- * - borrador:    la base de datos todavía no tiene dónde guardarlos (horarios distintos por
- *                actividad, alguna sin asignar u otra hora de inicio): quedan como borrador en el
- *                navegador.
- * - sin-cambios: las tres actividades tienen el horario que ya guarda el evento.
- * - listo:       las tres comparten horario y empiezan a la hora del evento: se guarda la hora de
- *                finalización del evento con POST /api/eventos/:id/personal.
+ * - invalido:    hay horarios editados sin aplicar con "Actualizar horario", o el tramo del evento es
+ *                demasiado largo (no se guarda nada).
+ * - sin-cambios: cada actividad tiene el horario que ya guarda el evento.
+ * - listo:       se guardan los horarios (las actividades sin asignar van en null).
  */
 export type Guardado =
     | { estado: 'invalido'; mensaje: string }
-    | { estado: 'borrador'; mensaje: string }
     | { estado: 'sin-cambios' }
-    | { estado: 'listo'; horaFin: string };
+    | { estado: 'listo'; horarios: HorariosDto };
 
-const AL_GUARDAR_BORRADOR = 'al guardar, los horarios quedan como borrador en este navegador.';
-export const MENSAJE_HORARIOS_DISTINTOS = `Cada actividad tiene su propio horario y, por ahora, el evento guarda uno solo para las tres: ${AL_GUARDAR_BORRADOR}`;
-export const MENSAJE_EVENTO_SIN_INICIO = `El evento no tiene hora de inicio registrada: ${AL_GUARDAR_BORRADOR}`;
-
-export function mensajeOtroInicio(inicioDelEvento: number): string {
-    return `La hora de inicio es distinta de la del evento (${formatearHora12(inicioDelEvento)}), que por ahora no se cambia desde aquí: ${AL_GUARDAR_BORRADOR}`;
-}
-
-export function mensajeSinAsignar(etapas: readonly Etapa[]): string {
-    return `${nombresDeActividades(etapas)} ${etapas.length === 1 ? 'sigue' : 'siguen'} sin asignar: ${AL_GUARDAR_BORRADOR}`;
-}
+export const MENSAJE_TRAMO_MUY_LARGO = 'Entre la primera hora de inicio y la última de finalización no pueden pasar 24 horas o más.';
+export const MENSAJE_SIN_ACTIVIDADES = 'Asigna el horario de al menos una actividad.';
 
 export function mensajeSinAplicar(etapas: readonly Etapa[]): string {
     return `Tienes cambios sin aplicar en ${nombresDeActividades(etapas)}: pulsa «Actualizar horario» o vuelve a la hora anterior.`;
 }
 
+/** Igual horario asignado: dos actividades sin asignar son iguales aunque tengan horas sueltas distintas. */
+export const mismoAsignado = (a: Horario, b: Horario): boolean =>
+    horarioRegistrado(a) ? horarioRegistrado(b) && mismoHorario(a, b) : !horarioRegistrado(b);
+
+/** Minutos entre la primera hora de inicio y la última de finalización de las actividades asignadas; null si no hay ninguna. */
+export function duracionDelTramo(horarios: HorariosPorActividad): number | null {
+    const tramos = ETAPAS.filter((e) => horarioRegistrado(horarios[e])).map((e) => {
+        const h = horarios[e];
+        return { desde: h.inicio as number, hasta: (h.inicio as number) + (duracion(h) as number) };
+    });
+    if (tramos.length === 0) return null;
+    return Math.max(...tramos.map((t) => t.hasta)) - Math.min(...tramos.map((t) => t.desde));
+}
+
 /**
  * @param horarios   horario asignado a cada actividad (la tabla "Horarios asignados")
- * @param guardado   horario que el evento tiene guardado (su hora de inicio y events.hora_fin)
+ * @param guardado   horario que el evento tiene guardado
  * @param sinAplicar actividades con horas cambiadas que no se aplicaron con "Actualizar horario"
  */
-export function evaluarGuardado(horarios: HorariosPorActividad, guardado: Horario, sinAplicar: readonly Etapa[]): Guardado {
+export function evaluarGuardado(horarios: HorariosPorActividad, guardado: HorariosPorActividad, sinAplicar: readonly Etapa[]): Guardado {
     if (sinAplicar.length > 0) return { estado: 'invalido', mensaje: mensajeSinAplicar(sinAplicar) };
-    if (ETAPAS.every((e) => mismoHorario(horarios[e], guardado))) return { estado: 'sin-cambios' };
+    if (ETAPAS.every((e) => mismoAsignado(horarios[e], guardado[e]))) return { estado: 'sin-cambios' };
 
-    const sinAsignar = ETAPAS.filter((e) => !horarioRegistrado(horarios[e]));
-    if (sinAsignar.length > 0) return { estado: 'borrador', mensaje: mensajeSinAsignar(sinAsignar) };
+    const tramo = duracionDelTramo(horarios);
+    if (tramo === null) return { estado: 'invalido', mensaje: MENSAJE_SIN_ACTIVIDADES };
+    if (tramo >= MINUTOS_DIA) return { estado: 'invalido', mensaje: MENSAJE_TRAMO_MUY_LARGO };
 
-    const comun = horarios[ETAPAS[0]];
-    if (!ETAPAS.every((e) => mismoHorario(horarios[e], comun))) return { estado: 'borrador', mensaje: MENSAJE_HORARIOS_DISTINTOS };
-    if (guardado.inicio === null) return { estado: 'borrador', mensaje: MENSAJE_EVENTO_SIN_INICIO };
-    if (comun.inicio !== guardado.inicio) return { estado: 'borrador', mensaje: mensajeOtroInicio(guardado.inicio) };
-    // Las tres son iguales, están completas y empiezan a la hora del evento; como no son el horario
-    // guardado, lo que cambia es la hora de finalización.
-    return { estado: 'listo', horaFin: aHora(comun.fin as number) };
+    const horario = (e: Etapa) => (horarioRegistrado(horarios[e]) ? { inicio: aHora(horarios[e].inicio as number), fin: aHora(horarios[e].fin as number) } : null);
+    return { estado: 'listo', horarios: { carga: horario('carga'), organizacion: horario('organizacion'), desmonte: horario('desmonte') } };
 }

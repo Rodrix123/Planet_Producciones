@@ -1,73 +1,29 @@
 // Pruebas de lo que comparten la pestaña Horarios, la pestaña Resumen y el detalle del evento: el
-// horario de cada actividad (guardado + borrador), la fila de una tabla de horarios y el conteo de
-// personas por tipo de contrato. Son funciones puras: no necesitan navegador ni servidor.
+// horario de cada actividad, la fila de una tabla de horarios y el conteo de personas por tipo de contrato. Son funciones puras: no necesitan navegador ni servidor.
 //
 // Ejecutar:  npm run test --workspace apps/web
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { horariosDelEvento, guardarBorradorHorario, type Almacen } from '../src/shared/borradorHorario';
 import { contarPorContrato, type AsignadoDto } from '../src/shared/etapasPersonal';
-import { horarioGuardado, horariosConBorrador, resumirActividad } from '../src/shared/horarioEvento';
-
-const almacenEnMemoria = (): Almacen & { datos: Map<string, string> } => {
-    const datos = new Map<string, string>();
-    return {
-        datos,
-        getItem: (k) => datos.get(k) ?? null,
-        setItem: (k, v) => void datos.set(k, v),
-        removeItem: (k) => void datos.delete(k)
-    };
-};
+import { horariosDeEvento, resumirActividad } from '../src/shared/horarioEvento';
 
 const persona = (perfilId: string, tipoContrato: AsignadoDto['tipoContrato'], etapas: AsignadoDto['etapas'] = ['carga']): AsignadoDto => ({
     perfilId, nombre: perfilId, origen: 'manual', horaInicio: null, horaFin: null, puedeQuitarse: true, etapas, tipoContrato, motivos: []
 });
 
-describe('horarioGuardado y horariosConBorrador', () => {
-    it('convierte las horas del evento a minutos y deja en null lo que falta', () => {
-        assert.deepEqual(horarioGuardado({ horaInicio: '08:08:00', horaFin: '14:12:00' }), { inicio: 488, fin: 852 });
-        assert.deepEqual(horarioGuardado({ horaInicio: '08:08:00', horaFin: null }), { inicio: 488, fin: null });
-    });
-
-    it('sin borrador las tres actividades tienen el horario guardado', () => {
-        const h = horariosConBorrador({ inicio: 488, fin: 852 }, undefined);
+describe('horariosDeEvento', () => {
+    it('cada actividad tiene su horario; la que no lo tiene queda sin fin y con la hora del evento sugerida', () => {
+        const h = horariosDeEvento({ horaInicio: '08:08:00', horarios: { carga: { inicio: '08:08', fin: '14:12' }, organizacion: null, desmonte: { inicio: '22:00', fin: '01:00' } } });
         assert.deepEqual(h.carga, { inicio: 488, fin: 852 });
-        assert.deepEqual(h.desmonte, { inicio: 488, fin: 852 });
+        assert.deepEqual(h.organizacion, { inicio: 488, fin: null });
+        assert.deepEqual(h.desmonte, { inicio: 1320, fin: 60 });
     });
 
-    it('el borrador cambia solo las actividades que trae y no comparte objetos con el guardado', () => {
-        const guardado = { inicio: 488, fin: 852 };
-        const h = horariosConBorrador(guardado, { desmonte: { inicio: 900, fin: 60 } });
-        assert.deepEqual(h.desmonte, { inicio: 900, fin: 60 });
-        assert.deepEqual(h.carga, guardado);
-        h.carga.fin = 1;
-        assert.equal(guardado.fin, 852);
-    });
-});
-
-describe('horariosDelEvento', () => {
-    const evento = { fecha: '2026-12-25', horaInicio: '08:08:00', horaFin: '14:12:00' };
-
-    it('lee el borrador del navegador del evento', () => {
-        const almacen = almacenEnMemoria();
-        guardarBorradorHorario(7, { fecha: '2026-12-25', horarios: { organizacion: { inicio: 600, fin: 700 } }, guardadoEn: '2026-11-30T10:00:00Z' }, almacen);
-        const h = horariosDelEvento(7, evento, almacen);
-        assert.deepEqual(h.organizacion, { inicio: 600, fin: 700 });
-        assert.deepEqual(h.carga, { inicio: 488, fin: 852 });
-    });
-
-    it('sin borrador, o con un borrador de otra fecha, quedan las horas guardadas', () => {
-        const almacen = almacenEnMemoria();
-        assert.deepEqual(horariosDelEvento(7, evento, almacen).carga, { inicio: 488, fin: 852 });
-        guardarBorradorHorario(7, { fecha: '2026-12-24', horarios: { carga: { inicio: 1, fin: 2 } }, guardadoEn: '2026-11-30T10:00:00Z' }, almacen);
-        assert.deepEqual(horariosDelEvento(7, evento, almacen).carga, { inicio: 488, fin: 852 });
-    });
-
-    it('un evento sin fecha no puede tener borrador', () => {
-        const almacen = almacenEnMemoria();
-        guardarBorradorHorario(7, { fecha: '2026-12-25', horarios: { carga: { inicio: 1, fin: 2 } }, guardadoEn: '2026-11-30T10:00:00Z' }, almacen);
-        assert.deepEqual(horariosDelEvento(7, { ...evento, fecha: null }, almacen).carga, { inicio: 488, fin: 852 });
+    it('no comparte objetos entre actividades', () => {
+        const h = horariosDeEvento({ horaInicio: null, horarios: { carga: null, organizacion: null, desmonte: null } });
+        h.carga.fin = 5;
+        assert.equal(h.organizacion.fin, null);
     });
 });
 
