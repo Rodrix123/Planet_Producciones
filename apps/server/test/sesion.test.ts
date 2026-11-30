@@ -92,7 +92,7 @@ describe('una cuenta que cambia pierde su acceso aunque la cookie siga vigente',
     it('al responder 401 pide borrar la cookie', async () => {
         await ctx.db.query('DELETE FROM profiles WHERE id = $1', [ID_ADMIN]);
         const r = await fetch(`${ctx.base}/api/cotizaciones`, { headers: { cookie: `pp_session=${ctx.tokenAdmin}` } });
-        assert.match(r.headers.get('set-cookie') || '', /^pp_session=;/);
+        assert.match(r.headers.get('set-cookie') || '', /^pp_session=;.*Expires=Thu, 01 Jan 1970/);
     });
 });
 

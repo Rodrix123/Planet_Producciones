@@ -84,7 +84,8 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     try {
         const cuenta = await consultarCuenta(payload.id);
         if (!cuenta || !ROLES_DEL_PANEL.includes(cuenta.rol)) {
-            res.clearCookie(COOKIE_NAME, cookieOptions());
+            // Sin maxAge: con él la cookie quedaría vacía pero con fecha de vencimiento futura.
+            res.clearCookie(COOKIE_NAME, { ...cookieOptions(), maxAge: undefined });
             return sesionInvalida();
         }
         req.usuario = {
