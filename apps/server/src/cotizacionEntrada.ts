@@ -2,6 +2,8 @@
 // Es lógica pura (sin base de datos) para poder probarla a fondo: cada regla responde a un
 // límite real de la base (varchar(100) del nombre, enteros en las cantidades, PK por variante).
 
+import { capitalizarNombre } from '@my-app/db/nombres';
+
 export interface ItemEntrada {
     variantId: number;
     cantidad: number;
@@ -160,7 +162,7 @@ export function normalizarCotizacion(body: unknown): ResultadoEntrada {
     const b = body as Record<string, unknown>;
     const c = (b.cliente && typeof b.cliente === 'object' ? b.cliente : {}) as Record<string, unknown>;
 
-    const nombre = limpiarTexto(c.nombre);
+    const nombre = capitalizarNombre(limpiarTexto(c.nombre));
     const correo = limpiarTexto(c.correo).toLowerCase();
     const telefono = limpiarTexto(c.telefono);
     if (!nombre || !correo || !telefono) {

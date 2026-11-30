@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { capitalizarNombre } from '@my-app/db/nombres';
 import {
     aIdentificador,
     esCorreoValido,
@@ -45,6 +46,43 @@ describe('limpiarTexto', () => {
     });
     it('conserva tildes, eñes y emojis', () => {
         assert.equal(limpiarTexto(' María José Ñandú 🎉 '), 'María José Ñandú 🎉');
+    });
+});
+
+describe('capitalizarNombre', () => {
+    const casos = (pares: [string, string][]) => {
+        for (const [escrito, guardado] of pares) assert.equal(capitalizarNombre(escrito), guardado, JSON.stringify(escrito));
+    };
+
+    it('pone mayúscula inicial a cada nombre y apellido y el resto en minúscula', () => {
+        casos([['juan pérez', 'Juan Pérez'], ['JUAN PÉREZ', 'Juan Pérez'], ['jUAN pÉREZ', 'Juan Pérez'], ['Ana Pérez', 'Ana Pérez']]);
+    });
+    it('respeta tildes y eñes', () => {
+        casos([['ángela ñungo', 'Ángela Ñungo'], ['ÓSCAR ÚSUGA', 'Óscar Úsuga']]);
+    });
+    it('deja las partículas en minúscula, salvo que abran el nombre', () => {
+        casos([
+            ['MARÍA DE LA CRUZ', 'María de la Cruz'],
+            ['juan del río y de las casas', 'Juan del Río y de las Casas'],
+            ['de la torre', 'De la Torre']
+        ]);
+    });
+    it('trata por separado lo que va tras guion, apóstrofo, punto, paréntesis o comilla', () => {
+        casos([
+            ["ana-maría o'brien", "Ana-María O'Brien"],
+            ['j.m. pérez', 'J.M. Pérez'],
+            ['eventos s.a.s.', 'Eventos S.A.S.'],
+            ['juan (pacho) "el mono" ruiz', 'Juan (Pacho) "El Mono" Ruiz']
+        ]);
+    });
+    it('respeta la mayúscula interna de nombres como McDonald', () => {
+        casos([['ronald McDonald', 'Ronald McDonald'], ['sara Smith-McDonald', 'Sara Smith-McDonald'], ['pEdro', 'Pedro'], ['JuAN', 'Juan']]);
+    });
+    it('recorta, junta espacios y deja vacío lo vacío', () => {
+        casos([['  ana    pérez  ', 'Ana Pérez'], ['', ''], ['    ', ''], ['3 🎉', '3 🎉']]);
+    });
+    it('no cambia el largo de un nombre de 100 caracteres', () => {
+        assert.equal(capitalizarNombre('a'.repeat(LIMITES.nombre)).length, LIMITES.nombre);
     });
 });
 
@@ -171,10 +209,15 @@ describe('normalizarCotizacion: datos del cliente', () => {
         b.cliente.correo = 'ana@correo';
         assert.match(error(b), /correo no es válido/);
     });
-    it('el nombre con comillas, punto y coma o SQL se guarda tal cual (la consulta es parametrizada)', () => {
+    it('el nombre llega con mayúscula inicial en cada nombre y apellido', () => {
+        const b = base();
+        b.cliente.nombre = '  JUAN   pérez de la cruz ';
+        assert.equal(ok(b).cliente.nombre, 'Juan Pérez de la Cruz');
+    });
+    it('el nombre con comillas, punto y coma o SQL se acepta como texto (la consulta es parametrizada)', () => {
         const b = base();
         b.cliente.nombre = "Robert'); DROP TABLE users;--";
-        assert.equal(ok(b).cliente.nombre, "Robert'); DROP TABLE users;--");
+        assert.equal(ok(b).cliente.nombre, "Robert'); Drop Table Users;--");
     });
 });
 
