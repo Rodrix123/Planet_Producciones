@@ -1773,110 +1773,6 @@
     display: none;
 }
 
-/* ----- Encabezado ----- */
-.asig-barra {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem 1.15rem;
-    padding: 0.75rem 1.25rem;
-    background:
-        radial-gradient(120% 160% at 100% 50%, rgba(229, 96, 26, 0.12), transparent 55%),
-        var(--asig-superficie);
-    border: 1px solid var(--asig-borde);
-    border-radius: 16px;
-    box-shadow: 0 8px 24px rgba(28, 20, 16, 0.06);
-}
-
-.asig-volver {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 0.6rem 1rem;
-    font: inherit;
-    font-size: 0.88rem;
-    font-weight: 600;
-    color: var(--text-light);
-    background: var(--asig-superficie-alta);
-    border: 1px solid var(--asig-borde-fuerte);
-    border-radius: 12px;
-    cursor: pointer;
-    transition: border-color 0.15s, background 0.15s;
-}
-
-.asig-volver:hover,
-.asig-volver:focus-visible {
-    border-color: var(--orange-main);
-    background: var(--asig-fila-hover);
-}
-
-.asig-divisor-v {
-    flex-shrink: 0;
-    align-self: center;
-    width: 1px;
-    height: 2.3rem;
-    background: var(--asig-borde-fuerte);
-}
-
-.asig-barra-icono {
-    display: grid;
-    flex-shrink: 0;
-    place-items: center;
-    width: 2.7rem;
-    height: 2.7rem;
-    font-size: 1.25rem;
-    color: var(--orange-main);
-    background: var(--asig-naranja-suave);
-    border: 1px solid rgba(229, 96, 26, 0.35);
-    border-radius: 12px;
-}
-
-.asig-titulos {
-    flex: 1;
-    min-width: 220px;
-}
-
-.asig-titulos h2 {
-    font-size: 1.3rem;
-    font-weight: 700;
-    line-height: 1.2;
-}
-
-.asig-titulos h2:focus {
-    outline: none;
-}
-
-.asig-sub {
-    margin-top: 0.2rem;
-    font-size: 0.86rem;
-    color: var(--asig-tenue);
-}
-
-.asig-estado-evento {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.45rem 1rem;
-    font-size: 0.9rem;
-    font-weight: 700;
-    color: var(--asig-tenue);
-    border: 1px solid var(--asig-borde-fuerte);
-    border-radius: 999px;
-}
-
-.asig-estado-evento.confirmado {
-    color: var(--asig-verde);
-    background: rgba(52, 211, 153, 0.1);
-    border-color: rgba(52, 211, 153, 0.45);
-}
-
-.asig-estado-evento.confirmado i {
-    font-size: 1.05rem;
-}
-
 /* ----- Cuerpo en dos columnas: Personal (57 %) y Personal del evento (43 %) ----- */
 .asig-cuerpo {
     display: grid;
@@ -3181,25 +3077,14 @@
         padding: 1rem;
     }
 
-    .asig-barra,
     .asig-col {
         padding: 1rem;
-    }
-
-    .asig-barra .asig-divisor-v,
-    .asig-barra-icono {
-        display: none;
     }
 
     /* Las tres pestañas a lo ancho, del mismo tamaño. */
     .asig-pestana {
         flex: 1;
         padding: 0.6rem 0.5rem;
-    }
-
-    .asig-estado-evento {
-        padding: 0.4rem 0.85rem;
-        font-size: 0.85rem;
     }
 
     .asig-col-head h3 {
