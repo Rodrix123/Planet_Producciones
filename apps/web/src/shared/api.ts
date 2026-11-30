@@ -2,6 +2,8 @@
 // apiFetch (peticiones con la cookie de sesión), exigirSesion (protege cada panel por rol) y
 // conManejoDeErrores (que una caída de red nunca quede en silencio).
 
+import { fetchConCsrf } from './csrf';
+
 // Dirección del servidor. Vacía = el mismo sitio; en desarrollo se define con VITE_API_URL (apps/web/.env).
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
@@ -31,7 +33,7 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
     // debe generar el boundary multipart automáticamente.
     const esFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
 
-    const res = await fetch(`${API_BASE}${path}`, {
+    const res = await fetchConCsrf(`${API_BASE}${path}`, {
         ...options,
         credentials: 'include',
         headers: {

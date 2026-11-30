@@ -24,6 +24,7 @@ let db: PGlite;
 let servidor: Server;
 let url: string;
 let cookieDe: (rol: string) => string;
+let tokenDe: (cookie: string) => string;
 
 /** Inserta una fila con las columnas dadas y devuelve su id. */
 async function insertar(tabla: string, datos: Record<string, unknown>): Promise<number> {
@@ -87,7 +88,10 @@ before(async () => {
     await db.exec(SQL_ESQUEMA);
 
     const app = express();
+    const { protegerCsrf, tokenCsrf } = await import('../src/csrf');
+    tokenDe = (cookie) => tokenCsrf(cookie.slice(cookie.indexOf('=') + 1));
     app.use(cookieParser());
+    app.use(protegerCsrf);
     app.use('/api/consulta', crearConsultaRouter(db));
     await new Promise<void>((resolve) => { servidor = app.listen(0, resolve); });
     url = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
@@ -347,7 +351,9 @@ describe('Solo lectura', () => {
 
     it('la ruta no acepta escrituras', async () => {
         for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
-            const res = await fetch(`${url}/api/consulta/clientes`, { method, headers: { cookie: cookieDe('administrador') } });
+            const cookie = cookieDe('administrador');
+            const token = tokenDe(cookie); // con la protección CSRF superada, la ruta debe seguir sin existir
+            const res = await fetch(`${url}/api/consulta/clientes`, { method, headers: { cookie: `${cookie}; pp_csrf=${token}`, 'x-csrf-token': token } });
             assert.equal(res.status, 404, `${method} debería no existir`);
         }
     });

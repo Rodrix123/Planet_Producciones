@@ -142,7 +142,9 @@ async function levantar(pg: PGlite): Promise<Entorno> {
     const cuentas = cuentasSimuladas(pg);
     const app = express();
     app.use(express.json());
+    const { protegerCsrf, tokenCsrf } = await import('../src/csrf');
     app.use(cookieParser());
+    app.use(protegerCsrf);
     app.use('/api/eventos/:eventoId/personal', crearAsignacionesRouter(baseDePglite(pg), cuentas));
     app.use((err: Error, _req: unknown, res: { status(n: number): { json(o: unknown): void } }, _next: unknown) => {
         res.status(500).json({ status: 'error', message: err.message });
@@ -156,9 +158,10 @@ async function levantar(pg: PGlite): Promise<Entorno> {
         cuentas,
         server,
         async pedir(metodo, ruta, cuerpo, cookie = COOKIE_ADMIN) {
+            const token = cookie ? tokenCsrf(cookie.slice(cookie.indexOf('=') + 1)) : '';
             const r = await fetch(base + ruta, {
                 method: metodo,
-                headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+                headers: { 'content-type': 'application/json', ...(cookie ? { cookie: `${cookie}; pp_csrf=${token}`, 'x-csrf-token': token } : {}) },
                 body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo)
             });
             return { status: r.status, json: await r.json() };

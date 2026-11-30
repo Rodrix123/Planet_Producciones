@@ -76,6 +76,14 @@ export const ctx = {
 } as Contexto;
 
 let servidor: http.Server;
+let calcularToken: (sesion: string) => string;
+
+/** Las cabeceras que manda la web con una sesión: las dos cookies y el token contra CSRF. */
+export function cabecerasDeSesion(token: string | null): Record<string, string> {
+    if (!token) return {};
+    const csrf = calcularToken(token);
+    return { cookie: `pp_session=${token}; pp_csrf=${csrf}`, 'x-csrf-token': csrf };
+}
 
 export async function crearBase(): Promise<PGlite> {
     // Igual que db.ts: las fechas llegan como texto AAAA-MM-DD, no como objetos Date.
@@ -157,10 +165,13 @@ export async function iniciarServidor(): Promise<void> {
     const { signSessionToken } = require('../../src/auth');
     const { configurarCuentas } = require('../../src/cuentaSesion');
     const { manejadorErrores } = require('../../src/manejadorErrores');
+    const { protegerCsrf, tokenCsrf } = require('../../src/csrf');
+    calcularToken = tokenCsrf;
 
     const app = express();
     app.use(express.json());
     app.use(cookieParser());
+    app.use(protegerCsrf);
     app.use('/api/cotizaciones', cotizacionesRouter);
     app.use('/api/contratos', contratosRouter);
     app.use('/api/logistica', logisticaRouter);
@@ -213,7 +224,7 @@ export async function api(metodo: string, ruta: string, cuerpo?: unknown, token:
         method: metodo,
         headers: {
             'content-type': 'application/json',
-            ...(token ? { cookie: `pp_session=${token}` } : {})
+            ...cabecerasDeSesion(token)
         },
         body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo)
     });
@@ -227,7 +238,7 @@ export async function api(metodo: string, ruta: string, cuerpo?: unknown, token:
 export async function subirArchivo(ruta: string, contenido: Uint8Array | string, nombre: string, tipo: string, token: string | null = ctx.tokenAdmin): Promise<Respuesta> {
     const datos = new FormData();
     datos.append('archivo', new Blob([contenido as BlobPart], { type: tipo }), nombre);
-    const res = await fetch(ctx.base + ruta, { method: 'POST', body: datos, headers: token ? { cookie: `pp_session=${token}` } : {} });
+    const res = await fetch(ctx.base + ruta, { method: 'POST', body: datos, headers: cabecerasDeSesion(token) });
     const texto = await res.text();
     let json: any = null;
     try { json = JSON.parse(texto); } catch { json = texto; }

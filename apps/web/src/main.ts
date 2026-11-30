@@ -6,6 +6,7 @@
 
 import './style.css';
 import { apiFetch, apiUrl } from './shared/api';
+import { fetchConCsrf } from './shared/csrf';
 import { dentroDelMarco } from './shared/marco';
 import { primerErrorDeContacto } from '../../../packages/db/src/contacto';
 import { borrarBorrador, leerBorrador } from './borrador-evento';
@@ -52,7 +53,8 @@ async function guardarCotizacionReal(
     items: ItemSeleccionado[]
 ): Promise<{ numeroReferencia?: string; nombreCliente?: string; error?: string }> {
     try {
-        const res = await fetch(apiUrl('/api/cotizaciones'), {
+        // Dentro del panel hay sesión, y entonces el servidor exige el token (ver shared/csrf.ts).
+        const res = await fetchConCsrf(apiUrl('/api/cotizaciones'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

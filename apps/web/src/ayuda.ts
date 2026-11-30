@@ -1,5 +1,6 @@
 import { montarSitio } from './shared/sitio';
 import { apiUrl } from './shared/api';
+import { fetchConCsrf } from './shared/csrf';
 
 declare const Swal: any;
 
@@ -33,7 +34,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.disabled = true;
 
         try {
-            const res = await fetch(apiUrl('/api/pqrs'), {
+            const res = await fetchConCsrf(apiUrl('/api/pqrs'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ nombre, correo, telefono: telefono || undefined, mensaje })
