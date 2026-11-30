@@ -621,6 +621,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             })
         });
         if (res.ok) {
+            // El nombre se muestra tal como quedó guardado (el servidor le pone las mayúsculas).
+            const guardada = (await res.json()) as Cotizacion;
+            (document.getElementById('inpClienteNombre') as HTMLInputElement).value = guardada.clienteNombre;
             Swal.fire({ icon: 'success', title: 'Datos guardados', confirmButtonColor: '#f97316', timer: 1400, showConfirmButton: false });
         } else {
             const datos = await res.json();

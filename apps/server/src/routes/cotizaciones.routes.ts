@@ -10,6 +10,7 @@
 // El estado no se guarda en una sola columna: se deduce de quote + events (ver derivarEstado).
 
 import { Router } from 'express';
+import { capitalizarNombre } from '@my-app/db/nombres';
 import { pool } from '../db';
 import { requireAuth, requireRole } from '../auth';
 import { asyncHandler } from '../asyncHandler';
@@ -312,7 +313,8 @@ cotizacionesRouter.post('/', limiteCotizar, asyncHandler(async (req, res) => {
         throw error;
     }
 
-    res.status(201).json({ status: 'ok', id: quoteId, numeroReferencia: numeroReferencia(quoteId, creadaEn) });
+    // `nombreCliente` es el nombre tal como quedó guardado: el cotizador lo usa en su PDF y su Excel.
+    res.status(201).json({ status: 'ok', id: quoteId, numeroReferencia: numeroReferencia(quoteId, creadaEn), nombreCliente: cliente.nombre });
 
     // El aviso a la jefa sale después de responder: quien cotiza no espera ni a la consulta del
     // total ni al correo.
@@ -485,6 +487,9 @@ cotizacionesRouter.put('/:id/datos', requireRole('administrador'), asyncHandler(
     const transportationIdProvisto = Object.prototype.hasOwnProperty.call(body, 'transportationId');
     const nuevoTransportationId = body.transportationId ?? null;
 
+    // El nombre se guarda siempre con mayúscula inicial en cada nombre y apellido.
+    const nombreNuevo = capitalizarNombre(limpiarTexto(body.clienteNombre)).slice(0, LIMITES.nombre) || null;
+
     // Nombre, teléfono y documento se corrigen SOLO en esta cotización: antes se cambiaban en el
     // cliente compartido y arrastraban a todas las demás cotizaciones con el mismo correo.
     await pool.query(
@@ -494,7 +499,7 @@ cotizacionesRouter.put('/:id/datos', requireRole('administrador'), asyncHandler(
             cliente_documento = coalesce($3, cliente_documento)
          where id = $4`,
         [
-            limpiarTexto(body.clienteNombre).slice(0, LIMITES.nombre) || null,
+            nombreNuevo,
             limpiarTexto(body.clienteTelefono).slice(0, LIMITES.telefono) || null,
             limpiarTexto(body.clienteDocumento).slice(0, LIMITES.documento) || null,
             fila.id
@@ -512,7 +517,8 @@ cotizacionesRouter.put('/:id/datos', requireRole('administrador'), asyncHandler(
             `insert into users (email, name, phone, documento) values ($1, $2, $3, $4)
              on conflict (email) do update set email = users.email
              returning id`,
-            [nuevoCorreo, fila.cliente_nombre || nuevoCorreo.split('@')[0], fila.cliente_telefono, fila.cliente_documento]
+            // `fila` se leyó antes de guardar: si en este mismo cambio vino un nombre, manda el nuevo.
+            [nuevoCorreo, nombreNuevo || capitalizarNombre(fila.cliente_nombre || nuevoCorreo.split('@')[0]), fila.cliente_telefono, fila.cliente_documento]
         );
         await pool.query('update quote set client_id = $1 where id = $2', [cliente[0].id, fila.id]);
         if (fila.event_id) await pool.query('update events set client_id = $1 where id = $2', [cliente[0].id, fila.event_id]);

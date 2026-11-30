@@ -49,7 +49,7 @@ async function guardarCotizacionReal(
     venueDireccionManual: string | null,
     transportationId: number | null,
     items: ItemSeleccionado[]
-): Promise<{ numeroReferencia?: string; error?: string }> {
+): Promise<{ numeroReferencia?: string; nombreCliente?: string; error?: string }> {
     try {
         const res = await fetch(apiUrl('/api/cotizaciones'), {
             method: 'POST',
@@ -67,7 +67,7 @@ async function guardarCotizacionReal(
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok) return { error: json.message || `Error ${res.status}` };
-        return { numeroReferencia: json.numeroReferencia };
+        return { numeroReferencia: json.numeroReferencia, nombreCliente: json.nombreCliente };
     } catch {
         return { error: 'No se pudo conectar con el servidor. Verifica tu conexión e intenta nuevamente.' };
     }
@@ -560,6 +560,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return;
             }
             const refNum = guardada.numeroReferencia || `PL-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+            // El PDF y el Excel muestran el nombre tal como quedó guardado (con sus mayúsculas).
+            if (guardada.nombreCliente) datosCliente.nombre = guardada.nombreCliente;
 
             const itemsParaMostrar = formatearItemsParaMostrar(formatterCOP, resultado.itemsSeleccionados);
             const transporte = transportePorCiudad();
@@ -593,7 +595,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             // Opciones de html2pdf: carta, escala 2 para que el texto salga nítido y sin cortar filas entre páginas.
             const opt = {
                 margin:       [0.2, 0.2, 0.2, 0.2],
-                filename:     `Cotizacion_Planet_${nombre.replace(/\s+/g, '_')}.pdf`,
+                filename:     `Cotizacion_Planet_${datosCliente.nombre.replace(/\s+/g, '_')}.pdf`,
                 image:        { type: 'jpeg', quality: 1.0 },
                 html2canvas:  {
                     scale: 2,
