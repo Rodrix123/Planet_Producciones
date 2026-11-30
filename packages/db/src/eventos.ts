@@ -46,6 +46,8 @@ export interface Evento {
   /** Hay un contrato firmado subido (events.contrato_firmado_subido_en). */
   firmado: boolean;
   contratoEnviadoEn: string | null;
+  /** Última modificación del evento (events.updated_at, ISO 8601). */
+  actualizadoEn: string | null;
   personal: string[];
   transporte: string | null;
 }
@@ -85,6 +87,7 @@ interface FilaEvento extends Logistica {
   total_paid: number | string;
   contrato_enviado_en: string | null;
   contrato_firmado_subido_en: string | null;
+  updated_at: string | null;
   quote: FilaCotizacion | null;
   /** estado_respuesta: null = asignado a mano; PENDIENTE/CONFIRMADO/RECHAZADO = convocatoria por WhatsApp. */
   event_staff: { profile_id: string; estado_respuesta: string | null }[] | null;
@@ -101,7 +104,7 @@ const LOGISTICA = [
 // Columnas que se piden de un evento: su estado, su logística y los datos de su cotización.
 const COLUMNAS = [
   "id, confirmed, initial_payment, total_paid",
-  "contrato_enviado_en, contrato_firmado_subido_en",
+  "contrato_enviado_en, contrato_firmado_subido_en, updated_at",
   LOGISTICA,
   `quote(total, cliente_nombre, cliente_telefono, cliente_documento, ${LOGISTICA})`,
   "event_staff(profile_id, estado_respuesta)",
@@ -208,6 +211,7 @@ function aEvento(f: FilaEvento, nombrePorPerfil: Map<string, string>): Evento {
     pagoInicial: f.initial_payment,
     firmado: f.contrato_firmado_subido_en !== null,
     contratoEnviadoEn: f.contrato_enviado_en,
+    actualizadoEn: f.updated_at ?? null,
     personal: personalAsignado(f)
       .map((s) => nombrePorPerfil.get(s.profile_id) ?? "Sin nombre")
       .sort((a, b) => ALFABETICO.compare(a, b)),
