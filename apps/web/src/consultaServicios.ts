@@ -1,13 +1,12 @@
 import { esc } from './shared/panelShell';
+import { conectarPaginacion, pintarPaginacion } from './consultaPaginacion';
 import {
     SERVICIOS_POR_PAGINA,
     categoriasDeServicios,
     filtrarServicios,
     formatearCOP,
     paginar,
-    paginasVisibles,
     plural,
-    type Pagina,
     type ServicioCotizado
 } from './shared/consultaDatos';
 
@@ -24,23 +23,6 @@ function fila(item: ServicioCotizado): string {
             <td role="cell" class="num servicios-unitario" data-etiqueta="Valor unitario">${esc(formatearCOP(item.precioUnit))}</td>
             <td role="cell" class="num servicios-subtotal" data-etiqueta="Subtotal">${esc(formatearCOP(item.precioUnit * item.cantidad))}</td>
         </tr>`;
-}
-
-function botonesDePagina(p: Pagina<ServicioCotizado>): string {
-    const numeros = paginasVisibles(p.pagina, p.totalPaginas).map((n) => n === null
-        ? '<span class="servicios-salto" aria-hidden="true">…</span>'
-        : `<button type="button" class="servicios-pagina" data-pagina="${n}" aria-label="Página ${n}"${n === p.pagina ? ' aria-current="page"' : ''}>${n}</button>`
-    ).join('');
-
-    return `
-        <button type="button" class="btn btn-secondary btn-sm" data-pagina="${p.pagina - 1}" data-foco="anterior"${p.pagina === 1 ? ' disabled' : ''}>
-            <i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Anterior
-        </button>
-        <span class="servicios-numeros">${numeros}</span>
-        <span class="servicios-pagina-actual">Página ${p.pagina} de ${p.totalPaginas}</span>
-        <button type="button" class="btn btn-secondary btn-sm" data-pagina="${p.pagina + 1}" data-foco="siguiente"${p.pagina === p.totalPaginas ? ' disabled' : ''}>
-            Siguiente <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
-        </button>`;
 }
 
 /**
@@ -113,8 +95,7 @@ export function montarTablaServicios(contenedor: HTMLElement, items: ServicioCot
             ? `0 de ${plural(items.length, 'servicio', 'servicios')}`
             : `Mostrando ${p.desde}–${p.hasta} de ${plural(p.total, 'servicio', 'servicios')}${deTotal}`;
 
-        paginacion.hidden = p.totalPaginas <= 1;
-        paginacion.innerHTML = p.totalPaginas <= 1 ? '' : botonesDePagina(p);
+        pintarPaginacion(paginacion, p.pagina, p.totalPaginas);
     }
 
     /** Tras cambiar de página, el inicio de la tabla no debe quedar tapado por el encabezado fijo. */
@@ -142,17 +123,10 @@ export function montarTablaServicios(contenedor: HTMLElement, items: ServicioCot
         pintar();
         texto.focus();
     });
-    paginacion.addEventListener('click', (evento) => {
-        const boton = (evento.target as HTMLElement).closest<HTMLButtonElement>('button[data-pagina]');
-        if (!boton || boton.disabled) return;
-        const foco = boton.dataset.foco;
-        estado.pagina = Number(boton.dataset.pagina);
+    conectarPaginacion(paginacion, (pagina) => {
+        estado.pagina = pagina;
         pintar();
         mostrarInicioDeTabla();
-        // Los botones se vuelven a dibujar: el foco vuelve al mismo control, o a la página actual.
-        const siguiente = foco ? paginacion.querySelector<HTMLButtonElement>(`[data-foco="${foco}"]`) : null;
-        (siguiente && !siguiente.disabled ? siguiente : paginacion.querySelector<HTMLElement>('[aria-current="page"]'))
-            ?.focus({ preventScroll: true });
     });
 
     pintar();

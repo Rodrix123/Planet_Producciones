@@ -150,6 +150,9 @@ export interface FiltroServicios {
 
 export const SERVICIOS_POR_PAGINA = 10;
 
+/** Registros por página que se pueden elegir (los mismos que acepta /api/consulta). */
+export const TAMANOS_DE_PAGINA = [10, 25, 50] as const;
+
 const ALFABETICO = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
 
 /** Categorías presentes en la cotización, en orden alfabético y con cuántos servicios tiene cada una. */
