@@ -1,71 +1,83 @@
 // Pestaña Resumen del panel del evento (panel-evento.ts): solo consulta.
 //
-// A la izquierda, el horario de cada actividad; a la derecha, el personal agrupado por actividad, y
-// abajo los datos del evento con "Volver al evento". No guarda nada propio: se pinta con lo que ya
-// cargaron las otras pestañas (el evento, con el horario de cada actividad, y su personal asignado),
-// así que nunca muestra algo distinto de lo que muestran Horarios y Personal. "Editar horarios" y "Editar
-// personal" llevan a esas pestañas (data-res-editar, que atiende panel-evento.ts).
+// Arriba, el plan operativo (cuántas actividades y personas hay);
+// en medio, una tarjeta por actividad (Carga, Organización y Desmonte) con su horario y su personal; abajo,
+// los datos del evento con "Volver al evento". No guarda nada propio: se pinta con lo que ya cargaron las
+// otras pestañas (el evento, con el horario de cada actividad, y su personal asignado), así que nunca
+// muestra algo distinto de lo que muestran Horarios y Personal. "Editar horarios" y "Editar personal" llevan
+// a esas pestañas (data-res-editar, que atiende panel-evento.ts).
 
 import { esc } from './shared/panelShell';
 import { datosDelEvento } from './shared/datosEvento';
-import { agruparPorEtapa, ETAPA_INFO, ETAPAS, type AsignadoDto, type EventoDto } from './shared/etapasPersonal';
-import { contarAsignadas, horariosDeEvento } from './shared/horarioEvento';
-import { htmlTablaHorarios } from './shared/tablaHorarios';
+import { agruparPorEtapa, contarPersonas, ETAPA_INFO, ETAPAS, type AsignadoDto, type Etapa, type EventoDto } from './shared/etapasPersonal';
+import {
+    formatearDuracion,
+    formatearHora12,
+    horariosDeEvento,
+    resumirActividad,
+    terminaAlDiaSiguiente,
+    type HorariosPorActividad
+} from './shared/horarioEvento';
+import { htmlTarjetaActividad, type DatosTarjeta, type HorarioTarjeta } from './shared/tarjetaActividad';
 
-const etiquetaPersonas = (n: number): string => (n === 1 ? 'persona' : 'personas');
+const plural = (n: number, singular: string, varias: string): string => `${n} ${n === 1 ? singular : varias}`;
 
 function htmlEditar(destino: 'horarios' | 'personal', texto: string): string {
     return `<button type="button" class="res-editar" data-res-editar="${destino}"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${texto}</button>`;
 }
 
-function htmlHorarios(evento: EventoDto | null): string {
+/** El horario de una actividad con las horas ya escritas; sin horario completo todo queda en null. */
+function horarioDeTarjeta(horarios: HorariosPorActividad, etapa: Etapa): HorarioTarjeta {
+    const r = resumirActividad(horarios[etapa], null);
+    return {
+        inicio: r.inicio === null ? null : formatearHora12(r.inicio),
+        fin: r.fin === null ? null : formatearHora12(r.fin),
+        duracion: r.duracion === null ? null : formatearDuracion(r.duracion),
+        diaSiguiente: r.asignado && terminaAlDiaSiguiente(horarios[etapa])
+    };
+}
+
+/** Las tarjetas de Carga, Organización y Desmonte, y la de "Sin etapa" si hay personal sin actividad. */
+function tarjetas(evento: EventoDto | null, asignados: AsignadoDto[] | null): DatosTarjeta[] {
     const horarios = evento ? horariosDeEvento(evento) : null;
-    const asignadas = horarios ? contarAsignadas(horarios) : 0;
-    const cuerpo = !horarios
-        ? '<p class="res-vacio"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Cargando horarios...</p>'
-        : `${htmlTablaHorarios(horarios, 'res-tabla', 'Horario de cada actividad')}
-           ${asignadas === 0 ? '<p class="res-nota"><i class="fa-regular fa-clock" aria-hidden="true"></i> Todavía no hay horarios asignados. Defínelos con «Editar horarios».</p>' : ''}`;
-    return `
-        <section class="res-seccion" aria-labelledby="resTituloHorario">
-            <div class="res-seccion-cabeza">
-                <h3 id="resTituloHorario"><i class="fa-regular fa-clock" aria-hidden="true"></i> Horarios</h3>
-                ${htmlEditar('horarios', 'Editar horarios')}
-            </div>
-            ${cuerpo}
-        </section>`;
-}
-
-function htmlEtapa(nombre: string, icono: string, lista: AsignadoDto[], clase = ''): string {
-    const personas = lista.length
-        ? `<ul class="res-personas">${lista.map((a) => `<li><i class="fa-regular fa-user" aria-hidden="true"></i> ${esc(a.nombre)}</li>`).join('')}</ul>`
-        : '<p class="res-etapa-vacia">Sin personal asignado</p>';
-    return `
-        <section class="res-etapa ${clase}" aria-label="${esc(nombre)}">
-            <h4><i class="${icono}" aria-hidden="true"></i> ${esc(nombre)} <span class="res-etapa-conteo">${lista.length}</span></h4>
-            ${personas}
-        </section>`;
-}
-
-function htmlPersonal(asignados: AsignadoDto[] | null): string {
     const { porEtapa, sinEtapa } = agruparPorEtapa(asignados ?? []);
-    // Quien está en varias actividades aparece en cada una, pero el total cuenta a cada persona una vez.
-    const total = asignados?.length ?? 0;
-    const etapas = asignados === null
-        ? '<p class="res-vacio"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Cargando personal...</p>'
-        : [
-            ...ETAPAS.map((e) => htmlEtapa(ETAPA_INFO[e].nombre, `fa-solid ${ETAPA_INFO[e].icono}`, porEtapa[e])),
-            ...(sinEtapa.length > 0 ? [htmlEtapa('Sin etapa', 'fa-regular fa-circle-question', sinEtapa, 'res-sin-etapa')] : [])
-        ].join('');
+    const nombres = (lista: AsignadoDto[]): string[] | null => (asignados === null ? null : lista.map((a) => a.nombre));
+
+    const porActividad = ETAPAS.map((etapa): DatosTarjeta => ({
+        id: etapa,
+        nombre: ETAPA_INFO[etapa].nombre,
+        icono: `fa-solid ${ETAPA_INFO[etapa].icono}`,
+        horario: horarios ? horarioDeTarjeta(horarios, etapa) : null,
+        personas: nombres(porEtapa[etapa])
+    }));
+    return sinEtapa.length === 0
+        ? porActividad
+        : [...porActividad, { id: 'sin-etapa', nombre: 'Sin etapa', icono: 'fa-regular fa-circle-question', personas: nombres(sinEtapa) }];
+}
+
+/** Barra del plan operativo: título, indicadores y accesos a editar. Los indicadores esperan a tener todos los datos. */
+function htmlPlan(evento: EventoDto | null, asignados: AsignadoDto[] | null): string {
+    let indicadores = '';
+    if (evento && asignados) {
+        const horarios = horariosDeEvento(evento);
+        const { porEtapa } = agruparPorEtapa(asignados);
+        // Una actividad cuenta si ya tiene horario o ya tiene personal.
+        const actividades = ETAPAS.filter((e) => resumirActividad(horarios[e], null).asignado || porEtapa[e].length > 0).length;
+        indicadores = `
+            <li class="res-chip"><i class="fa-regular fa-calendar-check" aria-hidden="true"></i> ${plural(actividades, 'actividad', 'actividades')}</li>
+            <li class="res-chip" id="resTotal"><i class="fa-solid fa-users" aria-hidden="true"></i> ${plural(contarPersonas(asignados), 'persona', 'personas')}</li>`;
+    }
     return `
-        <section class="res-seccion" aria-labelledby="resTituloPersonal">
-            <div class="res-seccion-cabeza">
-                <h3 id="resTituloPersonal"><i class="fa-solid fa-users" aria-hidden="true"></i> Personal</h3>
-                <div class="res-seccion-acciones">
-                    ${htmlEditar('personal', 'Editar personal')}
-                    <span class="asig-pastilla asig-pastilla-fuerte" id="resTotal">${asignados === null ? '' : `${total} ${etiquetaPersonas(total)}`}</span>
-                </div>
+        <section class="res-plan" aria-labelledby="resTituloPlan">
+            <div class="res-plan-titulo">
+                <span class="res-plan-icono" aria-hidden="true"><i class="fa-regular fa-calendar-check"></i></span>
+                <h3 id="resTituloPlan">Plan operativo del evento</h3>
             </div>
-            <div class="res-etapas">${etapas}</div>
+            <ul class="res-plan-datos">${indicadores}</ul>
+            <div class="res-plan-acciones">
+                ${htmlEditar('horarios', 'Editar horarios')}
+                ${htmlEditar('personal', 'Editar personal')}
+            </div>
         </section>`;
 }
 
@@ -75,9 +87,9 @@ function htmlPersonal(asignados: AsignadoDto[] | null): string {
 export function htmlResumen(evento: EventoDto | null, asignados: AsignadoDto[] | null): string {
     return `
         <h2 class="hor-oculto" id="resTitulo" tabindex="-1">Resumen del evento</h2>
-        <div class="res-cuerpo">
-            ${htmlHorarios(evento)}
-            ${htmlPersonal(asignados)}
+        ${htmlPlan(evento, asignados)}
+        <div class="res-actividades">
+            ${tarjetas(evento, asignados).map(htmlTarjetaActividad).join('')}
         </div>
         <section class="res-pie" aria-label="Datos del evento">
             <span class="res-pie-icono" aria-hidden="true"><i class="fa-solid fa-list-check"></i></span>
