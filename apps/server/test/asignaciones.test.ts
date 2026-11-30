@@ -38,12 +38,14 @@ const RAIZ_REPO = path.resolve(__dirname, '..', '..', '..');
 const SQL_ESQUEMA = fs.readFileSync(path.join(__dirname, 'fixtures', 'esquema_asignacion.sql'), 'utf8');
 const SQL_MIGRACION = fs.readFileSync(path.join(RAIZ_REPO, 'supabase', 'migrations', '0011_asignacion_personal.sql'), 'utf8');
 const SQL_ETAPAS = fs.readFileSync(path.join(RAIZ_REPO, 'supabase', 'migrations', '0012_etapas_personal.sql'), 'utf8');
+const SQL_HORARIOS = fs.readFileSync(path.join(RAIZ_REPO, 'packages', 'db', 'supabase', 'migrations', '20261130120000_horarios_por_actividad_en_eventos.sql'), 'utf8');
 
 /** Esquema real + migraciones de la historia de usuario 2 (0011 y 0012). */
 async function migrar(pg: PGlite): Promise<void> {
     await pg.exec(SQL_ESQUEMA);
     await pg.exec(SQL_MIGRACION);
     await pg.exec(SQL_ETAPAS);
+    await pg.exec(SQL_HORARIOS);
 }
 
 // ---------------------------------------------------------------------------------------------
