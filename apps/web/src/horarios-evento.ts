@@ -21,21 +21,22 @@ import { ETAPA_INFO, ETAPAS, type ConsultaPersonal, type Etapa, type EventoDto, 
 import {
     a12Horas,
     actividadesDistintas,
-    aMinutos,
     cambiarFin,
     cambiarInicio,
     contarAsignadas,
     de12Horas,
     duracion,
-    estadoDeActividad,
     evaluarGuardado,
     fechaDeFin,
     formatearDuracion,
     formatearFechaMedia,
     formatearHora12,
+    horarioGuardado,
+    horariosConBorrador,
     mismoHorario,
     mismoParaTodas,
     problemaDelHorario,
+    resumirActividad,
     terminaAlDiaSiguiente,
     type Horario,
     type HorariosPorActividad,
@@ -96,7 +97,6 @@ let borradorGuardadoEn: string | null = null;
 let generacion = 0;
 
 const $ = <T extends HTMLElement>(id: string): T | null => document.getElementById(id) as T | null;
-const referenciaDe = (e: EventoDto): Horario => ({ inicio: aMinutos(e.horaInicio), fin: aMinutos(e.horaFin) });
 /** Actividades con horas cambiadas que todavía no se aplicaron con "Actualizar horario". */
 const sinAplicar = (): Etapa[] => actividadesDistintas(edicion, asignados);
 const hayCambios = (): boolean => sinAplicar().length > 0 || ETAPAS.some((e) => !mismoHorario(asignados[e], guardado));
@@ -332,20 +332,17 @@ function pintarFormulario(soloLectura: boolean): void {
 function pintarTabla(): void {
     const fecha = evento?.fecha ?? null;
     const filas = ETAPAS.map((etapa) => {
-        const h = asignados[etapa];
         const { nombre, icono } = ETAPA_INFO[etapa];
-        const asignado = estadoDeActividad(h) === 'asignado';
-        // Sin horario completo, la fila no muestra horas sueltas: todo queda en guion.
-        const minutos = asignado ? duracion(h) : null;
+        const fila = resumirActividad(asignados[etapa], fecha);
         return `
             <tr role="row">
                 <th scope="row" role="rowheader">
                     <span class="hor-tabla-actividad"><i class="fa-solid ${icono}" aria-hidden="true"></i> ${nombre}</span>
                 </th>
-                <td role="cell" class="hor-celda-dato" data-etiqueta="Inicio">${htmlMomento(fecha, asignado ? h.inicio : null)}</td>
-                <td role="cell" class="hor-celda-dato" data-etiqueta="Finalización">${htmlMomento(fecha && asignado ? fechaDeFin(fecha, h) : null, asignado ? h.fin : null)}</td>
-                <td role="cell" class="hor-celda-dato" data-etiqueta="Duración">${minutos === null ? HTML_GUION : esc(formatearDuracion(minutos))}</td>
-                <td role="cell" class="hor-celda-estado">${asignado
+                <td role="cell" class="hor-celda-dato" data-etiqueta="Inicio">${htmlMomento(fecha, fila.inicio)}</td>
+                <td role="cell" class="hor-celda-dato" data-etiqueta="Finalización">${htmlMomento(fila.fechaFin, fila.fin)}</td>
+                <td role="cell" class="hor-celda-dato" data-etiqueta="Duración">${fila.duracion === null ? HTML_GUION : esc(formatearDuracion(fila.duracion))}</td>
+                <td role="cell" class="hor-celda-estado">${fila.asignado
                     ? '<span class="hor-estado-actividad asignado"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Asignado</span>'
                     : '<span class="hor-estado-actividad"><i class="fa-solid fa-circle-minus" aria-hidden="true"></i> Sin asignar</span>'}</td>
             </tr>`;
@@ -424,13 +421,9 @@ function pintarAviso(): void {
 /** Arranca el formulario con el horario del evento o, si lo hay, con el borrador guardado. */
 function iniciarFormulario(e: EventoDto): void {
     evento = e;
-    guardado = referenciaDe(e);
+    guardado = horarioGuardado(e);
     const borrador = e.fecha ? leerBorradorHorario(eventoId, e.fecha) : null;
-    asignados = mismoParaTodas(guardado);
-    for (const etapa of ETAPAS) {
-        const delBorrador = borrador?.horarios[etapa];
-        if (delBorrador) asignados[etapa] = { ...delBorrador };
-    }
+    asignados = horariosConBorrador(guardado, borrador?.horarios);
     edicion = { ...asignados };
     activa = ETAPAS[0];
     marcarFaltantes = false;
@@ -446,7 +439,7 @@ function iniciarFormulario(e: EventoDto): void {
 function aplicarEvento(e: EventoDto, reiniciar: boolean): void {
     const limpio = !hayCambios();
     evento = e;
-    guardado = referenciaDe(e);
+    guardado = horarioGuardado(e);
     if (reiniciar || limpio) {
         asignados = mismoParaTodas(guardado);
         edicion = { ...asignados };

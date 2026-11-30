@@ -131,6 +131,44 @@ export type EstadoAsignacion = 'asignado' | 'sin-asignar';
 
 export const estadoDeActividad = (h: Horario): EstadoAsignacion => (horarioRegistrado(h) ? 'asignado' : 'sin-asignar');
 
+/** Horario que el evento tiene guardado en el servidor (su hora de inicio y events.hora_fin). */
+export const horarioGuardado = (e: { horaInicio: string | null; horaFin: string | null }): Horario => ({
+    inicio: aMinutos(e.horaInicio),
+    fin: aMinutos(e.horaFin)
+});
+
+/**
+ * Horario de cada actividad: el guardado del evento para las tres, salvo las que el borrador
+ * (shared/borradorHorario.ts) cambia por otro. Es lo que muestran la pestaña Horarios, el Resumen y
+ * el detalle del evento, para que los tres coincidan.
+ */
+export function horariosConBorrador(guardado: Horario, borrador: Partial<Record<Etapa, Horario>> | undefined): HorariosPorActividad {
+    const horarios = mismoParaTodas(guardado);
+    for (const etapa of ETAPAS) {
+        const delBorrador = borrador?.[etapa];
+        if (delBorrador) horarios[etapa] = { ...delBorrador };
+    }
+    return horarios;
+}
+
+/** Lo que se muestra de una actividad en una tabla de horarios; sin horario completo todo queda en null. */
+export interface ResumenActividad {
+    asignado: boolean;
+    inicio: number | null;
+    fin: number | null;
+    /** Minutos entre el inicio y el fin, también cuando pasan la medianoche. */
+    duracion: number | null;
+    /** Fecha en que termina (la del evento o la del día siguiente); null sin fecha o sin horario. */
+    fechaFin: string | null;
+}
+
+/** Sin horario completo la fila no muestra horas sueltas: así ninguna tabla enseña un intervalo a medias. */
+export function resumirActividad(h: Horario, fecha: string | null): ResumenActividad {
+    const minutos = duracion(h);
+    if (minutos === null) return { asignado: false, inicio: null, fin: null, duracion: null, fechaFin: null };
+    return { asignado: true, inicio: h.inicio, fin: h.fin, duracion: minutos, fechaFin: fecha ? fechaDeFin(fecha, h) : null };
+}
+
 /** Cuántas actividades tienen su horario asignado (el contador "2 de 3 asignados"). */
 export const contarAsignadas = (horarios: HorariosPorActividad): number => ETAPAS.filter((e) => horarioRegistrado(horarios[e])).length;
 

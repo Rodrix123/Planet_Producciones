@@ -6,7 +6,7 @@
 // guardar el horario en el servidor o al descartarlo.
 
 import { ETAPAS, type Etapa } from './etapasPersonal';
-import { MINUTOS_DIA, type Horario } from './horarioEvento';
+import { horarioGuardado, horariosConBorrador, MINUTOS_DIA, type Horario, type HorariosPorActividad } from './horarioEvento';
 
 export interface BorradorHorario {
     /** Fecha del evento cuando se guardó: si el evento cambia de fecha, el borrador ya no sirve. */
@@ -91,6 +91,16 @@ export function borrarBorradorHorario(eventoId: number, almacen = almacenDelNave
     } catch {
         // sin almacenamiento no hay nada que borrar
     }
+}
+
+/** Horario de cada actividad del evento: el guardado, con el borrador del navegador encima si lo hay. */
+export function horariosDelEvento(
+    eventoId: number,
+    evento: { fecha: string | null; horaInicio: string | null; horaFin: string | null },
+    almacen = almacenDelNavegador()
+): HorariosPorActividad {
+    const borrador = evento.fecha ? leerBorradorHorario(eventoId, evento.fecha, almacen) : null;
+    return horariosConBorrador(horarioGuardado(evento), borrador?.horarios);
 }
 
 /** "16 nov. 2026, 10:30 a. m." para el aviso del borrador. */

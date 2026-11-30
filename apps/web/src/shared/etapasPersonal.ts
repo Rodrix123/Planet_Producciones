@@ -135,6 +135,24 @@ export function agruparPorEtapa(asignados: AsignadoDto[]): { porEtapa: Record<Et
     return { porEtapa, sinEtapa };
 }
 
+/** Personas del evento por tipo de contrato; `sin` = quien no está en la nómina. */
+export type ConteoContrato = Record<TipoContrato | 'sin', number>;
+
+/**
+ * Cuántas personas hay de cada tipo de contrato. Cada persona cuenta una sola vez aunque esté en
+ * varias etapas (por eso se cuenta por perfil y no por etapa), y el total es la suma de los tipos.
+ */
+export function contarPorContrato(asignados: AsignadoDto[]): ConteoContrato {
+    const conteo: ConteoContrato = { con_contrato: 0, freelance_fijo: 0, freelance_no_fijo: 0, sin: 0 };
+    const vistos = new Set<string>();
+    for (const a of asignados) {
+        if (vistos.has(a.perfilId)) continue;
+        vistos.add(a.perfilId);
+        conteo[claveContrato(a.tipoContrato)] += 1;
+    }
+    return conteo;
+}
+
 /** Para buscar sin importar mayúsculas ni tildes. */
 export function normalizar(texto: string): string {
     return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();

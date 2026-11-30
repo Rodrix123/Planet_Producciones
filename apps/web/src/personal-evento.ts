@@ -15,12 +15,13 @@ import {
     agruparPorEtapa,
     claveContrato,
     CONTRATO_INFO,
+    contarPorContrato,
     ETAPA_INFO,
     ETAPAS,
     TIPOS_CONTRATO,
     type AsignadoDto,
     type ConsultaPersonal,
-    type TipoContrato
+    type ConteoContrato
 } from './shared/etapasPersonal';
 
 interface EventoResumen {
@@ -35,16 +36,8 @@ const chips = (nombres: string[]): string =>
 const etiquetaPersonas = (n: number): string => (n === 1 ? 'persona' : 'personas');
 
 // ---------- Composición del personal ----------
-type Conteo = Record<TipoContrato | 'sin', number>;
-
-/** Cada persona asignada cuenta una sola vez, aunque esté en varias etapas. */
-function contar(asignados: AsignadoDto[]): Conteo {
-    const conteo: Conteo = { con_contrato: 0, freelance_fijo: 0, freelance_no_fijo: 0, sin: 0 };
-    for (const a of asignados) conteo[claveContrato(a.tipoContrato)] += 1;
-    return conteo;
-}
-
-function htmlTipo(clave: TipoContrato | 'sin', valor: number | null): string {
+// Cada persona cuenta una sola vez, aunque esté en varias etapas (contarPorContrato).
+function htmlTipo(clave: keyof ConteoContrato, valor: number | null): string {
     const info = CONTRATO_INFO[clave];
     return `
         <li class="composicion-tipo ${info.clase}">
@@ -57,7 +50,7 @@ function htmlTipo(clave: TipoContrato | 'sin', valor: number | null): string {
 }
 
 /** `conteo` null = todavía cargando (solo se sabe el total por los nombres). */
-function htmlComposicion(conteo: Conteo | null, total: number): string {
+function htmlComposicion(conteo: ConteoContrato | null, total: number): string {
     const tipos = TIPOS_CONTRATO.map((t) => htmlTipo(t.valor, conteo ? conteo[t.valor] : null));
     // Quien no está en la nómina no tiene tipo: se muestra aparte para que las cifras cuadren con el total.
     if (conteo && conteo.sin > 0) tipos.push(htmlTipo('sin', conteo.sin));
@@ -168,7 +161,7 @@ export async function hidratarBloquePersonal(raiz: HTMLElement): Promise<Consult
         bloque.querySelector('[data-personal-total]')!.textContent = String(total);
         bloque.querySelector('[data-personal-contenido]')!.innerHTML = htmlEtapas(datos);
         if (composicion) {
-            composicion.innerHTML = htmlComposicion(contar(datos.asignados), total);
+            composicion.innerHTML = htmlComposicion(contarPorContrato(datos.asignados), total);
             composicion.removeAttribute('aria-busy');
         }
         return datos;
