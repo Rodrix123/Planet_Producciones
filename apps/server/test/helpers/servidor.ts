@@ -243,7 +243,7 @@ export const cotizar = (cuerpo: unknown) => api('POST', '/api/cotizaciones', cue
 
 export function pedido(nombre: string, correo: string, extra: Record<string, unknown> = {}) {
     return {
-        cliente: { nombre, correo, telefono: '3000000000' },
+        cliente: { nombre, correo, telefono: '3000000000', documento: '1012345678' },
         items: [{ variantId: PISO_3X3, cantidad: 1 }],
         ...extra
     };

@@ -17,7 +17,7 @@ import {
 } from '../src/cotizacionEntrada';
 
 const base = () => ({
-    cliente: { nombre: 'Ana Pérez', correo: 'ana@correo.com', telefono: '3001234567' },
+    cliente: { nombre: 'Ana Pérez', correo: 'ana@correo.com', telefono: '3001234567', documento: '1012345678' },
     items: [{ variantId: 1, cantidad: 1 }]
 });
 
@@ -159,8 +159,8 @@ describe('normalizarItems', () => {
 
 describe('normalizarCotizacion: datos del cliente', () => {
     it('acepta una cotización mínima válida y la devuelve normalizada', () => {
-        const d = ok({ cliente: { nombre: '  Ana   Pérez ', correo: '  ANA@Correo.COM ', telefono: ' 300 123 4567 ' }, items: [{ variantId: 2, cantidad: 3 }] });
-        assert.deepEqual(d.cliente, { nombre: 'Ana Pérez', correo: 'ana@correo.com', telefono: '300 123 4567', documento: null });
+        const d = ok({ cliente: { nombre: '  Ana   Pérez ', correo: '  ANA@Correo.COM ', telefono: ' 300 123 4567 ', documento: ' 1012345678 ' }, items: [{ variantId: 2, cantidad: 3 }] });
+        assert.deepEqual(d.cliente, { nombre: 'Ana Pérez', correo: 'ana@correo.com', telefono: '300 123 4567', documento: '1012345678' });
         assert.deepEqual(d.items, [{ variantId: 2, cantidad: 3, nota: undefined }]);
     });
     it('rechaza cuerpos que no son objeto', () => {
@@ -223,14 +223,15 @@ describe('normalizarCotizacion: datos del cliente', () => {
             assert.match(error(b), /documento no es válido/, documento);
         }
     });
-    it('frontera del documento: 50 sí, 51 no; vacío se guarda como nulo', () => {
+    it('frontera del documento: 50 sí, 51 no; vacío o ausente se rechaza', () => {
         // 20 números (el máximo del formato) escritos con puntos hasta completar los 50 caracteres.
         const b = { ...base(), cliente: { ...base().cliente, documento: '1'.repeat(20) + '.'.repeat(LIMITES.documento - 20) } };
         assert.equal(ok(b).cliente.documento?.length, 50);
         b.cliente.documento = '1'.repeat(LIMITES.documento + 1);
         assert.match(error(b), /documento es demasiado largo/);
-        b.cliente.documento = '   ';
-        assert.equal(ok(b).cliente.documento, null);
+        for (const vacio of ['   ', '', undefined]) {
+            assert.match(error({ ...base(), cliente: { ...base().cliente, documento: vacio } }), /Faltan los datos de contacto/);
+        }
     });
     it('rechaza un correo con mala forma', () => {
         const b = base();

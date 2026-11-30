@@ -24,7 +24,7 @@ export interface ExtraEntrada {
 }
 
 export interface CotizacionEntrada {
-    cliente: { nombre: string; correo: string; telefono: string; documento: string | null };
+    cliente: { nombre: string; correo: string; telefono: string; documento: string };
     tipoEvento: string | null;
     venueId: number | null;
     venueNombreManual: string | null;
@@ -166,16 +166,16 @@ export function normalizarCotizacion(body: unknown): ResultadoEntrada {
     const nombre = capitalizarNombre(limpiarTexto(c.nombre));
     const correo = limpiarTexto(c.correo).toLowerCase();
     const telefono = limpiarTexto(c.telefono);
-    if (!nombre || !correo || !telefono) {
+    const documento = limpiarTexto(c.documento);
+    if (!nombre || !correo || !telefono || !documento) {
         return { ok: false, message: 'Faltan los datos de contacto del cliente' };
     }
     if (nombre.length > LIMITES.nombre) return { ok: false, message: `El nombre es demasiado largo (máximo ${LIMITES.nombre} caracteres)` };
     if (!esCorreoValido(correo)) return { ok: false, message: 'El correo no es válido' };
     if (telefono.length > LIMITES.telefono) return { ok: false, message: `El teléfono es demasiado largo (máximo ${LIMITES.telefono} caracteres)` };
     if (!esTelefonoValido(telefono)) return { ok: false, message: MENSAJE_TELEFONO };
-    const documento = limpiarTexto(c.documento);
     if (documento.length > LIMITES.documento) return { ok: false, message: `El documento es demasiado largo (máximo ${LIMITES.documento} caracteres)` };
-    if (documento && !esDocumentoValido(documento)) return { ok: false, message: MENSAJE_DOCUMENTO };
+    if (!esDocumentoValido(documento)) return { ok: false, message: MENSAJE_DOCUMENTO };
 
     const tipoEvento = limpiarTexto(b.tipoEvento);
     if (tipoEvento.length > LIMITES.tipoEvento) return { ok: false, message: 'El tipo de evento es demasiado largo' };
@@ -200,7 +200,7 @@ export function normalizarCotizacion(body: unknown): ResultadoEntrada {
     return {
         ok: true,
         datos: {
-            cliente: { nombre, correo, telefono, documento: documento || null },
+            cliente: { nombre, correo, telefono, documento },
             tipoEvento: tipoEvento || null,
             venueId,
             venueNombreManual: venueId ? null : venueNombreManual || null,
