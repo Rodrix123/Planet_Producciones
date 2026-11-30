@@ -35,7 +35,9 @@ export function htmlTablaHorarios(horarios: HorariosPorActividad, clase: string,
                 <td data-etiqueta="Duración">${celda(fila.duracion === null ? null : formatearDuracion(fila.duracion))}</td>
             </tr>`;
     });
+    // El marco deja desplazar la tabla de lado cuando la tarjeta es demasiado angosta, en vez de cortarla.
     return `
+        <div class="tabla-hor-marco">
         <table class="${esc(clase)}" aria-label="${esc(etiqueta)}">
             <thead>
                 <tr>
@@ -46,5 +48,6 @@ export function htmlTablaHorarios(horarios: HorariosPorActividad, clase: string,
                 </tr>
             </thead>
             <tbody>${filas.join('')}</tbody>
-        </table>`;
+        </table>
+        </div>`;
 }
