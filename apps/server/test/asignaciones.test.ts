@@ -262,39 +262,39 @@ describe('Reglas de horario', () => {
         assert.equal(motivoDelEvento({ ...base, horaInicio: null })?.codigo, 'EVENTO_SIN_HORA');
     });
 
-    describe('cierre de la asignación: 12 horas después de que termina el evento', () => {
+    describe('cierre de la asignación: cuando termina el evento (la última actividad)', () => {
         // El ejemplo de la historia de usuario: termina el 12 de noviembre a las 8:00 p. m.
         const evento = { confirmado: true, cancelado: false, fecha: '2026-11-12', horaInicio: '18:00', horaFin: '20:00' };
         const en = (fecha: string, hora: string, segundos = 0) => minutosDesdeEpoca(fecha, hora) + segundos / 60;
         const motivoEn = (ahora: number, datos: Partial<typeof evento> = {}) => motivoDelEvento({ ...evento, ...datos, ahora })?.codigo ?? null;
 
-        it('permite asignar antes, durante y hasta 12 horas después del fin', () => {
+        it('permite asignar antes y durante el evento, hasta el último segundo', () => {
             assert.equal(motivoEn(en('2026-11-10', '09:00')), null); // futuro
             assert.equal(motivoEn(en('2026-11-12', '19:00')), null); // en curso
-            assert.equal(motivoEn(en('2026-11-13', '00:30')), null); // ya cambió el día (antes se bloqueaba aquí)
-            assert.equal(motivoEn(en('2026-11-13', '07:59')), null);
-            assert.equal(motivoEn(en('2026-11-13', '07:59', 59)), null); // 11 h 59 min 59 s después
+            assert.equal(motivoEn(en('2026-11-12', '19:59')), null);
+            assert.equal(motivoEn(en('2026-11-12', '19:59', 59)), null); // 1 segundo antes del fin
         });
 
-        it('bloquea a las 12 horas exactas y después, con un mensaje que lo explica', () => {
-            assert.equal(motivoEn(en('2026-11-13', '08:00')), 'EVENTO_PASADO');
+        it('bloquea desde la hora exacta en que termina y después, con un mensaje que lo explica', () => {
+            assert.equal(motivoEn(en('2026-11-12', '20:00')), 'EVENTO_PASADO');
+            assert.equal(motivoEn(en('2026-11-13', '00:30')), 'EVENTO_PASADO');
             assert.equal(motivoEn(en('2026-11-14', '10:00')), 'EVENTO_PASADO');
-            assert.equal(motivoDelEvento({ ...evento, ahora: en('2026-11-13', '08:00') })?.mensaje,
-                'La asignación de personal está cerrada para este evento: ya pasaron 12 horas desde que terminó.');
+            assert.equal(motivoDelEvento({ ...evento, ahora: en('2026-11-12', '20:00') })?.mensaje,
+                'La asignación de personal está cerrada para este evento: ya terminó.');
         });
 
-        it('usa el fin real: un evento que pasa la medianoche cierra 12 horas después de su fin al día siguiente', () => {
+        it('usa el fin real: un evento que pasa la medianoche cierra a su fin al día siguiente', () => {
             const trasnocho = { horaInicio: '22:00', horaFin: '03:00' }; // termina el 13 a las 3:00 a. m.
-            assert.equal(cierreDeAsignacion('2026-11-12', '22:00', '03:00'), en('2026-11-13', '15:00'));
+            assert.equal(cierreDeAsignacion('2026-11-12', '22:00', '03:00'), en('2026-11-13', '03:00'));
             assert.equal(motivoEn(en('2026-11-13', '01:00'), trasnocho), null); // en curso al día siguiente
-            assert.equal(motivoEn(en('2026-11-13', '14:59'), trasnocho), null);
-            assert.equal(motivoEn(en('2026-11-13', '15:00'), trasnocho), 'EVENTO_PASADO');
+            assert.equal(motivoEn(en('2026-11-13', '02:59'), trasnocho), null);
+            assert.equal(motivoEn(en('2026-11-13', '03:00'), trasnocho), 'EVENTO_PASADO');
         });
 
         it('no se basa solo en la fecha: un evento de la madrugada se cierra el mismo día', () => {
             const madrugada = { horaInicio: '05:00', horaFin: '07:00' };
-            assert.equal(motivoEn(en('2026-11-12', '18:59'), madrugada), null);
-            assert.equal(motivoEn(en('2026-11-12', '19:00'), madrugada), 'EVENTO_PASADO');
+            assert.equal(motivoEn(en('2026-11-12', '06:59'), madrugada), null);
+            assert.equal(motivoEn(en('2026-11-12', '07:00'), madrugada), 'EVENTO_PASADO');
         });
 
         it('sin hora de fin no supone una duración: se puede asignar mientras dure el día del evento', () => {
@@ -309,12 +309,12 @@ describe('Reglas de horario', () => {
 
         it('calcula cuánto falta para el cierre (0 si ya pasó, null sin fecha)', () => {
             const cierre = cierreDeAsignacion('2026-11-12', '18:00', '20:00');
-            assert.equal(msHastaElCierre(cierre, en('2026-11-13', '07:00')), 60 * 60 * 1000);
-            const unSegundo = msHastaElCierre(cierre, en('2026-11-13', '07:59', 59)) as number;
+            assert.equal(msHastaElCierre(cierre, en('2026-11-12', '19:00')), 60 * 60 * 1000);
+            const unSegundo = msHastaElCierre(cierre, en('2026-11-12', '19:59', 59)) as number;
             assert.ok(unSegundo >= 1000 && unSegundo <= 1001, String(unSegundo)); // los segundos son una fracción: ±1 ms
+            assert.equal(msHastaElCierre(cierre, en('2026-11-12', '20:00')), 0);
             assert.equal(msHastaElCierre(cierre, en('2026-11-13', '08:00')), 0);
-            assert.equal(msHastaElCierre(cierre, en('2026-11-14', '08:00')), 0);
-            assert.equal(msHastaElCierre(null, en('2026-11-13', '07:00')), null);
+            assert.equal(msHastaElCierre(null, en('2026-11-12', '19:00')), null);
         });
     });
 
@@ -763,7 +763,7 @@ describe('API de asignación de personal', () => {
     });
 });
 
-describe('API: la asignación se cierra 12 horas después del fin del evento', () => {
+describe('API: la asignación se cierra cuando termina el evento', () => {
     let e: Entorno;
     const ev: Record<string, number> = {};
     const perfil: Record<string, string> = {};
@@ -796,12 +796,11 @@ describe('API: la asignación se cierra 12 horas después del fin del evento', (
         await migrar(pg);
         ev.futuro = await eventoRelativo(pg, 'Futuro', 48, 50);
         ev.enCurso = await eventoRelativo(pg, 'En curso', -1, 2);
-        ev.hace11 = await eventoRelativo(pg, 'Terminó hace 11 horas', -13, -11);
-        ev.hace13 = await eventoRelativo(pg, 'Terminó hace 13 horas', -15, -13);
+        ev.terminado = await eventoRelativo(pg, 'Terminó hace 1 hora', -3, -1);
         perfil.ana = await crearCuenta(pg, 'Ana Torres', 'trabajador', '573000000003');
         perfil.bruno = await crearCuenta(pg, 'Bruno Díaz', 'trabajador', '573000000004');
-        // Bruno trabajó en el desmonte del evento que terminó hace 13 horas
-        await pg.query(`insert into event_staff (event_id, profile_id, etapas) values ($1, $2, '{desmonte}')`, [ev.hace13, perfil.bruno]);
+        // Bruno trabajó en el desmonte del evento que ya terminó
+        await pg.query(`insert into event_staff (event_id, profile_id, etapas) values ($1, $2, '{desmonte}')`, [ev.terminado, perfil.bruno]);
         e = await levantar(pg);
     });
 
@@ -810,8 +809,8 @@ describe('API: la asignación se cierra 12 horas después del fin del evento', (
         await e.pg.close();
     });
 
-    it('permite asignar a un evento futuro, a uno en curso y a uno que terminó hace menos de 12 horas', async () => {
-        const esperado: [number, number][] = [[ev.futuro, 62 * HORA_MS], [ev.enCurso, 14 * HORA_MS], [ev.hace11, HORA_MS]];
+    it('permite asignar a un evento futuro y a uno en curso', async () => {
+        const esperado: [number, number][] = [[ev.futuro, 50 * HORA_MS], [ev.enCurso, 2 * HORA_MS]];
         for (const [id, falta] of esperado) {
             const { evento } = await pedirEvento(id);
             assert.equal(evento.asignable, true, evento.nombre);
@@ -823,31 +822,31 @@ describe('API: la asignación se cierra 12 horas después del fin del evento', (
         }
     });
 
-    it('pasadas 12 horas no deja asignar ni quitar por la API, y el evento se sigue consultando', async () => {
-        const consulta = await pedirEvento(ev.hace13);
+    it('una vez terminado no deja asignar ni quitar por la API, y el evento se sigue consultando', async () => {
+        const consulta = await pedirEvento(ev.terminado);
         assert.equal(consulta.evento.asignable, false);
         assert.equal(consulta.evento.motivo.codigo, 'EVENTO_PASADO');
-        assert.equal(consulta.evento.motivo.mensaje, 'La asignación de personal está cerrada para este evento: ya pasaron 12 horas desde que terminó.');
+        assert.equal(consulta.evento.motivo.mensaje, 'La asignación de personal está cerrada para este evento: ya terminó.');
         assert.equal(consulta.evento.asignacionCierraEnMs, 0);
         assert.deepEqual(consulta.asignados.map((a: { nombre: string; etapas: string[] }) => [a.nombre, a.etapas]), [['Bruno Díaz', ['desmonte']]]);
-        assert.equal((await e.pedir('GET', `/api/eventos/${ev.hace13}/personal`)).status, 200);
+        assert.equal((await e.pedir('GET', `/api/eventos/${ev.terminado}/personal`)).status, 200);
 
-        const antes = await e.pg.query('select profile_id::text, etapas from event_staff where event_id = $1', [ev.hace13]);
+        const antes = await e.pg.query('select profile_id::text, etapas from event_staff where event_id = $1', [ev.terminado]);
         const horaFin = consulta.evento.horaFin;
         const intentos: [string, string, unknown?][] = [
-            ['POST', `/api/eventos/${ev.hace13}/personal`, { horaFin, etapa: 'organizacion', personal: [`p:${perfil.ana}`] }],
-            ['POST', `/api/eventos/${ev.hace13}/personal`, { horaFin: horaFin === '23:00' ? '23:30' : '23:00', personal: [] }], // solo la hora de fin
-            ['DELETE', `/api/eventos/${ev.hace13}/personal/${perfil.bruno}`],
-            ['DELETE', `/api/eventos/${ev.hace13}/personal/${perfil.bruno}?etapa=desmonte`]
+            ['POST', `/api/eventos/${ev.terminado}/personal`, { horaFin, etapa: 'organizacion', personal: [`p:${perfil.ana}`] }],
+            ['POST', `/api/eventos/${ev.terminado}/personal`, { horaFin: horaFin === '23:00' ? '23:30' : '23:00', personal: [] }], // solo la hora de fin
+            ['DELETE', `/api/eventos/${ev.terminado}/personal/${perfil.bruno}`],
+            ['DELETE', `/api/eventos/${ev.terminado}/personal/${perfil.bruno}?etapa=desmonte`]
         ];
         for (const [metodo, ruta, cuerpo] of intentos) {
             const r = await e.pedir(metodo, ruta, cuerpo);
             assert.equal(r.status, 409, `${metodo} ${ruta}: ${JSON.stringify(r.json)}`);
             assert.equal(r.json.codigo, 'EVENTO_PASADO');
         }
-        const despues = await e.pg.query('select profile_id::text, etapas from event_staff where event_id = $1', [ev.hace13]);
+        const despues = await e.pg.query('select profile_id::text, etapas from event_staff where event_id = $1', [ev.terminado]);
         assert.deepEqual(despues.rows, antes.rows);
-        assert.equal((await pedirEvento(ev.hace13)).evento.horaFin, horaFin);
+        assert.equal((await pedirEvento(ev.terminado)).evento.horaFin, horaFin);
     });
 });
 

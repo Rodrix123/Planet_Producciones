@@ -79,13 +79,11 @@ export interface DatosDeEvento {
     ahora: number;
 }
 
-/** Horas después del final del evento durante las que todavía se puede asignar personal. */
-export const HORAS_PARA_ASIGNAR_TRAS_EL_FIN = 12;
-
 /**
  * Momento (en minutos, como minutosDesdeEpoca) desde el que el evento ya no admite cambios en su
- * personal: 12 horas después de que termina. Si la hora de fin es menor que la de inicio, el evento
- * termina al día siguiente (ver intervaloDe).
+ * personal: cuando termina. Con horarios por actividad, es el fin de la última actividad (la hora de
+ * fin del evento). Si la hora de fin es menor que la de inicio, el evento termina al día siguiente
+ * (ver intervaloDe).
  *
  * Sin horario completo (falta la hora de fin, que la administradora define al asignar, o la de
  * inicio) no se sabe cuándo termina y no se supone ninguna duración: se mantiene la regla de antes,
@@ -96,7 +94,7 @@ export function cierreDeAsignacion(fecha: string | null, inicio: string | null, 
     if (!fecha || !FECHA.test(fecha)) return null;
     const intervalo = intervaloDe(fecha, inicio, fin);
     return intervalo
-        ? intervalo.hasta + HORAS_PARA_ASIGNAR_TRAS_EL_FIN * 60
+        ? intervalo.hasta
         : minutosDesdeEpoca(fecha, '00:00') + MINUTOS_DIA;
 }
 
@@ -114,8 +112,7 @@ const MENSAJE_EVENTO: Record<CodigoEvento, string> = {
         'El evento no tiene hora de inicio registrada; sin ella no se puede comprobar la disponibilidad del personal.'
 };
 
-const MENSAJE_CERRADO_TRAS_EL_FIN =
-    `La asignación de personal está cerrada para este evento: ya pasaron ${HORAS_PARA_ASIGNAR_TRAS_EL_FIN} horas desde que terminó.`;
+const MENSAJE_CERRADO_TRAS_EL_FIN = 'La asignación de personal está cerrada para este evento: ya terminó.';
 
 /** Por qué el evento no admite asignaciones, o null si las admite. El orden importa: la primera causa. */
 export function motivoDelEvento(evento: DatosDeEvento): { codigo: CodigoEvento; mensaje: string } | null {

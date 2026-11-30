@@ -16,7 +16,7 @@
 //   hora de inicio a la última de finalización de sus actividades (HORA_INICIO_SQL y HORA_FIN_SQL):
 //   con ese tramo se comprueban los choques, el plazo de asignación y la disponibilidad del personal.
 //   Sin ninguna, rige el horario de antes (events.hora_fin) y es el mismo para las tres.
-// - La asignación (y quitar personal) se cierra 12 horas después de que termina el evento, en la
+// - La asignación (y quitar personal) se cierra cuando termina el evento (la última actividad), en la
 //   hora de Colombia (reglas.ts, cierreDeAsignacion); después solo se puede consultar.
 //
 // Las consultas reciben la conexión por parámetro (ver conexion.ts) para poder probarlas con un
@@ -117,8 +117,8 @@ export interface EventoDto {
     asignable: boolean;
     motivo: { codigo: string; mensaje: string } | null;
     /**
-     * Milisegundos que faltan para que se cierre la asignación de personal (12 horas después de que
-     * termina el evento; ver cierreDeAsignacion), medidos con el reloj del servidor. 0 si ya se cerró;
+     * Milisegundos que faltan para que se cierre la asignación de personal (cuando termina
+     * el evento; ver cierreDeAsignacion), medidos con el reloj del servidor. 0 si ya se cerró;
      * null si el evento no tiene fecha. La pantalla lo usa para bloquear "Asignar personal" a tiempo.
      */
     asignacionCierraEnMs: number | null;
