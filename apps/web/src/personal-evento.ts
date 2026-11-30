@@ -1,4 +1,5 @@
-// Personal del detalle de un evento (menú Eventos):
+// Personal y horarios del detalle de un evento (menú Eventos):
+// - "Horarios del evento": la tabla de las tres actividades (Carga, Organización y Desmonte).
 // - "Composición del personal": cuántas personas asignadas hay de cada tipo de contrato y el total
 //   (a la derecha de "Logística y contrato").
 // - El personal dividido por etapa (Carga, Organización, Desmonte) y los que todavía no tienen
@@ -7,10 +8,15 @@
 // El detalle se pinta primero con los nombres que ya trae la lista de eventos y luego se completa
 // con GET /api/eventos/:id/personal?vista=asignados, que trae etapas y tipo de contrato. Como el
 // detalle se vuelve a pintar al asignar o quitar personal, todo se recalcula con los datos reales.
-// Si esa consulta falla (p. ej. falta aplicar una migración), quedan los nombres y un aviso.
+// De la misma consulta salen los horarios de cada actividad (el guardado del evento con el borrador
+// del navegador encima: el mismo que ven las pestañas Horarios y Resumen). Si la consulta falla (p. ej.
+// falta aplicar una migración), quedan los nombres, los horarios en guion y un aviso.
 
 import { api } from './api';
 import { esc } from './shared/panelShell';
+import { horariosDelEvento } from './shared/borradorHorario';
+import { mismoParaTodas } from './shared/horarioEvento';
+import { htmlTablaHorarios } from './shared/tablaHorarios';
 import {
     agruparPorEtapa,
     claveContrato,
@@ -118,25 +124,39 @@ function htmlEtapas(datos: ConsultaPersonal): string {
 }
 
 // ---------- Bloques del detalle ----------
-/**
- * Dos piezas del detalle: la composición (a la derecha de "Logística y contrato") y el personal por
- * etapa (a todo el ancho). `hidratarBloquePersonal` las completa con los datos del servidor.
- */
-export function htmlBloquePersonal(e: EventoResumen): string {
+/** Los tres bloques del detalle se acomodan por separado: cada uno tiene su propio lugar en la vista. */
+const HORARIOS_VACIOS = mismoParaTodas({ inicio: null, fin: null });
+
+/** Horarios del evento: en guion hasta que llega la consulta (o siempre, si el evento no tiene datos que consultar). */
+export function htmlBloqueHorarios(): string {
+    return `
+        <section class="detalle-tarjeta detalle-horarios" aria-labelledby="horariosEventoTitulo">
+            <h3 id="horariosEventoTitulo"><i class="fa-regular fa-clock" aria-hidden="true"></i> Horarios del evento</h3>
+            <div data-horarios-evento>${htmlTablaHorarios(HORARIOS_VACIOS, 'detalle-horarios-tabla', 'Horarios del evento')}</div>
+        </section>`;
+}
+
+/** "Composición del personal": hay que ponerla donde se quiera ver y luego llamar a hidratarBloquePersonal. */
+export function htmlComposicionPersonal(e: EventoResumen): string {
     const total = e.personal.length;
     // Solo se consulta el servidor si puede haber personal (los no confirmados no admiten asignaciones).
+    const conDatos = e.confirmado || total > 0;
+    return conDatos
+        ? `<section class="detalle-composicion" data-personal-composicion aria-labelledby="composicionTitulo" aria-busy="true">
+               ${htmlComposicion(null, total)}
+           </section>`
+        : '';
+}
+
+/** El personal dividido por etapa; `hidratarBloquePersonal` lo completa con los datos del servidor. */
+export function htmlPersonalPorEtapa(e: EventoResumen): string {
+    const total = e.personal.length;
     const conDatos = e.confirmado || total > 0;
     const contenido = total > 0
         ? `${chips(e.personal)}<p class="personal-nota"><i class="fa-solid fa-spinner fa-spin"></i> Cargando etapas...</p>`
         : '<p>Sin personal asignado</p>';
     const nota = e.confirmado ? '' : '<p><small>Solo los eventos confirmados admiten asignar personal.</small></p>';
-    const composicion = conDatos
-        ? `<section class="detalle-composicion" data-personal-composicion aria-labelledby="composicionTitulo" aria-busy="true">
-               ${htmlComposicion(null, total)}
-           </section>`
-        : '';
     return `
-        ${composicion}
         <section class="detalle-bloque detalle-personal"${conDatos ? ` data-personal-evento="${e.id}"` : ''} aria-labelledby="personalTitulo">
             <h3 id="personalTitulo">Personal <span class="personal-total" data-personal-total>${total}</span></h3>
             <div data-personal-contenido>${contenido}</div>
@@ -145,7 +165,7 @@ export function htmlBloquePersonal(e: EventoResumen): string {
 }
 
 /**
- * Completa la composición y el personal por etapa que haya dentro de `raiz` (si los hay). Devuelve lo
+ * Completa los horarios, la composición y el personal por etapa que haya dentro de `raiz` (si los hay). Devuelve lo
  * que respondió el servidor (el detalle lo usa también para el plazo de "Asignar personal"), o null
  * si no hubo consulta, si falló o si mientras tanto se eligió otro evento.
  */
@@ -157,6 +177,8 @@ export async function hidratarBloquePersonal(raiz: HTMLElement): Promise<Consult
     try {
         const datos = await api<ConsultaPersonal>('GET', `/api/eventos/${id}/personal?vista=asignados`);
         if (!bloque.isConnected) return null; // mientras tanto se eligió otro evento
+        const horarios = raiz.querySelector<HTMLElement>('[data-horarios-evento]');
+        if (horarios) horarios.innerHTML = htmlTablaHorarios(horariosDelEvento(Number(id), datos.evento), 'detalle-horarios-tabla', 'Horarios del evento');
         const total = datos.asignados.length;
         bloque.querySelector('[data-personal-total]')!.textContent = String(total);
         bloque.querySelector('[data-personal-contenido]')!.innerHTML = htmlEtapas(datos);

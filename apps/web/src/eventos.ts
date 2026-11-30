@@ -8,7 +8,7 @@ import { api } from './api';
 import { exigirSesion, rutaPanelPorRol, type SesionActual } from './shared/api';
 import { initPanelLayout } from './shared/layout';
 import { abrirPanelEvento } from './panel-evento';
-import { hidratarBloquePersonal, htmlBloquePersonal } from './personal-evento';
+import { hidratarBloquePersonal, htmlBloqueHorarios, htmlComposicionPersonal, htmlPersonalPorEtapa } from './personal-evento';
 import type { ConsultaPersonal } from './shared/etapasPersonal';
 
 // Un evento tal como lo devuelve /api/eventos.
@@ -27,6 +27,7 @@ interface Evento {
     pagoInicial: boolean;
     firmado: boolean;
     contratoEnviadoEn: string | null;
+    actualizadoEn: string | null;
     personal: string[];
     transporte: string | null;
 }
@@ -363,6 +364,24 @@ function bloque(titulo: string, contenido: string): string {
     return `<div class="detalle-bloque"><h3>${titulo}</h3>${contenido}</div>`;
 }
 
+// Dato de la franja de información general: ícono en un recuadro y, al lado, su título y contenido.
+function celdaInfo(icono: string, titulo: string, contenido: string): string {
+    return `
+        <div class="detalle-info-celda">
+            <span class="detalle-info-icono" aria-hidden="true"><i class="${icono}"></i></span>
+            ${bloque(titulo, contenido)}
+        </div>`;
+}
+
+// Tarjeta con título e ícono (detalles del evento, logística y contrato).
+function tarjeta(clase: string, id: string, icono: string, titulo: string, contenido: string): string {
+    return `
+        <section class="detalle-tarjeta ${clase}" aria-labelledby="${id}">
+            <h3 id="${id}"><i class="${icono}" aria-hidden="true"></i> ${titulo}</h3>
+            ${contenido}
+        </section>`;
+}
+
 // Etiqueta de sí/no (confirmado, pago inicial, firmado).
 function badge(activo: boolean, icono: string, texto: string): string {
     return `<span class="badge ${activo ? 'on' : ''}"><i class="fa-solid ${icono}"></i> ${texto}</span>`;
@@ -392,19 +411,30 @@ function htmlDetalle(e: Evento): string {
             </div>
             ${accionPersonal}
         </div>
-        <div class="detalle-grid">
-            ${bloque('Fecha y hora', `<p>${esc(e.fecha ? formatearFechaLarga(e.fecha) : 'Fecha por definir')}</p><p><small>${esc(horaTexto(e))}</small></p>`)}
-            ${bloque('Lugar', `<p>${esc(lugarTexto(e))}</p><p><small>${esc(e.direccion ?? 'Sin dirección')}</small></p>`)}
-            ${bloque('Cliente', cliente)}
-            ${bloque('Cotización', `
+        <div class="detalle-info">
+            ${celdaInfo('fa-regular fa-calendar', 'Fecha y hora', `<p>${esc(e.fecha ? formatearFechaLarga(e.fecha) : 'Fecha por definir')}</p><p><small>${esc(horaTexto(e))}</small></p>`)}
+            ${celdaInfo('fa-solid fa-location-dot', 'Lugar', `<p>${esc(lugarTexto(e))}</p><p><small>${esc(e.direccion ?? 'Sin dirección')}</small></p>`)}
+            ${celdaInfo('fa-regular fa-user', 'Cliente', cliente)}
+            ${celdaInfo('fa-solid fa-coins', 'Cotización', `
                 <p>Total: ${esc(formatearMoneda(e.total))}</p>
                 <p>Pagado: ${esc(formatearMoneda(e.totalPagado))}</p>
                 <p>Saldo: ${esc(formatearMoneda(saldo))}</p>`)}
-            ${bloque('Logística y contrato', `
+        </div>
+        <div class="detalle-fila detalle-fila-datos">
+            ${tarjeta('detalle-detalles', 'detallesEventoTitulo', 'fa-solid fa-circle-info', 'Detalles del evento', `
+                <ul class="detalle-lista">
+                    <li>Tipo: ${esc(nombreTipo(e))}</li>
+                    <li>Última actualización: ${esc(formatearFechaHora(e.actualizadoEn))}</li>
+                </ul>`)}
+            ${htmlBloqueHorarios()}
+        </div>
+        <div class="detalle-fila detalle-fila-logistica">
+            ${tarjeta('detalle-logistica', 'logisticaTitulo', 'fa-solid fa-truck', 'Logística y contrato', `
                 <p>Transporte: ${esc(e.transporte ?? '—')}</p>
                 <p>Contrato enviado: ${esc(formatearFechaHora(e.contratoEnviadoEn))}</p>`)}
-            ${htmlBloquePersonal(e)}
+            ${htmlComposicionPersonal(e)}
         </div>
+        ${htmlPersonalPorEtapa(e)}
         <div class="detalle-acciones">
             <button type="button" class="btn-secundario" data-elementos="${e.id}">
                 <i class="fa-solid fa-boxes-stacked"></i> Ver elementos
