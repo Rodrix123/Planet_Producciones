@@ -6,6 +6,7 @@
 // al mostrarlos se usa primero el del evento y, si falta, el de la cotización.
 
 import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { esDocumentoValido, esTelefonoValido, MENSAJE_DOCUMENTO, MENSAJE_TELEFONO } from "./contacto.js";
 import { capitalizarNombre } from "./nombres.js";
 
 /**
@@ -751,6 +752,8 @@ export async function crearEvento(supabase: SupabaseClient, datos: NuevoEvento):
   if (!EMAIL_RE.test(email)) throw new ErrorEvento("El correo del cliente no es válido.");
   const telefono = texto(datos.cliente?.telefono, 30, "El teléfono del cliente");
   const documento = texto(datos.cliente?.documento, 50, "El documento del cliente");
+  if (telefono && !esTelefonoValido(telefono)) throw new ErrorEvento(MENSAJE_TELEFONO);
+  if (documento && !esDocumentoValido(documento)) throw new ErrorEvento(MENSAJE_DOCUMENTO);
 
   const items = await resolverItems(supabase, datos.items);
   const totalEsperado = Math.round(items.reduce((suma, i) => suma + i.precio * i.cantidad, 0) * 100) / 100;

@@ -6,7 +6,9 @@
 
 import './style.css';
 import { apiFetch, apiUrl } from './shared/api';
+import { fetchConCsrf } from './shared/csrf';
 import { dentroDelMarco } from './shared/marco';
+import { primerErrorDeContacto } from '../../../packages/db/src/contacto';
 import { borrarBorrador, leerBorrador } from './borrador-evento';
 import {
     calcularDesdeCatalogo,
@@ -51,7 +53,8 @@ async function guardarCotizacionReal(
     items: ItemSeleccionado[]
 ): Promise<{ numeroReferencia?: string; nombreCliente?: string; error?: string }> {
     try {
-        const res = await fetch(apiUrl('/api/cotizaciones'), {
+        // Dentro del panel hay sesión, y entonces el servidor exige el token (ver shared/csrf.ts).
+        const res = await fetchConCsrf(apiUrl('/api/cotizaciones'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -496,12 +499,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             : (lugarOpt?.textContent?.trim() || '');
         const transportationId = transportePorCiudad()?.id ?? null;
 
-        // Datos mínimos de contacto; sin ellos la administradora no podría responder.
-        if (!nombre || !correo || !telefono) {
+        // La sección 1 ya los verifica; se repite aquí por si se llegó sin pasar por los pasos. Es la
+        // misma regla del servidor: así se avisa antes de generar un PDF que no quedaría guardado.
+        const errorContacto = primerErrorDeContacto({ nombre, correo, telefono, documento });
+        if (errorContacto) {
             Swal.fire({
                 icon: 'warning',
-                title: 'Faltan datos de contacto',
-                text: 'Completa el nombre, el correo y el WhatsApp de contacto.',
+                title: 'Revisa tus datos',
+                text: errorContacto,
                 confirmButtonColor: '#f97316'
             });
             return;

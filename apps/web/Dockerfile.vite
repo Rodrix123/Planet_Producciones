@@ -2,6 +2,8 @@
 FROM node:20-alpine AS build
 WORKDIR /app
 COPY packages/config ./packages/config
+# Reglas de teléfono y documento que el cotizador comparte con el servidor.
+COPY packages/db/src/contacto.ts ./packages/db/src/contacto.ts
 COPY apps/web/package*.json ./apps/web/
 WORKDIR /app/apps/web
 RUN npm install

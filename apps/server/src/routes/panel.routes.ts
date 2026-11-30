@@ -3,13 +3,14 @@
 import { Router } from 'express';
 import { pool } from '../db';
 import { requireAuth } from '../auth';
+import { limitePanel } from '../limitador';
 import { asyncHandler } from '../asyncHandler';
 
 export const panelRouter = Router();
 
 // Contadores de "cosas nuevas por revisar" para las señales del menú lateral.
 // Cada rol ve solo los contadores que le aplican.
-panelRouter.get('/contadores', requireAuth, asyncHandler(async (req, res) => {
+panelRouter.get('/contadores', limitePanel, requireAuth, asyncHandler(async (req, res) => {
     const rol = req.usuario!.rol;
 
     if (rol === 'administrador') {

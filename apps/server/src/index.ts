@@ -9,6 +9,8 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import compression from 'compression';
 import { pool } from './db';
+import { configurarCuentas, cuentasDeLaBase } from './cuentaSesion';
+import { protegerCsrf } from './csrf';
 import { authRouter } from './routes/auth.routes';
 import { cotizacionesRouter } from './routes/cotizaciones.routes';
 import { empleadosRouter } from './routes/empleados.routes';
@@ -56,11 +58,16 @@ app.use(cors({ origin: process.env.WEB_ORIGIN || 'http://localhost:5173', creden
 app.use(compression());
 app.use(express.json());
 app.use(cookieParser());
+// Quien tiene sesión debe demostrar que la petición sale de nuestra web antes de modificar algo.
+app.use(protegerCsrf);
 // Archivos públicos del servidor (logo).
 app.use(express.static(CARPETA_ASSETS));
 // Sirve el frontend compilado (apps/web/dist) para abrir la app en http://localhost:PORT
 // Sirve el frontend compilado (apps/web/dist) para abrir la app completa desde el servidor.
 app.use(express.static(CARPETA_WEB));
+
+// En cada petición con sesión se comprueba que la cuenta siga existiendo y cuál es su rol.
+configurarCuentas(cuentasDeLaBase(pool));
 
 // Cada módulo de la aplicación tiene su archivo en routes/.
 app.use('/api/auth', authRouter);

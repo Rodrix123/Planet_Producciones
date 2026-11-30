@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { listarPagos, registrarPago, ErrorPago } from '@my-app/db/pagos';
 import { supabaseAdmin as clienteAdmin } from '../supabaseAdmin';
 import { requireAuth, requireRole } from '../auth';
+import { limitePanel } from '../limitador';
 import { asyncHandler } from '../asyncHandler';
 
 export const pagosRouter = Router();
@@ -12,7 +13,7 @@ const supabaseAdmin = clienteAdmin as unknown as Parameters<typeof listarPagos>[
 
 // Menú "Pagos" de la administradora: registro manual de pagos de eventos confirmados
 // (sin pasarela en línea). Las queries viven en packages/db/src/pagos.ts.
-pagosRouter.use(requireAuth, requireRole('administrador'));
+pagosRouter.use(limitePanel, requireAuth, requireRole('administrador'));
 
 // Traduce los errores de negocio de packages/db a respuestas HTTP.
 function conPagos(operacion: () => Promise<unknown>, status = 200) {

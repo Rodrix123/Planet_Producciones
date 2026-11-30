@@ -30,6 +30,7 @@ import {
     normalizarCelular,
     seSolapan
 } from '../src/asignaciones/reglas';
+import { configurarCuentas } from '../src/cuentaSesion';
 
 const RAIZ_REPO = path.resolve(__dirname, '..', '..', '..');
 const SQL_ESQUEMA = fs.readFileSync(path.join(__dirname, 'fixtures', 'esquema_asignacion.sql'), 'utf8');
@@ -107,8 +108,18 @@ function cuentasSimuladas(pg: PGlite): CuentasDePrueba {
     };
 }
 
+// Una cuenta vigente por rol.
+const IDS: Record<string, string> = {
+    administrador: '00000000-0000-4000-8000-000000000001',
+    secretaria: '00000000-0000-4000-8000-000000000002'
+};
+configurarCuentas(async (id) => {
+    const rol = Object.keys(IDS).find((r) => IDS[r] === id);
+    return rol ? { rol, nombre: 'Prueba', correo: 'prueba@ejemplo.test', debeCambiarPassword: false } : null;
+});
+
 const cookieDe = (rol: string): string =>
-    `pp_session=${jwt.sign({ id: '00000000-0000-4000-8000-000000000001', rol, nombre: 'Prueba', correo: 'prueba@ejemplo.test', debeCambiarPassword: false }, JWT_SECRET)}`;
+    `pp_session=${jwt.sign({ id: IDS[rol], rol, nombre: 'Prueba', correo: 'prueba@ejemplo.test', debeCambiarPassword: false }, JWT_SECRET)}`;
 const COOKIE_ADMIN = cookieDe('administrador');
 
 interface Respuesta {
@@ -131,7 +142,9 @@ async function levantar(pg: PGlite): Promise<Entorno> {
     const cuentas = cuentasSimuladas(pg);
     const app = express();
     app.use(express.json());
+    const { protegerCsrf, tokenCsrf } = await import('../src/csrf');
     app.use(cookieParser());
+    app.use(protegerCsrf);
     app.use('/api/eventos/:eventoId/personal', crearAsignacionesRouter(baseDePglite(pg), cuentas));
     app.use((err: Error, _req: unknown, res: { status(n: number): { json(o: unknown): void } }, _next: unknown) => {
         res.status(500).json({ status: 'error', message: err.message });
@@ -145,9 +158,10 @@ async function levantar(pg: PGlite): Promise<Entorno> {
         cuentas,
         server,
         async pedir(metodo, ruta, cuerpo, cookie = COOKIE_ADMIN) {
+            const token = cookie ? tokenCsrf(cookie.slice(cookie.indexOf('=') + 1)) : '';
             const r = await fetch(base + ruta, {
                 method: metodo,
-                headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+                headers: { 'content-type': 'application/json', ...(cookie ? { cookie: `${cookie}; pp_csrf=${token}`, 'x-csrf-token': token } : {}) },
                 body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo)
             });
             return { status: r.status, json: await r.json() };
