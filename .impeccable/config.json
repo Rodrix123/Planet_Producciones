@@ -38,6 +38,15 @@
         ],
         "createdAt": "2026-11-28T13:47:24.673Z",
         "reason": "Claude (agent) judged false positive: detector reads the HTML without the CSS imported from cambiar-password.ts and reports 16px for body/h1/h2, same on main; real sizes are h2 1.3rem vs body 0.82rem (1.59x)"
+      },
+      {
+        "rule": "layout-transition",
+        "value": "*",
+        "files": [
+          "apps/web/src/shared/panelRail.css"
+        ],
+        "createdAt": "2026-11-30T00:42:06.732Z",
+        "reason": "Decidido por Claude: el usuario pidio (29-nov-2026) un boton + que se extienda al pasar el cursor para decir 'agregar nueva cotizacion'; la transicion de max-width y padding de .btn-expandible span es ese efecto y ocurre dentro de un boton con posicion absoluta, sin mover el resto de la pagina."
       }
     ]
   }

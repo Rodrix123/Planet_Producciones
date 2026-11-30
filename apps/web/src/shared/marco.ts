@@ -10,6 +10,8 @@ const NOMBRE_MARCO = 'panel-contenido';
 // Páginas que se ven dentro del marco (archivo sin ".html") y la sección del menú a la que pertenecen.
 const SECCIONES = new Map<string, string>([
     ['cotizaciones', 'cotizaciones'],
+    // El cotizador de la web pública, abierto desde el "+" de Cotizaciones para crear una nueva.
+    ['cotizador', 'cotizaciones'],
     ['eventos-proceso', 'eventos-proceso'],
     ['eventos', 'eventos'],
     ['pagos', 'pagos'],
