@@ -16,6 +16,7 @@ import { Router } from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { asyncHandler } from '../asyncHandler';
 import { requireAuth, requireRole } from '../auth';
+import { limitePanel } from '../limitador';
 import type { BaseDeDatos } from './conexion';
 import { asignarPersonal, consultarPersonal, ErrorAsignacion, quitarAsignacion, type CuentasDePersonal } from './servicio';
 
@@ -64,7 +65,7 @@ function manejarErrores(err: unknown, _req: Request, res: Response, next: NextFu
 export function crearAsignacionesRouter(db: BaseDeDatos, cuentas: CuentasDePersonal): Router {
     // mergeParams: el :eventoId está en la ruta donde se monta este router
     const router = Router({ mergeParams: true });
-    router.use(requireAuth, requireRole('administrador'));
+    router.use(limitePanel, requireAuth, requireRole('administrador'));
 
     router.get('/', asyncHandler(async (req, res) => {
         const soloAsignados = req.query.vista === 'asignados';

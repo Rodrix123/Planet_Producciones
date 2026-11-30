@@ -3,6 +3,7 @@
 import { Router } from 'express';
 import { pool } from '../db';
 import { requireAuth, requireRole } from '../auth';
+import { limitePanel } from '../limitador';
 import { asyncHandler } from '../asyncHandler';
 
 export const inventarioRouter = Router();
@@ -10,7 +11,7 @@ export const inventarioRouter = Router();
 // Solo lectura: Maritza y Andrés consultan el inventario en 4 niveles
 // (tipo -> elemento -> variante -> unidad física) a partir de inventory,
 // inventory_variants y stock. No se crea/edita nada acá.
-inventarioRouter.get('/', requireAuth, requireRole('administrador', 'jefe_logistica'), asyncHandler(async (_req, res) => {
+inventarioRouter.get('/', limitePanel, requireAuth, requireRole('administrador', 'jefe_logistica'), asyncHandler(async (_req, res) => {
     // Consultas independientes: van en paralelo para esperar una sola vez a la base.
     const [elementos, variantes, unidades, tramosBase, restriccionEstado] = await Promise.all([
         pool.query<{ id: number; name: string; type: string }>('select id, name, type from inventory order by id'),

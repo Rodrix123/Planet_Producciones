@@ -5,6 +5,7 @@
 import { Router } from 'express';
 import { pool } from '../db';
 import { requireAuth, requireRole } from '../auth';
+import { limitePanel } from '../limitador';
 import { asyncHandler } from '../asyncHandler';
 
 // Tipos de contrato que maneja la empresa; la base solo acepta estos tres valores.
@@ -42,7 +43,7 @@ function mapEmpleado(row: EmpleadoRow) {
 export const empleadosRouter = Router();
 
 // Toda la nómina es solo para la administradora.
-empleadosRouter.use(requireAuth, requireRole('administrador'));
+empleadosRouter.use(limitePanel, requireAuth, requireRole('administrador'));
 
 // Lista solo los empleados activos (el borrado es lógico), en orden alfabético.
 empleadosRouter.get('/', asyncHandler(async (_req, res) => {

@@ -5,7 +5,7 @@ import { Router } from 'express';
 import { pool } from '../db';
 import { requireAuth, requireRole } from '../auth';
 import { asyncHandler } from '../asyncHandler';
-import { limitePqrs } from '../limitador';
+import { limitePqrs, limitePanel } from '../limitador';
 import { esCorreoValido } from '../cotizacionEntrada';
 import { enviarCorreo } from '../mailer';
 
@@ -58,7 +58,7 @@ pqrsRouter.post('/', limitePqrs, asyncHandler(async (req, res) => {
 }));
 
 // De aquí en adelante, solo la secretaria (Mariana).
-pqrsRouter.use(requireAuth, requireRole('secretaria'));
+pqrsRouter.use(limitePanel, requireAuth, requireRole('secretaria'));
 
 // Lista: primero los pendientes de respuesta y luego los respondidos, del más nuevo al más viejo.
 pqrsRouter.get('/', asyncHandler(async (_req, res) => {

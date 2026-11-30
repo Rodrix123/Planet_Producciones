@@ -6,7 +6,7 @@
 import { Router } from 'express';
 import { pool } from '../db';
 import { asyncHandler } from '../asyncHandler';
-import { limiteLogin } from '../limitador';
+import { limiteLogin, limitePanel } from '../limitador';
 import { olvidarCuenta } from '../cuentaSesion';
 import { supabaseAdmin, supabaseAnon } from '../supabaseAdmin';
 import {
@@ -81,14 +81,14 @@ authRouter.post('/logout', (_req, res) => {
 });
 
 // Datos de la sesión actual. El frontend lo usa para saber el rol y si debe cambiar la contraseña.
-authRouter.get('/me', requireAuth, (req, res) => {
+authRouter.get('/me', limitePanel, requireAuth, (req, res) => {
     const u = req.usuario!;
     res.json({ nombre: u.nombre, correo: u.correo, rol: u.rol, debeCambiarPassword: u.debeCambiarPassword });
 });
 
 // Cambio de contraseña de quien tiene la sesión abierta. Pide la contraseña actual y exige al
 // menos 8 caracteres en la nueva.
-authRouter.put('/cambiar-password', requireAuth, asyncHandler(async (req, res) => {
+authRouter.put('/cambiar-password', limitePanel, requireAuth, asyncHandler(async (req, res) => {
     const { passwordActual, passwordNueva } = req.body as { passwordActual?: string; passwordNueva?: string };
 
     if (!passwordActual || !passwordNueva) {

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../auth';
+import { limitePanel } from '../limitador';
 import { asyncHandler } from '../asyncHandler';
 import { derivarEstado, type EstadoCotizacion } from '../estadoCotizacion';
 import { numeroReferencia } from '../referencia';
@@ -198,7 +199,7 @@ export async function listarClientesConsulta(db: EjecutorConsultas): Promise<Cli
 /** Panel de consulta de la administradora: solo lectura, no escribe en ninguna tabla. */
 export function crearConsultaRouter(db: EjecutorConsultas): Router {
     const router = Router();
-    router.use(requireAuth, requireRole('administrador'));
+    router.use(limitePanel, requireAuth, requireRole('administrador'));
 
     router.get('/clientes', asyncHandler(async (_req, res) => {
         res.json({ status: 'ok', clientes: await listarClientesConsulta(db) });

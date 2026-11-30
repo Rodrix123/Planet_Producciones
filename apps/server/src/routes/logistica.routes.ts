@@ -4,12 +4,13 @@
 import { Router } from 'express';
 import { pool } from '../db';
 import { requireAuth, requireRole } from '../auth';
+import { limitePanel } from '../limitador';
 import { asyncHandler } from '../asyncHandler';
 import { numeroReferencia } from '../referencia';
 import { generarListaCargaPdfBuffer } from '../pdf/listaCargaPdf';
 
 export const logisticaRouter = Router();
-logisticaRouter.use(requireAuth, requireRole('jefe_logistica'));
+logisticaRouter.use(limitePanel, requireAuth, requireRole('jefe_logistica'));
 
 // Datos del evento que necesita logística (sin precios).
 interface FilaEventoLogistica {

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { pool } from '../db';
 import { requireAuth, requireRole } from '../auth';
+import { limitePanel } from '../limitador';
 import { asyncHandler } from '../asyncHandler';
 import { supabaseAdmin } from '../supabaseAdmin';
 import { olvidarCuenta } from '../cuentaSesion';
@@ -9,7 +10,7 @@ import { olvidarCuenta } from '../cuentaSesion';
 // distinto de /api/empleados, que es la nómina (salario/documento/banco) del personal
 // operativo. Aquí "empleado" = cuenta real de auth.users + su fila en profiles.
 export const cuentasAccesoRouter = Router();
-cuentasAccesoRouter.use(requireAuth, requireRole('administrador'));
+cuentasAccesoRouter.use(limitePanel, requireAuth, requireRole('administrador'));
 
 // Tamaño de página al recorrer los usuarios de Supabase Auth.
 const POR_PAGINA = 200;

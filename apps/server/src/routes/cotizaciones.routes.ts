@@ -20,7 +20,7 @@ import { generarCotizacionPdfBuffer, type ItemCotizacionPdf } from '../pdf/cotiz
 import { esCorreoValido, limpiarTexto, LIMITES, normalizarCotizacion, normalizarExtras, normalizarItems } from '../cotizacionEntrada';
 import { ESTADOS_VALIDOS, derivarEstado, type EstadoCotizacion } from '../estadoCotizacion';
 import { numeroReferencia } from '../referencia';
-import { limiteCotizar } from '../limitador';
+import { limiteCotizar, limitePanel } from '../limitador';
 
 // La secretaria solo puede ver cotizaciones que ya pasaron por "finalizada" en adelante;
 // nunca las que Maritza todavía está revisando.
@@ -349,7 +349,7 @@ cotizacionesRouter.param('id', (_req, res, next, valor) => {
     res.status(404).json({ status: 'error', message: 'Cotización no encontrada' });
 });
 
-cotizacionesRouter.use(requireAuth);
+cotizacionesRouter.use(limitePanel, requireAuth);
 
 // Listado filtrable por estado (?estado=a,b). La secretaria solo recibe los estados que le corresponden.
 cotizacionesRouter.get('/', requireRole('administrador', 'secretaria'), asyncHandler(async (req, res) => {

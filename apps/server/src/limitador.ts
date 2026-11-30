@@ -7,6 +7,7 @@
 // Detrás de nginx o un balanceador, definir TRUST_PROXY=true para que req.ip sea la del visitante y no la del proxy.
 
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 
 interface Opciones {
     /** Cuántas peticiones (o fallos, si `soloFallos`) se permiten en cada ventana. */
@@ -98,4 +99,24 @@ export const limitePqrs = crear({
     maximo: 10,
     ventanaMs: 60 * 60_000,
     mensaje: 'Has enviado muchos mensajes seguidos. Intenta de nuevo en un rato o escríbenos por WhatsApp.'
+});
+
+/** Peticiones por minuto y por IP a las rutas con sesión (todas juntas). */
+export const MAXIMO_PANEL = 300;
+
+// Límite de las rutas con sesión (los paneles). Va ANTES de comprobarla, así también frena a quien
+// insiste con una cookie falsa, y protege la consulta de la cuenta y las demás consultas a la base.
+// Es un tope amplio contra avalanchas: las tres cuentas pueden compartir la IP de la oficina y cada
+// pantalla hace varias peticiones. Usa express-rate-limit, que además reconoce el análisis CodeQL.
+export const limitePanel = rateLimit({
+    windowMs: 60_000,
+    limit: MAXIMO_PANEL,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    // En desarrollo la API escucha en una tubería local y las peticiones llegan sin IP.
+    keyGenerator: (req) => (req.ip ? ipKeyGenerator(req.ip) : 'local'),
+    // Una petición a una dirección que no existe puede pasar por dos módulos y contar dos veces.
+    validate: { singleCount: false },
+    skip: () => process.env.LIMITES_DESACTIVADOS === 'true',
+    message: { status: 'error', message: 'Demasiadas peticiones seguidas. Espera un momento e inténtalo de nuevo.' }
 });
