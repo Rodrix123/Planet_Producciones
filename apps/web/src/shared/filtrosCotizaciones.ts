@@ -1,7 +1,7 @@
 // Filtros de las listas "Cotizaciones" y "En proceso" de la administradora, sin DOM: qué se
-// filtra y cómo se cuenta. barraFiltros.ts lee los controles y cada página pinta el resultado.
+// filtra. barraFiltros.ts lee los controles y cada página pinta el resultado.
 
-import { normalizarTexto, plural } from './consultaDatos';
+import { normalizarTexto } from './consultaDatos';
 
 export interface FiltrosCotizacion {
     texto: string;
@@ -42,9 +42,4 @@ export function filtrarCotizaciones<T extends CotizacionFiltrable>(cotizaciones:
         const texto = normalizarTexto(`${c.clienteNombre} ${c.numeroReferencia} ${c.tipoEvento ?? ''} ${c.lugar ?? ''}`);
         return palabras.every((p) => texto.includes(p));
     });
-}
-
-/** "3 cotizaciones" o, mientras se filtra, "1 de 3 cotizaciones". */
-export function textoConteo(visibles: number, total: number, filtrando: boolean, uno: string, varios: string): string {
-    return filtrando ? `${visibles} de ${plural(total, uno, varios)}` : plural(total, uno, varios);
 }

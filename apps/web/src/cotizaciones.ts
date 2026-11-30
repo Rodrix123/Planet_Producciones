@@ -112,7 +112,7 @@ const OTRO_VALUE = 'otro';
 
 // Las cotizaciones pendientes que llegaron del servidor; los filtros eligen cuáles se ven.
 let pendientes: Cotizacion[] = [];
-const barraFiltros = iniciarBarraFiltros('cotización', 'cotizaciones', renderLista);
+const barraFiltros = iniciarBarraFiltros(renderLista);
 
 /** Rellena el select de Lugar con las sedes de `ciudad` + la opción "Otro". Si
  *  `ciudad` es null (sede manual sin ciudad conocida, guardada antes de este cambio,
@@ -186,7 +186,7 @@ async function cargarLista() {
 // Dibuja las cotizaciones que pasan los filtros; cada tarjeta abre el detalle de la suya.
 function renderLista() {
     const visibles = filtrarCotizaciones(pendientes, barraFiltros.leer());
-    barraFiltros.resumir(visibles.length, pendientes.length);
+    barraFiltros.actualizarLimpiar();
     barraFiltros.mostrar(detalleEl.classList.contains('hidden'));
     listaCotizacionesEl.innerHTML = '';
 

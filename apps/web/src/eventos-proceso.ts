@@ -79,7 +79,7 @@ const ETIQUETA_ESTADO: Record<string, string> = {
 
 // Los eventos en proceso que llegaron del servidor; los filtros eligen cuáles se ven.
 let enProceso: Cotizacion[] = [];
-const barraFiltros = iniciarBarraFiltros('evento', 'eventos', renderLista);
+const barraFiltros = iniciarBarraFiltros(renderLista);
 
 // Trae las cotizaciones finalizadas o con contrato enviado (las que aún no son definitivas).
 async function cargarLista() {
@@ -92,7 +92,7 @@ async function cargarLista() {
 // Dibuja los eventos que pasan los filtros; cada tarjeta indica si falta enviar el contrato o si ya se envió.
 function renderLista() {
     const visibles = filtrarCotizaciones(enProceso, barraFiltros.leer());
-    barraFiltros.resumir(visibles.length, enProceso.length);
+    barraFiltros.actualizarLimpiar();
     barraFiltros.mostrar(detalleEl.classList.contains('hidden'));
     listaEl.innerHTML = '';
     if (visibles.length === 0) {

@@ -8,7 +8,6 @@ import { describe, it } from 'node:test';
 import {
     filtrarCotizaciones,
     hayFiltros,
-    textoConteo,
     type CotizacionFiltrable,
     type FiltrosCotizacion
 } from '../src/shared/filtrosCotizaciones';
@@ -83,12 +82,5 @@ describe('barra de filtros', () => {
         for (const campo of ['texto', 'estado', 'desde', 'hasta'] as const) {
             assert.equal(hayFiltros({ ...SIN_FILTROS, [campo]: 'x' }), true, campo);
         }
-    });
-
-    it('cuenta en singular y plural, y "N de M" mientras se filtra', () => {
-        assert.equal(textoConteo(1, 1, false, 'cotización', 'cotizaciones'), '1 cotización');
-        assert.equal(textoConteo(3, 3, false, 'cotización', 'cotizaciones'), '3 cotizaciones');
-        assert.equal(textoConteo(0, 3, true, 'evento', 'eventos'), '0 de 3 eventos');
-        assert.equal(textoConteo(1, 1, true, 'evento', 'eventos'), '1 de 1 evento');
     });
 });

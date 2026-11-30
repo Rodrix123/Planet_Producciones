@@ -1,21 +1,20 @@
-// Barra de filtros de las listas "Cotizaciones" y "En proceso": lee sus controles, avisa cuando
-// cambian y muestra el contador. El marcado está en el HTML de cada página (ids filtros, fTexto,
-// fEstado, fDesde, fHasta, fLimpiar y conteo) y sus estilos propios, en filtrosLista.css.
+// Barra de filtros de las listas "Cotizaciones" y "En proceso": lee sus controles y avisa cuando
+// cambian. El marcado está en el HTML de cada página (ids filtros, fTexto, fEstado, fDesde,
+// fHasta y fLimpiar) y sus estilos propios, en filtrosLista.css.
 
-import { hayFiltros, textoConteo, type FiltrosCotizacion } from './filtrosCotizaciones';
+import { hayFiltros, type FiltrosCotizacion } from './filtrosCotizaciones';
 
 export interface BarraFiltros {
     leer(): FiltrosCotizacion;
     /** Se ve solo con la lista: no mientras carga ni en el detalle. Los valores se conservan. */
     mostrar(visible: boolean): void;
-    /** Actualiza el contador y deja "Limpiar filtros" solo cuando hay algo que limpiar. */
-    resumir(visibles: number, total: number): void;
+    /** Deja "Limpiar filtros" solo cuando hay algo que limpiar. */
+    actualizarLimpiar(): void;
 }
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-/** `uno` y `varios` nombran lo que cuenta el contador ("cotización", "cotizaciones"). */
-export function iniciarBarraFiltros(uno: string, varios: string, alCambiar: () => void): BarraFiltros {
+export function iniciarBarraFiltros(alCambiar: () => void): BarraFiltros {
     const barra = $('filtros');
     const barraFija = barra.parentElement as HTMLElement;
     const fTexto = $<HTMLInputElement>('fTexto');
@@ -23,7 +22,6 @@ export function iniciarBarraFiltros(uno: string, varios: string, alCambiar: () =
     const fDesde = $<HTMLInputElement>('fDesde');
     const fHasta = $<HTMLInputElement>('fHasta');
     const fLimpiar = $('fLimpiar');
-    const conteo = $('conteo');
 
     const leer = (): FiltrosCotizacion =>
         ({ texto: fTexto.value, estado: fEstado.value, desde: fDesde.value, hasta: fHasta.value });
@@ -62,10 +60,8 @@ export function iniciarBarraFiltros(uno: string, varios: string, alCambiar: () =
         mostrar(visible) {
             barra.hidden = !visible;
         },
-        resumir(visibles, total) {
-            const filtrando = hayFiltros(leer());
-            fLimpiar.hidden = !filtrando;
-            conteo.textContent = textoConteo(visibles, total, filtrando, uno, varios);
+        actualizarLimpiar() {
+            fLimpiar.hidden = !hayFiltros(leer());
         }
     };
 }
