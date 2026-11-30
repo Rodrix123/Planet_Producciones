@@ -165,6 +165,9 @@ export function contarPorContrato(asignados: AsignadoDto[]): ConteoContrato {
     return conteo;
 }
 
+/** Cuántas personas distintas hay: quien está en varias actividades (o llega repetido) cuenta una sola vez. */
+export const contarPersonas = (asignados: readonly AsignadoDto[]): number => new Set(asignados.map((a) => a.perfilId)).size;
+
 /** Para buscar sin importar mayúsculas ni tildes. */
 export function normalizar(texto: string): string {
     return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();

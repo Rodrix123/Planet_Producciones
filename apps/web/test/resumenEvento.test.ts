@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { contarPorContrato, type AsignadoDto } from '../src/shared/etapasPersonal';
+import { contarPersonas, contarPorContrato, type AsignadoDto } from '../src/shared/etapasPersonal';
 import { horariosDeEvento, resumirActividad } from '../src/shared/horarioEvento';
 
 const persona = (perfilId: string, tipoContrato: AsignadoDto['tipoContrato'], etapas: AsignadoDto['etapas'] = ['carga']): AsignadoDto => ({
@@ -71,5 +71,12 @@ describe('contarPorContrato', () => {
 
     it('sin personal todo es cero', () => {
         assert.deepEqual(contarPorContrato([]), { con_contrato: 0, freelance_fijo: 0, freelance_no_fijo: 0, sin: 0 });
+    });
+});
+
+describe('contarPersonas', () => {
+    it('cuenta cada persona una sola vez aunque esté en varias actividades o llegue repetida', () => {
+        assert.equal(contarPersonas([persona('a', 'con_contrato', ['carga', 'organizacion']), persona('b', null), persona('a', 'con_contrato', ['desmonte'])]), 2);
+        assert.equal(contarPersonas([]), 0);
     });
 });
