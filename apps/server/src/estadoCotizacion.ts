@@ -17,3 +17,17 @@ export function derivarEstado(fila: DatosDeEstado): EstadoCotizacion {
     if (fila.contrato_enviado_en) return 'contrato_enviado';
     return 'finalizada';
 }
+
+/**
+ * La misma regla que derivarEstado, escrita en SQL para poder filtrar y paginar por estado en
+ * la base. `q` es el alias de `quote` y `e` el de `events` (unido con left join). Si cambia una,
+ * debe cambiar la otra.
+ */
+export function sqlEstadoDerivado(q = 'q', e = 'e'): string {
+    return `case
+        when ${e}.id is null then ${q}.estado
+        when ${e}.confirmed then 'programada'
+        when ${e}.contrato_enviado_en is not null then 'contrato_enviado'
+        else 'finalizada'
+    end`;
+}

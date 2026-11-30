@@ -1,207 +1,148 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { requireAuth, requireRole } from '../auth';
 import { asyncHandler } from '../asyncHandler';
-import { derivarEstado, type EstadoCotizacion } from '../estadoCotizacion';
-import { numeroReferencia } from '../referencia';
+import { ESTADOS_VALIDOS, type EstadoCotizacion } from '../estadoCotizacion';
+import {
+    ORDENES_REGISTRO,
+    TIPOS_REGISTRO,
+    listarDirectorio,
+    listarRegistros,
+    obtenerPerfil,
+    obtenerRegistro,
+    type ClienteRef,
+    type EjecutorConsultas,
+    type FiltrosDeRegistro,
+    type OrdenRegistros,
+    type PaginaPedida,
+    type TipoRegistro
+} from '../consultaClientes';
 
-/** Lo único que esta ruta necesita de la base. Permite probarla sin tocar la real. */
-export interface EjecutorConsultas {
-    query(sql: string, params?: unknown[]): Promise<{ rows: any[] }>;
+export type {
+    ClienteFicha,
+    EjecutorConsultas,
+    Paginacion,
+    RegistroConsulta,
+    ResumenCliente
+} from '../consultaClientes';
+
+/** Registros por página que se pueden pedir; el directorio y el perfil usan los mismos. */
+export const TAMANOS_DE_PAGINA = [10, 25, 50] as const;
+const POR_PAGINA_DIRECTORIO = 25;
+const POR_PAGINA_REGISTROS = 10;
+
+/** En la URL, el grupo de cotizaciones sin cliente se identifica así en vez de con un número. */
+export const ID_SIN_CLIENTE = 'sin-cliente';
+
+/** Un parámetro mal formado: se responde 400 con este mensaje. */
+class ParametroInvalido extends Error {}
+
+function texto(req: Request, nombre: string): string {
+    const valor = req.query[nombre];
+    if (valor === undefined) return '';
+    if (typeof valor !== 'string') throw new ParametroInvalido(`El parámetro "${nombre}" no es válido.`);
+    return valor.trim();
 }
 
-interface FilaCliente {
-    id: number;
-    name: string;
-    email: string;
-    phone: string | null;
-    documento: string | null;
+function entre<T extends string>(req: Request, nombre: string, opciones: readonly T[], porDefecto: T | null): T | null {
+    const valor = texto(req, nombre);
+    if (valor === '') return porDefecto;
+    if (!opciones.includes(valor as T)) throw new ParametroInvalido(`El parámetro "${nombre}" no es válido.`);
+    return valor as T;
 }
 
-interface FilaRegistro {
-    cotizacion_id: number;
-    total: string;
-    created_at: string;
-    quote_estado: EstadoCotizacion;
-    cliente_id: number | null;
-    tipo_evento: string | null;
-    fecha: string | null;
-    hora: string | null;
-    lugar: string | null;
-    ciudad: string | null;
-    direccion: string | null;
-    transporte_ciudad: string | null;
-    transporte_precio: string | null;
-    event_id: number | null;
-    confirmed: boolean | null;
-    initial_payment: boolean | null;
-    total_paid: string | null;
-    contrato_enviado_en: string | null;
-    contrato_firmado_subido_en: string | null;
-    contrato_firmado_nombre: string | null;
+function fecha(req: Request, nombre: string): string | null {
+    const valor = texto(req, nombre);
+    if (valor === '') return null;
+    const valida = /^\d{4}-\d{2}-\d{2}$/.test(valor) && new Date(`${valor}T00:00:00Z`).toISOString().startsWith(valor);
+    if (!valida) throw new ParametroInvalido(`La fecha "${nombre}" debe tener el formato AAAA-MM-DD.`);
+    return valor;
 }
 
-export interface EventoConsulta {
-    id: number;
-    confirmado: boolean;
-    pagoInicial: boolean;
-    totalPagado: number;
-    contratoEnviadoEn: string | null;
-    contratoFirmadoSubidoEn: string | null;
-    tieneContratoFirmado: boolean;
+function paginaPedida(req: Request, porPaginaPorDefecto: number): PaginaPedida {
+    const pagina = texto(req, 'pagina');
+    const porPagina = texto(req, 'porPagina');
+    const numeroPagina = pagina === '' ? 1 : Number(pagina);
+    const tamano = porPagina === '' ? porPaginaPorDefecto : Number(porPagina);
+    if (!Number.isSafeInteger(numeroPagina) || numeroPagina < 1) throw new ParametroInvalido('La página pedida no es válida.');
+    if (!(TAMANOS_DE_PAGINA as readonly number[]).includes(tamano)) {
+        throw new ParametroInvalido(`Solo se pueden pedir ${TAMANOS_DE_PAGINA.join(', ')} registros por página.`);
+    }
+    return { pagina: numeroPagina, porPagina: tamano };
 }
 
-/** Una cotización y, si ya se convirtió en evento, su evento (events.quote_id es único). */
-export interface RegistroConsulta {
-    cotizacionId: number;
-    numeroReferencia: string;
-    estado: EstadoCotizacion;
-    total: number;
-    creadaEn: string;
-    tipoEvento: string | null;
-    fecha: string | null;
-    hora: string | null;
-    lugar: string | null;
-    ciudad: string | null;
-    direccion: string | null;
-    transporte: { ciudad: string; precio: number } | null;
-    evento: EventoConsulta | null;
-}
-
-export interface ClienteConsulta {
-    /** Nulo solo en el grupo de cotizaciones sin cliente asociado. */
-    id: number | null;
-    nombre: string;
-    correo: string | null;
-    telefono: string | null;
-    documento: string | null;
-    registros: RegistroConsulta[];
-}
-
-const SQL_CLIENTES = 'select id, name, email, phone, documento from users';
-
-// `quote` y `events` guardan las mismas columnas de logística y cualquiera puede estar vacía:
-// cada dato sale del evento y, si falta ahí, de su cotización (ver AGENTS.md). Lo mismo vale
-// para el cliente: la mayoría de eventos tienen events.client_id nulo y solo se pueden
-// asociar a su cliente a través de la cotización.
-//
-// Hora: al finalizar una cotización, POST /:id/finalizar escribe '00:00:00' en events.hour
-// como relleno, así que esa hora no se toma por cierta. Un evento creado de verdad a
-// medianoche la conserva porque crearEvento la guarda también en quote.hour.
-//
-// Los ::text dejan fecha y hora como texto sin importar el driver.
-const SQL_REGISTROS = `
-    select
-        q.id as cotizacion_id,
-        q.total,
-        q.created_at,
-        q.estado as quote_estado,
-        coalesce(e.client_id, q.client_id) as cliente_id,
-        coalesce(nullif(e.event_type, ''), nullif(q.event_type, '')) as tipo_evento,
-        coalesce(e.date, q.date)::text as fecha,
-        coalesce(nullif(e.hour, time '00:00'), q.hour)::text as hora,
-        coalesce(ve.name, nullif(e.venue_nombre_manual, ''), vq.name, nullif(q.venue_nombre_manual, '')) as lugar,
-        coalesce(ve.city, vq.city) as ciudad,
-        coalesce(
-            nullif(e.address, ''), nullif(e.venue_direccion_manual, ''),
-            nullif(q.address, ''), nullif(q.venue_direccion_manual, '')
-        ) as direccion,
-        t.city as transporte_ciudad,
-        t.price as transporte_precio,
-        e.id as event_id,
-        e.confirmed,
-        e.initial_payment,
-        e.total_paid,
-        e.contrato_enviado_en,
-        e.contrato_firmado_subido_en,
-        e.contrato_firmado_nombre
-    from quote q
-    left join events e on e.quote_id = q.id
-    left join venue ve on ve.id = e.venue_id
-    left join venue vq on vq.id = q.venue_id
-    left join transportation t on t.id = coalesce(e.transportation_id, q.transportation_id)
-`;
-
-const ALFABETICO = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
-
-/** Orden cronológico; los que no tienen fecha van al final y, en un mismo día, los sin hora. */
-const claveDeOrden = (r: RegistroConsulta): string => `${r.fecha ?? '9999-99-99'} ${r.hora ?? '99:99:99'}`;
-
-function aRegistro(f: FilaRegistro): RegistroConsulta {
-    const id = Number(f.cotizacion_id);
+function filtrosDeRegistro(req: Request): FiltrosDeRegistro {
     return {
-        cotizacionId: id,
-        numeroReferencia: numeroReferencia(id, f.created_at),
-        estado: derivarEstado(f),
-        total: Number(f.total),
-        creadaEn: f.created_at,
-        tipoEvento: f.tipo_evento,
-        fecha: f.fecha,
-        hora: f.hora,
-        lugar: f.lugar,
-        ciudad: f.ciudad,
-        direccion: f.direccion,
-        transporte: f.transporte_ciudad
-            ? { ciudad: f.transporte_ciudad, precio: Number(f.transporte_precio) }
-            : null,
-        evento: f.event_id === null ? null : {
-            id: Number(f.event_id),
-            confirmado: f.confirmed === true,
-            pagoInicial: f.initial_payment === true,
-            totalPagado: Number(f.total_paid),
-            contratoEnviadoEn: f.contrato_enviado_en,
-            contratoFirmadoSubidoEn: f.contrato_firmado_subido_en,
-            tieneContratoFirmado: !!f.contrato_firmado_nombre
-        }
+        estado: entre<EstadoCotizacion>(req, 'estado', ESTADOS_VALIDOS, null),
+        desde: fecha(req, 'desde'),
+        hasta: fecha(req, 'hasta')
     };
 }
 
-/** Todos los clientes registrados, con o sin cotizaciones, y cada cotización bajo su cliente. */
-function agruparPorCliente(clientes: FilaCliente[], filas: FilaRegistro[]): ClienteConsulta[] {
-    const porId = new Map<number, ClienteConsulta>();
-    for (const c of clientes) {
-        porId.set(Number(c.id), {
-            id: Number(c.id),
-            nombre: c.name,
-            correo: c.email,
-            telefono: c.phone,
-            documento: c.documento,
-            registros: []
-        });
-    }
+const idNumerico = (valor: string | undefined): number | undefined =>
+    valor && /^[1-9]\d{0,15}$/.test(valor) && Number.isSafeInteger(Number(valor)) ? Number(valor) : undefined;
 
-    const sinCliente: RegistroConsulta[] = [];
-    for (const fila of filas) {
-        const cliente = fila.cliente_id === null ? undefined : porId.get(Number(fila.cliente_id));
-        (cliente?.registros ?? sinCliente).push(aRegistro(fila));
-    }
-
-    const resultado = [...porId.values()].sort((a, b) => ALFABETICO.compare(a.nombre, b.nombre));
-    if (sinCliente.length > 0) {
-        resultado.push({
-            id: null,
-            nombre: 'Sin cliente asociado',
-            correo: null,
-            telefono: null,
-            documento: null,
-            registros: sinCliente
-        });
-    }
-    for (const c of resultado) c.registros.sort((a, b) => claveDeOrden(a).localeCompare(claveDeOrden(b)));
-    return resultado;
+/** El id de la ruta: un número de cliente o "sin-cliente". undefined si no es ninguno de los dos. */
+function clienteDeLaRuta(valor: string | undefined): ClienteRef | undefined {
+    return valor === ID_SIN_CLIENTE ? null : idNumerico(valor);
 }
 
-export async function listarClientesConsulta(db: EjecutorConsultas): Promise<ClienteConsulta[]> {
-    const [clientes, registros] = await Promise.all([db.query(SQL_CLIENTES), db.query(SQL_REGISTROS)]);
-    return agruparPorCliente(clientes.rows, registros.rows);
+const NO_ENCONTRADO = { status: 'error', message: 'Cliente no encontrado' };
+
+/** Responde 400 a un parámetro mal formado; cualquier otro error sigue al manejador general. */
+function conParametros(fn: (req: Request, res: Response) => Promise<unknown>) {
+    return asyncHandler(async (req, res) => {
+        try {
+            await fn(req, res);
+        } catch (err) {
+            if (err instanceof ParametroInvalido) return res.status(400).json({ status: 'error', message: err.message });
+            throw err;
+        }
+    });
 }
 
-/** Panel de consulta de la administradora: solo lectura, no escribe en ninguna tabla. */
+/** Directorio de clientes de la administradora: solo lectura, no escribe en ninguna tabla. */
 export function crearConsultaRouter(db: EjecutorConsultas): Router {
     const router = Router();
     router.use(requireAuth, requireRole('administrador'));
 
-    router.get('/clientes', asyncHandler(async (_req, res) => {
-        res.json({ status: 'ok', clientes: await listarClientesConsulta(db) });
+    // Una página de clientes con sus cifras; ?nombre, ?estado, ?desde, ?hasta, ?pagina, ?porPagina.
+    router.get('/clientes', conParametros(async (req, res) => {
+        const filtros = { ...filtrosDeRegistro(req), nombre: texto(req, 'nombre') };
+        const directorio = await listarDirectorio(db, filtros, paginaPedida(req, POR_PAGINA_DIRECTORIO));
+        res.json({ status: 'ok', ...directorio });
+    }));
+
+    // Perfil de un cliente: sus datos y cuántos eventos y cotizaciones sin evento tiene.
+    router.get('/clientes/:id', conParametros(async (req, res) => {
+        const cliente = clienteDeLaRuta(req.params.id);
+        const perfil = cliente === undefined ? null : await obtenerPerfil(db, cliente);
+        if (!perfil) return res.status(404).json(NO_ENCONTRADO);
+        res.json({ status: 'ok', ...perfil });
+    }));
+
+    // Eventos o cotizaciones sin evento del cliente (?tipo), filtrados, ordenados y por páginas.
+    router.get('/clientes/:id/registros', conParametros(async (req, res) => {
+        const cliente = clienteDeLaRuta(req.params.id);
+        if (cliente === undefined) return res.status(404).json(NO_ENCONTRADO);
+        const filtros = {
+            ...filtrosDeRegistro(req),
+            tipo: entre<TipoRegistro>(req, 'tipo', TIPOS_REGISTRO, 'eventos')!,
+            buscar: texto(req, 'buscar'),
+            orden: entre<OrdenRegistros>(req, 'orden', ORDENES_REGISTRO, 'fecha_desc')!
+        };
+        const resultado = await listarRegistros(db, cliente, filtros, paginaPedida(req, POR_PAGINA_REGISTROS));
+        res.json({ status: 'ok', ...resultado });
+    }));
+
+    // Un registro del cliente, para abrir su detalle directamente (p. ej. al recargar la página).
+    router.get('/clientes/:id/registros/:cotizacionId', conParametros(async (req, res) => {
+        const cliente = clienteDeLaRuta(req.params.id);
+        const cotizacionId = idNumerico(req.params.cotizacionId);
+        const registro = cliente === undefined || cotizacionId === undefined
+            ? null
+            : await obtenerRegistro(db, cliente, cotizacionId);
+        if (!registro) return res.status(404).json({ status: 'error', message: 'Cotización no encontrada' });
+        res.json({ status: 'ok', registro });
     }));
 
     return router;
