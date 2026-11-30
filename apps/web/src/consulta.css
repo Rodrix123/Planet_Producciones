@@ -1064,6 +1064,98 @@
 }
 
 /* ---------- Pantallas pequeñas ---------- */
+@media (max-width: 900px) {
+    .perfil-cifras {
+        flex-basis: 100%;
+    }
+
+    .perfil-cifra {
+        flex: 1 1 160px;
+        min-width: 0;
+    }
+
+    /* Con seis columnas la tabla ya no cabe (tabletas en vertical): cada registro pasa a una
+       tarjeta con código y estado arriba, el evento en medio, y fecha y valor abajo; la flecha
+       del detalle queda a la derecha. */
+    .registros-tabla thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
+
+    .registros-tabla,
+    .registros-tabla tbody {
+        display: block;
+    }
+
+    /* Flex con salto de línea: si el estado o el valor no caben junto al código o la fecha,
+       bajan a la línea siguiente en vez de montarse encima. Con tbody en el selector para
+       ganarle a la rejilla de .servicios-tabla tr, que en el móvil viene después. */
+    .registros-tabla tbody tr {
+        position: relative;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.3rem 0.75rem;
+        padding: 0.75rem 2.5rem 0.75rem 0;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .registros-tabla tbody tr:last-child {
+        border-bottom: 0;
+    }
+
+    .registros-tabla td {
+        display: block;
+        padding: 0;
+        border: 0;
+    }
+
+    .registros-tabla tbody tr:hover td {
+        background: none;
+    }
+
+    .registros-codigo {
+        order: 1;
+    }
+
+    .registros-estado {
+        order: 2;
+        margin-left: auto;
+    }
+
+    .registros-tipo {
+        order: 3;
+        flex-basis: 100%;
+    }
+
+    .registros-fecha {
+        order: 4;
+        font-size: 0.82rem;
+    }
+
+    .registros-fecha::before {
+        content: attr(data-etiqueta) ": ";
+        color: var(--text-muted);
+    }
+
+    .registros-tabla .registros-valor {
+        order: 5;
+        margin-left: auto;
+    }
+
+    .registros-tabla .registros-accion {
+        position: absolute;
+        top: 50%;
+        right: 0;
+        width: auto;
+        transform: translateY(-50%);
+    }
+}
+
 @media (max-width: 700px) {
     .consulta-cliente {
         flex-wrap: wrap;
@@ -1099,6 +1191,58 @@
     .consulta-intervalo {
         flex-basis: 100%;
         text-align: center;
+    }
+
+    .perfil-cabecera,
+    .perfil-tarjeta {
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+
+    /* Encabezado compacto: avatar junto al nombre y las dos cifras lado a lado. */
+    .perfil-cabecera {
+        gap: 0.9rem;
+    }
+
+    .perfil-cabecera .perfil-avatar {
+        width: 44px;
+        height: 44px;
+        font-size: 1rem;
+    }
+
+    .perfil-datos {
+        flex: 1 1 0;
+    }
+
+    .perfil-datos h2 {
+        font-size: 1.3rem;
+    }
+
+    .perfil-contacto {
+        font-size: 0.85rem;
+    }
+
+    .perfil-cifras {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.6rem;
+    }
+
+    .perfil-cifra {
+        column-gap: 0.5rem;
+        padding: 0.6rem 0.75rem;
+    }
+
+    .perfil-cifra i {
+        font-size: 1.1rem;
+    }
+
+    .perfil-cifra strong {
+        font-size: 1.2rem;
+    }
+
+    .perfil-cifra span {
+        font-size: 0.75rem;
     }
 
     /* En el móvil el encabezado fijo se compacta: "Volver" y el estado arriba, el evento debajo,
