@@ -6,9 +6,12 @@
 import { esc } from './shared/panelShell';
 import './style.css';
 import './shared/panelRail.css';
+import './shared/filtrosLista.css';
 import { apiFetch, apiUrl, conManejoDeErrores, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
 import { conCarga } from './shared/carga';
+import { iniciarBarraFiltros } from './shared/barraFiltros';
+import { filtrarCotizaciones } from './shared/filtrosCotizaciones';
 
 declare const Swal: any;
 
@@ -74,22 +77,32 @@ const ETIQUETA_ESTADO: Record<string, string> = {
     programada: 'Programado'
 };
 
+// Los eventos en proceso que llegaron del servidor; los filtros eligen cuáles se ven.
+let enProceso: Cotizacion[] = [];
+const barraFiltros = iniciarBarraFiltros(renderLista);
+
 // Trae las cotizaciones finalizadas o con contrato enviado (las que aún no son definitivas).
 async function cargarLista() {
     const res = await apiFetch('/api/cotizaciones?estado=finalizada,contrato_enviado');
-    const cotizaciones = (await res.json()) as Cotizacion[];
-    renderLista(cotizaciones);
+    if (!res.ok) throw new Error(`Respuesta ${res.status}`);
+    enProceso = (await res.json()) as Cotizacion[];
+    renderLista();
 }
 
-// Dibuja la lista; cada tarjeta indica si falta enviar el contrato o si ya se envió.
-function renderLista(cotizaciones: Cotizacion[]) {
+// Dibuja los eventos que pasan los filtros; cada tarjeta indica si falta enviar el contrato o si ya se envió.
+function renderLista() {
+    const visibles = filtrarCotizaciones(enProceso, barraFiltros.leer());
+    barraFiltros.actualizarLimpiar();
+    barraFiltros.mostrar(detalleEl.classList.contains('hidden'));
     listaEl.innerHTML = '';
-    if (cotizaciones.length === 0) {
-        listaEl.innerHTML = `<div class="empty-state"><i class="fa-solid fa-truck-ramp-box" style="font-size:1.5rem; margin-bottom:0.75rem; display:block;"></i>No hay eventos en proceso por ahora.</div>`;
+    if (visibles.length === 0) {
+        listaEl.innerHTML = enProceso.length === 0
+            ? `<div class="empty-state"><i class="fa-solid fa-truck-ramp-box" style="font-size:1.5rem; margin-bottom:0.75rem; display:block;"></i>No hay eventos en proceso por ahora.</div>`
+            : `<div class="empty-state"><i class="fa-solid fa-filter-circle-xmark" style="font-size:1.5rem; margin-bottom:0.75rem; display:block;"></i>Ningún evento coincide con los filtros. Prueba con otra fecha u otro estado, o limpia la búsqueda.</div>`;
         return;
     }
 
-    cotizaciones.forEach((c) => {
+    visibles.forEach((c) => {
         const card = document.createElement('div');
         card.className = 'item-card';
         card.innerHTML = `
@@ -146,6 +159,7 @@ async function abrirDetalle(id: string) {
     renderHistorial(historial);
     renderContrato(cotizacion, contrato);
 
+    barraFiltros.mostrar(false);
     listaEl.classList.add('hidden');
     detalleEl.classList.remove('hidden');
 }
@@ -215,6 +229,7 @@ function renderHistorial(historial: HistorialEntry[]) {
 function volverALista() {
     cotizacionActual = null;
     detalleEl.classList.add('hidden');
+    barraFiltros.mostrar(true);
     listaEl.classList.remove('hidden');
     cargarLista();
 }

@@ -40,6 +40,37 @@
             <div class="menu-cuenta" id="menuCuenta"></div>
         </div>
 
+        <!-- Barra de filtros: queda fija al desplazarse la lista (el título sube con la página) -->
+        <div class="filtros-lista-fijos">
+            <div class="filtros filtros-lista" id="filtros" hidden>
+                <label class="filtro filtro-nombre">
+                    <span><i class="fa-solid fa-magnifying-glass"></i> Buscar</span>
+                    <input type="search" id="fTexto" placeholder="Cliente, referencia, tipo o lugar" autocomplete="off">
+                </label>
+                <label class="filtro">
+                    <span><i class="fa-solid fa-flag"></i> Estado</span>
+                    <select id="fEstado">
+                        <option value="">Todos los estados</option>
+                        <option value="finalizada">Sin contrato enviado</option>
+                        <option value="contrato_enviado">Contrato enviado</option>
+                    </select>
+                </label>
+                <div class="filtro-grupo">
+                    <label class="filtro">
+                        <span><i class="fa-regular fa-calendar"></i> Fecha inicio</span>
+                        <input type="date" id="fDesde">
+                    </label>
+                    <label class="filtro">
+                        <span><i class="fa-regular fa-calendar-minus"></i> Fecha final</span>
+                        <input type="date" id="fHasta">
+                    </label>
+                </div>
+                <button type="button" id="fLimpiar" class="btn-secundario filtro-limpiar" hidden>
+                    <i class="fa-solid fa-filter-circle-xmark"></i> Limpiar filtros
+                </button>
+            </div>
+        </div>
+
         <div id="listaEventos" class="item-list">
             <div class="panel-estado" data-carga><i class="fa-solid fa-spinner fa-spin"></i> Cargando...</div>
         </div>

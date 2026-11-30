@@ -1,5 +1,6 @@
 import './style.css';
 import './shared/panelRail.css';
+import './shared/filtrosLista.css';
 import './consulta.css';
 import { apiFetch, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
