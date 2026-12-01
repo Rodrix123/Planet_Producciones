@@ -22,6 +22,7 @@ process.env.JWT_SECRET = JWT_SECRET;
 
 import type { BaseDeDatos } from '../src/asignaciones/conexion';
 import type { CuentasDePersonal } from '../src/asignaciones/servicio';
+import { aplicar, rutaDesdeCero } from './helpers/instalacionPersonal';
 import {
     cierreDeAsignacion,
     diasQueOcupa,
@@ -915,5 +916,179 @@ describe('Menú de eventos (listarEventos)', () => {
         } as unknown as Parameters<typeof listarEventos>[0];
         const { eventos } = await listarEventos(supabaseFalso);
         assert.deepEqual(eventos[0].personal, ['Carlos Confirmado', 'Zoe Manual']);
+    });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Regresiones de la consolidación de la base (docs/base-de-datos/modulo-personal.md): el módulo
+// funciona sobre una base instalada con la ruta documentada (los archivos reales de las
+// migraciones, incluidas la 0013 y la 0014), no sobre una réplica escrita a mano.
+// ---------------------------------------------------------------------------------------------
+
+describe('Regresiones sobre una base instalada con la ruta documentada', () => {
+    let e: Entorno;
+    const ev: Record<string, number> = {};
+    const empleado: Record<string, string> = {};
+
+    /** Evento confirmado con fecha y horas propias (en la ruta documentada events.date y events.hour son obligatorias). */
+    async function crearEventoInstalado(pg: PGlite, nombre: string, dias: number, hora: string, horaFin: string): Promise<number> {
+        const { id: quoteId } = await uno<{ id: number }>(pg,
+            `insert into quote (estado, event_type, date, hour) values ('finalizada', $1, (now() at time zone 'America/Bogota')::date + $2::int, $3::time) returning id`,
+            [nombre, dias, hora]);
+        const { id } = await uno<{ id: number }>(pg,
+            `insert into events (quote_id, confirmed, event_type, date, hour, hora_fin)
+             values ($1, true, $2, (now() at time zone 'America/Bogota')::date + $3::int, $4::time, $5::time) returning id`,
+            [quoteId, nombre, dias, hora, horaFin]);
+        return Number(id);
+    }
+
+    const cuentaDe = (telefono: string) =>
+        uno<{ id: string; correo: string | null; rol: string | null }>(e.pg,
+            `select u.id::text as id, p.correo, r.name as rol
+               from auth.users u left join profiles p on p.id = u.id left join role r on r.id = p.role_id
+              where u.phone = $1`, [telefono]);
+    const cuantas = (telefono: string) =>
+        Promise.all([
+            contar(e.pg, `select 1 from auth.users where phone = $1`, [telefono]),
+            contar(e.pg, `select 1 from profiles p join auth.users u on u.id = p.id where u.phone = $1`, [telefono])
+        ]);
+    const etapasDe = async (eventoId: number, telefono: string) =>
+        (await e.pg.query<{ etapas: string[] }>(
+            `select s.etapas from event_staff s join auth.users u on u.id = s.profile_id where s.event_id = $1 and u.phone = $2`,
+            [eventoId, telefono])).rows.map((f) => f.etapas);
+
+    before(async () => {
+        const pg = await PGlite.create();
+        await aplicar(pg, rutaDesdeCero());
+        await pg.exec(`insert into role (name) values ('administrador'), ('secretaria'), ('jefe_logistica')`);
+        empleado.lucia = await crearEmpleado(pg, 'Lucía Luna', 'freelance_fijo', '3000000201');
+        empleado.mario = await crearEmpleado(pg, 'Mario Mora', 'con_contrato', '3000000202');
+        empleado.nora = await crearEmpleado(pg, 'Nora Núñez', 'freelance_no_fijo', '3000000203');
+        empleado.pablo = await crearEmpleado(pg, 'Pablo Paz', 'con_contrato', '3000000204');
+        ev.gala = await crearEventoInstalado(pg, 'Gala', 8, '19:00', '23:00');
+        ev.trasnocho = await crearEventoInstalado(pg, 'Trasnocho', 9, '22:00', '03:00'); // termina el día 10
+        ev.madrugada = await crearEventoInstalado(pg, 'Madrugada', 10, '01:00', '04:00');
+        e = await levantar(pg);
+    });
+
+    after(async () => {
+        await e.cerrar();
+        await e.pg.close();
+    });
+
+    it('asigna a una persona de la nómina sin correo: cuenta solo con celular y perfil "trabajador"', async () => {
+        const r = await e.pedir('POST', `/api/eventos/${ev.gala}/personal`, { horaFin: '23:00', etapa: 'carga', personal: [`e:${empleado.lucia}`] });
+        assert.equal(r.status, 200, JSON.stringify(r.json));
+        assert.equal(r.json.cuentasCreadas, 1);
+        const cuenta = await cuentaDe('573000000201');
+        assert.equal(cuenta.correo, null);
+        assert.equal(cuenta.rol, 'trabajador');
+        assert.deepEqual(await etapasDe(ev.gala, '573000000201'), [['carga']]);
+    });
+
+    it('reintento tras un fallo de Supabase Auth: no deja cuentas ni perfiles a medias', async () => {
+        e.cuentas.fallar = true;
+        try {
+            const r = await e.pedir('POST', `/api/eventos/${ev.gala}/personal`, { horaFin: '23:00', etapa: 'organizacion', personal: [`e:${empleado.mario}`] });
+            assert.equal(r.status, 502);
+            assert.deepEqual(await cuantas('573000000202'), [0, 0]);
+        } finally {
+            e.cuentas.fallar = false;
+        }
+        const r = await e.pedir('POST', `/api/eventos/${ev.gala}/personal`, { horaFin: '23:00', etapa: 'organizacion', personal: [`e:${empleado.mario}`] });
+        assert.equal(r.status, 200, JSON.stringify(r.json));
+        assert.deepEqual(await cuantas('573000000202'), [1, 1]);
+    });
+
+    it('reintento cuando falló el perfil y la cuenta no se pudo deshacer: reutiliza esa cuenta sin duplicarla', async () => {
+        await e.pg.exec(`create function falla_perfil_prueba() returns trigger language plpgsql
+                             as $$ begin raise exception 'fallo simulado al guardar el perfil'; end $$;
+                         create trigger falla_perfil_prueba before insert on profiles for each row execute function falla_perfil_prueba();`);
+        const eliminarUsuario = e.cuentas.eliminarUsuario;
+        e.cuentas.eliminarUsuario = async () => { throw new Error('Supabase no responde'); };
+        try {
+            const r = await e.pedir('POST', `/api/eventos/${ev.gala}/personal`, { horaFin: '23:00', etapa: 'desmonte', personal: [`e:${empleado.nora}`] });
+            assert.equal(r.status, 500);
+            assert.deepEqual(await cuantas('573000000203'), [1, 0]); // quedó la cuenta de Auth, sin perfil
+        } finally {
+            e.cuentas.eliminarUsuario = eliminarUsuario;
+            await e.pg.exec(`drop trigger falla_perfil_prueba on profiles; drop function falla_perfil_prueba();`);
+        }
+        const huerfana = (await cuentaDe('573000000203')).id;
+        const llamadas = e.cuentas.llamadas;
+        const r = await e.pedir('POST', `/api/eventos/${ev.gala}/personal`, { horaFin: '23:00', etapa: 'desmonte', personal: [`e:${empleado.nora}`] });
+        assert.equal(r.status, 200, JSON.stringify(r.json));
+        assert.equal(e.cuentas.llamadas, llamadas, 'no debía pedir otra cuenta a Supabase');
+        assert.deepEqual(await cuantas('573000000203'), [1, 1]);
+        assert.equal((await cuentaDe('573000000203')).id, huerfana);
+    });
+
+    it('dos solicitudes simultáneas para la misma persona sin cuenta: una cuenta, un perfil y las dos etapas', async () => {
+        e.cuentas.llamadas = 0;
+        e.cuentas.reunir = 2;
+        let a: Respuesta;
+        let b: Respuesta;
+        try {
+            [a, b] = await Promise.all([
+                e.pedir('POST', `/api/eventos/${ev.gala}/personal`, { horaFin: '23:00', etapa: 'carga', personal: [`e:${empleado.pablo}`] }),
+                e.pedir('POST', `/api/eventos/${ev.gala}/personal`, { horaFin: '23:00', etapa: 'organizacion', personal: [`e:${empleado.pablo}`] })
+            ]);
+        } finally {
+            e.cuentas.reunir = 0;
+        }
+        assert.equal(e.cuentas.llamadas, 2, 'las dos solicitudes debían pasar juntas la validación previa');
+        assert.deepEqual([a.status, b.status], [200, 200], `${JSON.stringify(a.json)} ${JSON.stringify(b.json)}`);
+        assert.deepEqual(await cuantas('573000000204'), [1, 1]);
+        assert.deepEqual(await etapasDe(ev.gala, '573000000204'), [['carga', 'organizacion']]);
+    });
+
+    it('cruza la medianoche y varias etapas: detecta el choque con un evento de la madrugada siguiente', async () => {
+        const mario = (await cuentaDe('573000000202')).id;
+        const madrugada = await e.pedir('POST', `/api/eventos/${ev.madrugada}/personal`, { horaFin: '04:00', etapa: 'carga', personal: [`p:${mario}`] });
+        assert.equal(madrugada.status, 200, JSON.stringify(madrugada.json));
+
+        const choque = await e.pedir('POST', `/api/eventos/${ev.trasnocho}/personal`, { horaFin: '03:00', etapa: 'desmonte', personal: [`p:${mario}`] });
+        assert.equal(choque.status, 409);
+        assert.equal(choque.json.codigo, 'PERSONAL_NO_DISPONIBLE');
+
+        const lucia = (await cuentaDe('573000000201')).id;
+        for (const etapa of ['carga', 'desmonte']) {
+            const r = await e.pedir('POST', `/api/eventos/${ev.trasnocho}/personal`, { horaFin: '03:00', etapa, personal: [`p:${lucia}`] });
+            assert.equal(r.status, 200, JSON.stringify(r.json));
+            assert.equal(r.json.terminaAlDiaSiguiente, true);
+        }
+        assert.deepEqual(await etapasDe(ev.trasnocho, '573000000201'), [['carga', 'desmonte']]);
+    });
+
+    it('solo la administradora: sin sesión 401 y con cualquier otro rol 403, en todas las rutas', async () => {
+        const antes = await contar(e.pg, 'select 1 from event_staff');
+        const lucia = (await cuentaDe('573000000201')).id;
+        const rutas: [string, string, unknown][] = [
+            ['GET', `/api/eventos/${ev.gala}/personal`, undefined],
+            ['POST', `/api/eventos/${ev.gala}/personal`, { horaFin: '23:00', etapa: 'desmonte', personal: [`p:${lucia}`] }],
+            ['DELETE', `/api/eventos/${ev.gala}/personal/${lucia}`, undefined]
+        ];
+        for (const [metodo, ruta, cuerpo] of rutas) {
+            assert.equal((await e.pedir(metodo, ruta, cuerpo, null)).status, 401, `${metodo} sin sesión`);
+            for (const rol of ['secretaria', 'jefe_logistica', 'trabajador', 'desarrollador']) {
+                assert.equal((await e.pedir(metodo, ruta, cuerpo, cookieDe(rol))).status, 403, `${metodo} como ${rol}`);
+            }
+        }
+        assert.equal(await contar(e.pg, 'select 1 from event_staff'), antes);
+    });
+
+    it('no depende de WhatsApp, Meta ni n8n: ni en el código ni en la base', async () => {
+        const carpeta = path.join(__dirname, '..', 'src', 'asignaciones');
+        for (const archivo of fs.readdirSync(carpeta).filter((a) => a.endsWith('.ts'))) {
+            const codigo = fs.readFileSync(path.join(carpeta, archivo), 'utf8');
+            for (const [, modulo] of codigo.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
+                assert.doesNotMatch(modulo, /whatsapp|meta|n8n|convocatorias/i, `${archivo} importa ${modulo}`);
+            }
+            assert.doesNotMatch(codigo, /graph\.facebook\.com|process\.env/, `${archivo} no debe llamar a servicios externos ni leer variables de entorno`);
+        }
+        // Todas las asignaciones de este bloque se hicieron sin ninguna convocatoria ni mensaje
+        assert.equal(await contar(e.pg, 'select 1 from convocatorias'), 0);
+        assert.equal(await contar(e.pg, 'select 1 from mensajes_whatsapp_entrantes'), 0);
+        assert.ok((await contar(e.pg, 'select 1 from event_staff')) >= 5);
     });
 });
