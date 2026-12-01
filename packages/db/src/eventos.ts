@@ -121,9 +121,6 @@ const POR_PAGINA = 200;
  */
 const ALFABETICO = new Intl.Collator("es", { sensitivity: "base", numeric: true });
 
-/** Nombre con el que la lista de la web titula cada evento: su tipo, o "Evento" si no tiene. */
-const nombreTipoEvento = (e: Evento): string => e.tipo?.trim() || "Evento";
-
 /**
  * Nombres de los usuarios indicados, leídos de auth.users (Admin API): public.profiles
  * ya no guarda el nombre. Sin nombre en los metadatos se usa la parte local del correo.
