@@ -41,6 +41,10 @@ JS + Express) migrada a esta estructura de monorepo en TypeScript.
 | Cambiar el endpoint de la API / envío de correo | `apps/server/src/index.ts`        |
 | Cambiar el PDF/Excel generado en servidor       | `apps/server/src/index.ts`        |
 | Variables de entorno del backend                | `apps/server/.env`                |
+| Cambiar las reglas de contraseña (largo, comunes, personales) | `apps/server/src/passwordSegura.ts` (decide) y su copia para avisar al escribir en `apps/web/src/shared/passwordSegura.ts` |
+| Cambiar el cierre de sesión por inactividad (30 min, aviso a los 28) | `apps/web/src/shared/inactividad.ts` + `.css` (se activa en `exigirSesion` de `apps/web/src/shared/api.ts`) |
+| Cambiar cabeceras de seguridad (caché, HSTS, clickjacking) | `apps/server/src/cabecerasSeguridad.ts` (la usan `index.ts` y el servidor de pruebas) |
+| Cambiar qué datos de la nómina salen ocultos en la lista | `ocultarDato` / `mapEmpleadoLista` en `apps/server/src/routes/empleados.routes.ts`; los completos salen de `GET /api/empleados/:id` |
 
 ## Reglas para este repo
 

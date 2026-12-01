@@ -8,6 +8,7 @@ import { pool } from '../db';
 import { asyncHandler } from '../asyncHandler';
 import { limiteLogin, limitePanel } from '../limitador';
 import { olvidarCuenta } from '../cuentaSesion';
+import { problemaConPassword } from '../passwordSegura';
 import { supabaseAdmin, supabaseAnon } from '../supabaseAdmin';
 import {
     COOKIE_NAME,
@@ -86,19 +87,21 @@ authRouter.get('/me', limitePanel, requireAuth, (req, res) => {
     res.json({ nombre: u.nombre, correo: u.correo, rol: u.rol, debeCambiarPassword: u.debeCambiarPassword });
 });
 
-// Cambio de contraseña de quien tiene la sesión abierta. Pide la contraseña actual y exige al
-// menos 8 caracteres en la nueva.
+// Cambio de contraseña de quien tiene la sesión abierta. Pide la contraseña actual y que la nueva
+// cumpla las reglas de passwordSegura.ts (largo, nada común ni personal) y sea distinta de la actual.
 authRouter.put('/cambiar-password', limitePanel, requireAuth, asyncHandler(async (req, res) => {
-    const { passwordActual, passwordNueva } = req.body as { passwordActual?: string; passwordNueva?: string };
+    const { passwordActual, passwordNueva } = req.body as { passwordActual?: unknown; passwordNueva?: unknown };
 
-    if (!passwordActual || !passwordNueva) {
+    if (typeof passwordActual !== 'string' || !passwordActual || typeof passwordNueva !== 'string' || !passwordNueva) {
         return res.status(400).json({ status: 'error', message: 'Completa la contraseña actual y la nueva' });
-    }
-    if (passwordNueva.length < 8) {
-        return res.status(400).json({ status: 'error', message: 'La nueva contraseña debe tener al menos 8 caracteres' });
     }
 
     const u = req.usuario!;
+    const problema = problemaConPassword(passwordNueva, { nombre: u.nombre, correo: u.correo });
+    if (problema) return res.status(400).json({ status: 'error', message: problema });
+    if (passwordNueva === passwordActual) {
+        return res.status(400).json({ status: 'error', message: 'La nueva contraseña debe ser distinta de la actual' });
+    }
 
     // Se confirma que quien pide el cambio conoce la contraseña actual: así una sesión abierta y
     // olvidada en otro computador no basta para cambiarla.

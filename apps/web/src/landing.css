@@ -185,3 +185,35 @@
 .login-back-link:hover {
     color: var(--orange-text);
 }
+
+/* Requisitos de la nueva contraseña (cambiar-password.html): se marcan en verde mientras se escribe. */
+.requisitos-password {
+    display: grid;
+    gap: 0.3rem;
+    margin: 0.6rem 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.requisitos-password li {
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    line-height: 1.35;
+}
+
+.requisitos-password i {
+    flex: 0 0 auto;
+    font-size: 0.7rem;
+    color: var(--line);
+}
+
+.requisitos-password li.cumple {
+    color: var(--emerald-green, #1d6b49);
+}
+
+.requisitos-password li.cumple i {
+    color: inherit;
+}

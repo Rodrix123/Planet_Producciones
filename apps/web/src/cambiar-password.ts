@@ -7,6 +7,7 @@ import './landing.css';
 import './shared/listaDesplegable';
 import { apiFetch, exigirSesion, rutaPanelPorRol } from './shared/api';
 import { montarMenuCuenta } from './shared/menuCuenta';
+import { revisarPassword } from './shared/passwordSegura';
 
 document.addEventListener('DOMContentLoaded', async () => {
     const sesion = await exigirSesion();
@@ -34,16 +35,32 @@ document.addEventListener('DOMContentLoaded', async () => {
     // El menú de la cuenta permite salir sin cambiar la contraseña.
     montarMenuCuenta();
 
-    // Revisa que la confirmación coincida y que la nueva tenga al menos 8 caracteres antes de enviarla.
+    // Requisitos de la nueva contraseña, que se van marcando mientras se escribe.
+    const requisitosEl = document.getElementById('requisitosPassword') as HTMLUListElement;
+    const pintarRequisitos = () => {
+        requisitosEl.innerHTML = revisarPassword(nuevaInput.value, sesion)
+            .map((r) => `<li class="${r.cumple ? 'cumple' : ''}"><i class="fa-solid ${r.cumple ? 'fa-circle-check' : 'fa-circle'}" aria-hidden="true"></i> ${r.texto}<span class="sr-only">${r.cumple ? ' (cumple)' : ' (falta)'}</span></li>`)
+            .join('');
+    };
+    nuevaInput.addEventListener('input', pintarRequisitos);
+    pintarRequisitos();
+
+    // Revisa que la nueva cumpla los requisitos, que no sea la actual y que la confirmación coincida
+    // antes de enviarla. El servidor vuelve a revisar lo mismo.
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
 
-        if (nuevaInput.value !== confirmarInput.value) {
-            mostrarMensaje('La confirmación no coincide con la nueva contraseña.', true);
+        if (revisarPassword(nuevaInput.value, sesion).some((r) => !r.cumple)) {
+            mostrarMensaje('La nueva contraseña aún no cumple todos los requisitos de la lista.', true);
+            nuevaInput.focus();
             return;
         }
-        if (nuevaInput.value.length < 8) {
-            mostrarMensaje('La nueva contraseña debe tener al menos 8 caracteres.', true);
+        if (nuevaInput.value === actualInput.value) {
+            mostrarMensaje('La nueva contraseña debe ser distinta de la actual.', true);
+            return;
+        }
+        if (nuevaInput.value !== confirmarInput.value) {
+            mostrarMensaje('La confirmación no coincide con la nueva contraseña.', true);
             return;
         }
 

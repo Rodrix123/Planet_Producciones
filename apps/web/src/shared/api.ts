@@ -3,6 +3,7 @@
 // conManejoDeErrores (que una caída de red nunca quede en silencio).
 
 import { fetchConCsrf } from './csrf';
+import { cerrarPorInactividad, inactividadVencida, vigilarInactividad } from './inactividad';
 
 // Dirección del servidor. Vacía = el mismo sitio; en desarrollo se define con VITE_API_URL (apps/web/.env).
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
@@ -105,6 +106,12 @@ export async function cerrarSesion(): Promise<void> {
  * de otro rol distinto al esperado, redirige a su panel correspondiente.
  */
 export async function exigirSesion(rolEsperado?: UsuarioRol): Promise<SesionActual> {
+    // Un panel que se reabre después de más de 30 minutos sin uso no muestra nada: cierra la sesión.
+    if (inactividadVencida()) {
+        await cerrarPorInactividad();
+        return new Promise(() => {});
+    }
+
     const res = await apiFetch('/api/auth/me');
     if (!res.ok) {
         window.location.href = 'login.html';
@@ -124,5 +131,7 @@ export async function exigirSesion(rolEsperado?: UsuarioRol): Promise<SesionActu
         return new Promise(() => {});
     }
 
+    // Con la sesión confirmada, se cierra sola tras 30 minutos sin uso (ver inactividad.ts).
+    vigilarInactividad();
     return sesion;
 }

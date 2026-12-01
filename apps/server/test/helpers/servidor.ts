@@ -166,11 +166,14 @@ export async function iniciarServidor(): Promise<void> {
     const { configurarCuentas } = require('../../src/cuentaSesion');
     const { manejadorErrores } = require('../../src/manejadorErrores');
     const { protegerCsrf, tokenCsrf } = require('../../src/csrf');
+    const { cabecerasDeSeguridad, sinCacheConSesion } = require('../../src/cabecerasSeguridad');
     calcularToken = tokenCsrf;
 
     const app = express();
+    app.use(cabecerasDeSeguridad);
     app.use(express.json());
     app.use(cookieParser());
+    app.use('/api', sinCacheConSesion);
     app.use(protegerCsrf);
     app.use('/api/cotizaciones', cotizacionesRouter);
     app.use('/api/contratos', contratosRouter);
