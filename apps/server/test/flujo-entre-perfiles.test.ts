@@ -26,6 +26,11 @@ const archivosFirmados = () => fs.readdirSync(carpetaFirmados());
 const estado = async (id: number, token = ctx.tokenAdmin) => (await api('GET', `/api/cotizaciones/${id}`, undefined, token)).json.estado;
 const historial = async (id: number) => (await ctx.db.query('SELECT tipo, estado_antes, estado_despues, profile_nombre FROM quote_historial WHERE quote_id = $1 ORDER BY id', [id])).rows as any[];
 
+/** Deja sin documento a los clientes y cotizaciones que ya existen. */
+async function quitarDocumentos(): Promise<void> {
+    await ctx.db.exec('UPDATE quote SET cliente_documento = NULL; UPDATE users SET documento = NULL');
+}
+
 // ---------------------------------------------------------------------------------------------
 // 1. Maritza finaliza la cotización (se agenda el evento)
 // ---------------------------------------------------------------------------------------------
@@ -137,6 +142,7 @@ describe('PDF', () => {
 
     it('el contrato en PDF exige documento y fecha; con ellos se genera', async () => {
         const sinDatos = await cotizar(pedido('Ana', 'a@a.co'));
+        await quitarDocumentos();
         assert.equal((await descargar(`/api/contratos/${sinDatos.json.id}/pdf`)).status, 400);
         const id = await cotizacionCompleta('Beto', 'b@a.co');
         const r = await descargar(`/api/contratos/${id}/pdf`);
@@ -217,6 +223,7 @@ describe('enviar el contrato por correo', () => {
     it('faltan datos: sin documento o sin evento no se envía nada', async () => {
         const r = await cotizar({ ...pedido('Ana', 'a@a.co'), fechaEvento: '2026-12-01' });
         await api('POST', `/api/cotizaciones/${r.json.id}/finalizar`);
+        await quitarDocumentos(); // una cotización antigua, de cuando era opcional
         const sinDocumento = await api('POST', `/api/contratos/${r.json.id}/generar-y-enviar`, undefined, ctx.tokenSecretaria);
         assert.equal(sinDocumento.status, 400);
         assert.match(sinDocumento.json.message, /documento/);

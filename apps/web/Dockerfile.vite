@@ -2,6 +2,8 @@
 FROM node:20-alpine AS build
 WORKDIR /app
 COPY packages/config ./packages/config
+# Reglas de teléfono y documento que el cotizador comparte con el servidor.
+COPY packages/db/src/contacto.ts ./packages/db/src/contacto.ts
 COPY apps/web/package*.json ./apps/web/
 WORKDIR /app/apps/web
 RUN npm install
@@ -12,5 +14,5 @@ FROM nginx:alpine
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 
-EXPOSE 80
+EXPOSE 5173
 CMD ["nginx", "-g", "daemon off;"]

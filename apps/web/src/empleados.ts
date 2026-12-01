@@ -7,6 +7,7 @@ import './shared/panelRail.css';
 import { apiFetch, conManejoDeErrores, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
 import { avisar, abrirDrawer, cerrarDrawer, abrirModal, cerrarModal, initPanelShellGlobal, esc } from './shared/panelShell';
+import { conCarga } from './shared/carga';
 
 declare const Swal: any;
 
@@ -382,7 +383,7 @@ function abrirModalCrearCuenta(): void {
         <label class="campo"><span>Nombre completo</span><input type="text" id="cNombre" placeholder="Ej. Juan Pérez"></label>
         <label class="campo"><span>Correo</span><input type="email" id="cCorreo" placeholder="correo@planetproducciones.com"></label>
         <label class="campo"><span>Teléfono (opcional)</span><input type="text" id="cTelefono" placeholder="+57 300 123 4567"></label>
-        <label class="campo"><span>Contraseña temporal</span><input type="text" id="cPassword" placeholder="Mínimo 8 caracteres"></label>
+        <label class="campo"><span>Contraseña temporal</span><input type="password" id="cPassword" placeholder="Mínimo 8 caracteres"></label>
         <label class="campo"><span>Rol</span>
             <select id="cRol">
                 ${roles.map(r => `<option value="${r.id}">${esc(tituloRol(r.nombre))}</option>`).join('')}
@@ -469,5 +470,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('btnNuevaCuenta')?.addEventListener('click', conManejoDeErrores(async () => abrirModalCrearCuenta()));
     drawerDelete.addEventListener('click', conManejoDeErrores(async () => abrirModalEliminarCuenta()));
 
-    await Promise.all([cargarEmpleados(), cargarCuentas()]);
+    await Promise.all([
+        conCarga(['listaConContrato', 'listaFreelanceFijo', 'listaFreelanceNoFijo'], cargarEmpleados),
+        conCarga(['rolesGrid'], cargarCuentas)
+    ]);
 });

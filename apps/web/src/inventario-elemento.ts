@@ -125,7 +125,7 @@ function tablaUnidades(visibles: Fila[]): string {
             <table class="inv-tabla">
                 <thead>
                     <tr>
-                        <th scope="col">Variante</th>
+                        <th scope="col">Elemento</th>
                         <th scope="col">Código de barras</th>
                         <th scope="col">Estado</th>
                         <th scope="col">Detalle del estado</th>
@@ -237,7 +237,8 @@ async function cargar(): Promise<void> {
         conectarFiltros();
         render();
     } catch (err) {
-        mostrarError(`No se pudo cargar el inventario: ${esc((err as Error).message)}`);
+        console.error(err);
+        mostrarError('No se pudo cargar el contenido');
     }
 }
 

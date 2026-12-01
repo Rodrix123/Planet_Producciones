@@ -10,6 +10,8 @@
 // El estado no se guarda en una sola columna: se deduce de quote + events (ver derivarEstado).
 
 import { Router } from 'express';
+import { esDocumentoValido, esTelefonoValido, MENSAJE_DOCUMENTO, MENSAJE_TELEFONO } from '@my-app/db/contacto';
+import { capitalizarNombre } from '@my-app/db/nombres';
 import { pool } from '../db';
 import { requireAuth, requireRole } from '../auth';
 import { asyncHandler } from '../asyncHandler';
@@ -18,7 +20,7 @@ import { generarCotizacionPdfBuffer, type ItemCotizacionPdf } from '../pdf/cotiz
 import { esCorreoValido, limpiarTexto, LIMITES, normalizarCotizacion, normalizarExtras, normalizarItems } from '../cotizacionEntrada';
 import { ESTADOS_VALIDOS, derivarEstado, type EstadoCotizacion } from '../estadoCotizacion';
 import { numeroReferencia } from '../referencia';
-import { limiteCotizar } from '../limitador';
+import { limiteCotizar, limitePanel } from '../limitador';
 
 // La secretaria solo puede ver cotizaciones que ya pasaron por "finalizada" en adelante;
 // nunca las que Maritza todavía está revisando.
@@ -261,9 +263,11 @@ cotizacionesRouter.post('/', limiteCotizar, asyncHandler(async (req, res) => {
     let quoteId: number;
     let creadaEn: string;
     try {
-        // El cliente se identifica por su correo, pero su nombre y teléfono NO se pisan: si ese
-        // correo ya existía, se conserva lo que había (solo se completan datos que faltaban).
+        // El cliente se identifica por su correo, pero esta ruta es pública y nadie comprueba que
+        // quien lo escribe sea su dueño: si el correo ya existía, el cliente NO se modifica (ni
+        // siquiera los datos vacíos, para que un tercero no pueda ponerle un teléfono o una cédula).
         // Lo que escribió esta persona queda guardado en la propia cotización.
+        // El `do update` que no cambia nada solo sirve para que `returning id` devuelva el cliente.
         //
         // `total` arranca en solo el transporte (lo único que esta ruta no deriva de
         // quote_items): la tabla `quote` tiene un trigger propio (update_total_quote) que
@@ -273,9 +277,7 @@ cotizacionesRouter.post('/', limiteCotizar, asyncHandler(async (req, res) => {
         const { rows } = await pool.query<{ id: string; created_at: string }>(
             `with cliente as (
                  insert into users (email, name, phone, documento) values ($1, $2, $3, $4)
-                 on conflict (email) do update set
-                    phone = coalesce(nullif(users.phone, ''), excluded.phone),
-                    documento = coalesce(nullif(users.documento, ''), excluded.documento)
+                 on conflict (email) do update set email = users.email
                  returning id
              ), cotizacion as (
                  insert into quote (total, client_id, cliente_nombre, cliente_telefono, cliente_documento,
@@ -312,7 +314,8 @@ cotizacionesRouter.post('/', limiteCotizar, asyncHandler(async (req, res) => {
         throw error;
     }
 
-    res.status(201).json({ status: 'ok', id: quoteId, numeroReferencia: numeroReferencia(quoteId, creadaEn) });
+    // `nombreCliente` es el nombre tal como quedó guardado: el cotizador lo usa en su PDF y su Excel.
+    res.status(201).json({ status: 'ok', id: quoteId, numeroReferencia: numeroReferencia(quoteId, creadaEn), nombreCliente: cliente.nombre });
 
     // El aviso a la jefa sale después de responder: quien cotiza no espera ni a la consulta del
     // total ni al correo.
@@ -346,7 +349,7 @@ cotizacionesRouter.param('id', (_req, res, next, valor) => {
     res.status(404).json({ status: 'error', message: 'Cotización no encontrada' });
 });
 
-cotizacionesRouter.use(requireAuth);
+cotizacionesRouter.use(limitePanel, requireAuth);
 
 // Listado filtrable por estado (?estado=a,b). La secretaria solo recibe los estados que le corresponden.
 cotizacionesRouter.get('/', requireRole('administrador', 'secretaria'), asyncHandler(async (req, res) => {
@@ -485,6 +488,20 @@ cotizacionesRouter.put('/:id/datos', requireRole('administrador'), asyncHandler(
     const transportationIdProvisto = Object.prototype.hasOwnProperty.call(body, 'transportationId');
     const nuevoTransportationId = body.transportationId ?? null;
 
+    // El nombre se guarda siempre con mayúscula inicial en cada nombre y apellido.
+    const nombreNuevo = capitalizarNombre(limpiarTexto(body.clienteNombre)).slice(0, LIMITES.nombre) || null;
+
+    // El formato se comprueba antes de guardar nada, y solo en lo que cambia: un dato antiguo que no
+    // cumpla la regla no impide editar el resto de la cotización.
+    const telefonoNuevo = limpiarTexto(body.clienteTelefono);
+    const documentoNuevo = limpiarTexto(body.clienteDocumento);
+    if (telefonoNuevo && telefonoNuevo !== fila.cliente_telefono && !esTelefonoValido(telefonoNuevo)) {
+        return res.status(400).json({ status: 'error', message: MENSAJE_TELEFONO });
+    }
+    if (documentoNuevo && documentoNuevo !== fila.cliente_documento && !esDocumentoValido(documentoNuevo)) {
+        return res.status(400).json({ status: 'error', message: MENSAJE_DOCUMENTO });
+    }
+
     // Nombre, teléfono y documento se corrigen SOLO en esta cotización: antes se cambiaban en el
     // cliente compartido y arrastraban a todas las demás cotizaciones con el mismo correo.
     await pool.query(
@@ -494,9 +511,9 @@ cotizacionesRouter.put('/:id/datos', requireRole('administrador'), asyncHandler(
             cliente_documento = coalesce($3, cliente_documento)
          where id = $4`,
         [
-            limpiarTexto(body.clienteNombre).slice(0, LIMITES.nombre) || null,
-            limpiarTexto(body.clienteTelefono).slice(0, LIMITES.telefono) || null,
-            limpiarTexto(body.clienteDocumento).slice(0, LIMITES.documento) || null,
+            nombreNuevo,
+            telefonoNuevo.slice(0, LIMITES.telefono) || null,
+            documentoNuevo.slice(0, LIMITES.documento) || null,
             fila.id
         ]
     );
@@ -512,7 +529,8 @@ cotizacionesRouter.put('/:id/datos', requireRole('administrador'), asyncHandler(
             `insert into users (email, name, phone, documento) values ($1, $2, $3, $4)
              on conflict (email) do update set email = users.email
              returning id`,
-            [nuevoCorreo, fila.cliente_nombre || nuevoCorreo.split('@')[0], fila.cliente_telefono, fila.cliente_documento]
+            // `fila` se leyó antes de guardar: si en este mismo cambio vino un nombre, manda el nuevo.
+            [nuevoCorreo, nombreNuevo || capitalizarNombre(fila.cliente_nombre || nuevoCorreo.split('@')[0]), fila.cliente_telefono, fila.cliente_documento]
         );
         await pool.query('update quote set client_id = $1 where id = $2', [cliente[0].id, fila.id]);
         if (fila.event_id) await pool.query('update events set client_id = $1 where id = $2', [cliente[0].id, fila.event_id]);

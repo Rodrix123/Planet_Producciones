@@ -11,8 +11,8 @@
     <link rel="shortcut icon" type="image/png" href="logo.png?v=2">
     <link rel="apple-touch-icon" href="logo.png?v=2">
 
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11" defer></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.26/dist/sweetalert2.all.min.js" integrity="sha256-abFNK2a+0yFIdCoQ2tBTAeoLIneYqFtZY5Pcf2b8Q8A=" crossorigin="anonymous" defer></script>
 </head>
 <body class="panel-body">
 
@@ -29,10 +29,6 @@
             <a href="empleados.html" class="rail-item"><i class="fa-solid fa-users"></i><span>Empleados</span></a>
             <a href="inventario.html" class="rail-item"><i class="fa-solid fa-boxes-stacked"></i><span>Inventario</span></a>
         </nav>
-        <a href="cambiar-password.html" class="rail-item"><i class="fa-solid fa-key"></i><span>Contraseña</span></a>
-        <button type="button" id="btnLogout" class="rail-item rail-logout">
-            <i class="fa-solid fa-right-from-bracket"></i><span>Salir</span>
-        </button>
     </aside>
 
     <main class="panel-main panel-main-wide">
@@ -41,7 +37,45 @@
                 <h2>Cotizaciones pendientes</h2>
                 <p>Revisa, ajusta y finaliza las cotizaciones que llegan desde el cotizador. Al exportarlas pasan a "Eventos en proceso".</p>
             </div>
-            <a href="panel-admin.html" class="back-home-btn"><i class="fa-solid fa-arrow-left"></i> Volver al panel</a>
+            <!-- "+" que se extiende al pasar el cursor: abre el cotizador dentro del panel -->
+            <div class="nueva-cotizacion" id="nuevaCotizacion">
+                <a href="cotizador.html" class="btn-expandible">
+                    <span>Agregar nueva cotización</span>
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                </a>
+            </div>
+            <div class="menu-cuenta" id="menuCuenta"></div>
+        </div>
+
+        <!-- Barra de filtros: queda fija al desplazarse la lista (el título sube con la página) -->
+        <div class="filtros-lista-fijos">
+            <div class="filtros filtros-lista" id="filtros" hidden>
+                <label class="filtro filtro-nombre">
+                    <span><i class="fa-solid fa-magnifying-glass"></i> Buscar</span>
+                    <input type="search" id="fTexto" placeholder="Cliente, referencia, tipo o lugar" autocomplete="off">
+                </label>
+                <label class="filtro">
+                    <span><i class="fa-solid fa-flag"></i> Estado</span>
+                    <select id="fEstado">
+                        <option value="">Todos los estados</option>
+                        <option value="recibida">Recibida</option>
+                        <option value="en_revision">En revisión</option>
+                    </select>
+                </label>
+                <div class="filtro-grupo">
+                    <label class="filtro">
+                        <span><i class="fa-regular fa-calendar"></i> Fecha inicio</span>
+                        <input type="date" id="fDesde">
+                    </label>
+                    <label class="filtro">
+                        <span><i class="fa-regular fa-calendar-minus"></i> Fecha final</span>
+                        <input type="date" id="fHasta">
+                    </label>
+                </div>
+                <button type="button" id="fLimpiar" class="btn-secundario filtro-limpiar" hidden>
+                    <i class="fa-solid fa-filter-circle-xmark"></i> Limpiar filtros
+                </button>
+            </div>
         </div>
 
         <div id="listaCotizaciones" class="item-list"></div>
@@ -105,7 +139,7 @@
                         <input type="text" id="inpLugarOtroDireccion" placeholder="Ej. Cra 23 # 45-12">
                     </div>
                 </div>
-                <button id="btnGuardarDatos" class="btn btn-secondary">
+                <button id="btnGuardarDatos" class="btn btn-secondary btn-sm">
                     <i class="fa-solid fa-floppy-disk"></i> Guardar datos
                 </button>
             </div>

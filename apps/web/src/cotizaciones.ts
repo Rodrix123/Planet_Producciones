@@ -5,11 +5,19 @@
 import { esc } from './shared/panelShell';
 import './style.css';
 import './shared/panelRail.css';
+import './shared/filtrosLista.css';
 import { apiFetch, apiUrl, conManejoDeErrores, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
+import { iniciarBarraFiltros } from './shared/barraFiltros';
+import { filtrarCotizaciones } from './shared/filtrosCotizaciones';
 import {
+    acotarCantidad,
+    activarSelectoresCantidad,
     calcularDesdeCatalogo,
+    htmlSelectorCantidad,
+    MAX_CANTIDAD_SERVICIO,
     obtenerCatalogo,
+    permiteCantidad,
     preseleccionarCatalogo,
     renderCatalogoEnContenedor,
     type Catalogo,
@@ -17,6 +25,9 @@ import {
 } from './shared/catalogoCotizacion';
 
 declare const Swal: any;
+
+/** Tope de unidades de un elemento adicional: el mismo que valida el servidor (LIMITES.extraCantidad). */
+const MAX_CANTIDAD_EXTRA = 100;
 
 // Un elemento adicional: no sale de la bodega, se alquila o se consigue aparte. El proveedor y su costo
 // (por unidad) solo los recibe la administradora.
@@ -86,6 +97,8 @@ let catalogo: Catalogo | null = null;
 
 const listaCotizacionesEl = document.getElementById('listaCotizaciones') as HTMLElement;
 const detalleEl = document.getElementById('detalleCotizacion') as HTMLElement;
+// El "+" de nueva cotización solo se ve con la lista, no dentro de una cotización abierta.
+const nuevaCotizacionEl = document.getElementById('nuevaCotizacion') as HTMLElement;
 const editorCatalogoEl = document.getElementById('editorCatalogo') as HTMLElement;
 const catalogoContenedorEl = document.getElementById('catalogoContenedor') as HTMLElement;
 const ciudadSelect = document.getElementById('inpCiudad') as HTMLSelectElement;
@@ -96,6 +109,10 @@ const lugarOtroNombreInput = document.getElementById('inpLugarOtroNombre') as HT
 const lugarOtroDireccionInput = document.getElementById('inpLugarOtroDireccion') as HTMLInputElement;
 // Valor de la opción "Otro (no está en la lista)" del selector de sede.
 const OTRO_VALUE = 'otro';
+
+// Las cotizaciones pendientes que llegaron del servidor; los filtros eligen cuáles se ven.
+let pendientes: Cotizacion[] = [];
+const barraFiltros = iniciarBarraFiltros(renderLista);
 
 /** Rellena el select de Lugar con las sedes de `ciudad` + la opción "Otro". Si
  *  `ciudad` es null (sede manual sin ciudad conocida, guardada antes de este cambio,
@@ -161,20 +178,26 @@ function nombreItem(item: ItemSeleccionado): string {
 // Trae las cotizaciones por revisar (recibidas y en revisión).
 async function cargarLista() {
     const res = await apiFetch('/api/cotizaciones?estado=recibida,en_revision');
-    const cotizaciones = (await res.json()) as Cotizacion[];
-    renderLista(cotizaciones);
+    if (!res.ok) throw new Error(`Respuesta ${res.status}`);
+    pendientes = (await res.json()) as Cotizacion[];
+    renderLista();
 }
 
-// Dibuja la lista; cada tarjeta abre el detalle de su cotización.
-function renderLista(cotizaciones: Cotizacion[]) {
+// Dibuja las cotizaciones que pasan los filtros; cada tarjeta abre el detalle de la suya.
+function renderLista() {
+    const visibles = filtrarCotizaciones(pendientes, barraFiltros.leer());
+    barraFiltros.actualizarLimpiar();
+    barraFiltros.mostrar(detalleEl.classList.contains('hidden'));
     listaCotizacionesEl.innerHTML = '';
 
-    if (cotizaciones.length === 0) {
-        listaCotizacionesEl.innerHTML = `<div class="empty-state"><i class="fa-solid fa-inbox" style="font-size:1.5rem; margin-bottom:0.75rem; display:block;"></i>No hay cotizaciones pendientes de revisión.</div>`;
+    if (visibles.length === 0) {
+        listaCotizacionesEl.innerHTML = pendientes.length === 0
+            ? `<div class="empty-state"><i class="fa-solid fa-inbox" style="font-size:1.5rem; margin-bottom:0.75rem; display:block;"></i>No hay cotizaciones pendientes de revisión.</div>`
+            : `<div class="empty-state"><i class="fa-solid fa-filter-circle-xmark" style="font-size:1.5rem; margin-bottom:0.75rem; display:block;"></i>Ninguna cotización coincide con los filtros. Prueba con otra fecha u otro estado, o limpia la búsqueda.</div>`;
         return;
     }
 
-    cotizaciones.forEach((c) => {
+    visibles.forEach((c) => {
         const card = document.createElement('div');
         card.className = 'item-card';
         card.innerHTML = `
@@ -243,7 +266,9 @@ async function abrirDetalle(id: string) {
     renderHistorial(historial);
 
     editorCatalogoEl.classList.add('hidden');
+    barraFiltros.mostrar(false);
     listaCotizacionesEl.classList.add('hidden');
+    nuevaCotizacionEl.classList.add('hidden');
     detalleEl.classList.remove('hidden');
 }
 
@@ -259,13 +284,17 @@ function renderItemsDetalle() {
     itemsEnEdicion.forEach((item, index) => {
         const row = document.createElement('div');
         row.className = 'detail-row';
+        // Lo que se cobra por unidad se ajusta aquí mismo, sin volver a abrir el catálogo.
+        const conCantidad = !!catalogo && permiteCantidad(catalogo, item.variantId);
         row.innerHTML = `
             <div>
-                <div class="detail-row-main"><strong>${esc(nombreItem(item))}</strong></div>
+                <div class="detail-row-main"><strong>${esc(conCantidad ? item.nombre : nombreItem(item))}</strong></div>
                 <div class="detail-row-sub">${esc(item.tag + (item.descripcion ? ' · Incluye: ' + item.descripcion : ''))}</div>
+                ${conCantidad ? `<div class="detail-row-sub">${formatterCOP.format(item.precioUnit)} c/u</div>` : ''}
                 ${item.nota ? `<div class="detail-row-sub" style="color:var(--orange-main); margin-top:0.3rem;"><i class="fa-solid fa-note-sticky"></i> ${esc(item.nota)}</div>` : ''}
             </div>
-            <div style="display:flex; align-items:center; gap:0.6rem;">
+            <div class="detail-row-acciones">
+                ${conCantidad ? htmlSelectorCantidad({ clase: 'detalle-cantidad', valor: item.cantidad, max: MAX_CANTIDAD_SERVICIO, etiqueta: `Cantidad de ${esc(item.nombre)}` }) : ''}
                 <div class="detail-row-price">${formatterCOP.format(item.precioUnit * item.cantidad)}</div>
                 <button class="btn btn-secondary btn-sm" data-accion="nota" title="${item.nota ? 'Editar nota' : 'Agregar nota'}">
                     <i class="fa-solid fa-note-sticky"></i>
@@ -278,6 +307,10 @@ function renderItemsDetalle() {
         row.querySelector('[data-accion="quitar"]')?.addEventListener('click', () => {
             itemsEnEdicion.splice(index, 1);
             renderItemsDetalle();
+        });
+        conectarCantidadFila(row, MAX_CANTIDAD_SERVICIO, (cantidad) => {
+            itemsEnEdicion[index] = { ...itemsEnEdicion[index], cantidad };
+            return itemsEnEdicion[index].precioUnit * cantidad;
         });
         row.querySelector('[data-accion="nota"]')?.addEventListener('click', conManejoDeErrores(async () => {
             const { value: nota, isConfirmed } = await Swal.fire({
@@ -298,6 +331,23 @@ function renderItemsDetalle() {
     });
 
     actualizarTotalDetalle();
+}
+
+/**
+ * Conecta el selector de cantidad de una fila del detalle (si la fila lo tiene). Cada cambio guarda la
+ * cantidad en la lista en edición con `aplicar`, que devuelve el nuevo subtotal de la fila; el precio y el
+ * total se actualizan en el momento, sin redibujar la lista (así no se pierde el foco al escribir).
+ */
+function conectarCantidadFila(row: HTMLElement, max: number, aplicar: (cantidad: number) => number) {
+    const input = row.querySelector<HTMLInputElement>('.selector-cantidad input');
+    if (!input) return;
+    activarSelectoresCantidad(row);
+    const precioEl = row.querySelector('.detail-row-price') as HTMLElement;
+    input.addEventListener('input', () => {
+        const cantidad = acotarCantidad(input.value, max);
+        precioEl.textContent = formatterCOP.format(aplicar(cantidad));
+        actualizarTotalDetalle();
+    });
 }
 
 // Total que se muestra junto a los botones: servicios del catálogo más elementos adicionales.
@@ -327,13 +377,15 @@ function renderExtrasDetalle() {
         ].filter(Boolean).join(' · ');
         row.innerHTML = `
             <div>
-                <div class="detail-row-main"><strong>${esc(extra.cantidad > 1 ? extra.cantidad + ' x ' + extra.nombre : extra.nombre)}</strong>
+                <div class="detail-row-main"><strong>${esc(extra.nombre)}</strong>
                     <span class="badge">Se consigue aparte</span></div>
                 <div class="detail-row-sub">${esc(extra.tag + (extra.descripcion ? ' · Incluye: ' + extra.descripcion : ''))}</div>
+                <div class="detail-row-sub">${formatterCOP.format(extra.precioUnit)} c/u</div>
                 ${partesProveedor ? `<div class="detail-row-sub">${esc(partesProveedor)}</div>` : ''}
                 ${extra.nota ? `<div class="detail-row-sub" style="color:var(--orange-main); margin-top:0.3rem;"><i class="fa-solid fa-note-sticky"></i> ${esc(extra.nota)}</div>` : ''}
             </div>
-            <div style="display:flex; align-items:center; gap:0.6rem;">
+            <div class="detail-row-acciones">
+                ${htmlSelectorCantidad({ clase: 'detalle-cantidad', valor: extra.cantidad, max: MAX_CANTIDAD_EXTRA, etiqueta: `Cantidad de ${esc(extra.nombre)}` })}
                 <div class="detail-row-price">${formatterCOP.format(extra.precioUnit * extra.cantidad)}</div>
                 <button class="btn btn-secondary btn-sm" data-accion="editar" title="Editar elemento">
                     <i class="fa-solid fa-pen"></i>
@@ -347,6 +399,11 @@ function renderExtrasDetalle() {
             extrasEnEdicion.splice(index, 1);
             renderExtrasDetalle();
         });
+        conectarCantidadFila(row, MAX_CANTIDAD_EXTRA, (cantidad) => {
+            extrasEnEdicion[index] = { ...extrasEnEdicion[index], cantidad };
+            actualizarResumenExtras();
+            return extrasEnEdicion[index].precioUnit * cantidad;
+        });
         row.querySelector('[data-accion="editar"]')?.addEventListener('click', conManejoDeErrores(async () => {
             const editado = await pedirExtra(extra);
             if (!editado) return;
@@ -356,7 +413,12 @@ function renderExtrasDetalle() {
         cont.appendChild(row);
     });
 
-    // Resumen para la administradora: cuánto cuesta conseguirlo y cuánto queda sobre lo cobrado.
+    actualizarResumenExtras();
+    actualizarTotalDetalle();
+}
+
+// Resumen para la administradora: cuánto cuesta conseguir los elementos adicionales y cuánto queda sobre lo cobrado.
+function actualizarResumenExtras() {
     const resumenEl = document.getElementById('resumenExtras') as HTMLElement;
     const conCosto = extrasEnEdicion.filter((e) => typeof e.costoProveedor === 'number');
     if (conCosto.length === 0) {
@@ -367,8 +429,6 @@ function renderExtrasDetalle() {
         const sufijo = conCosto.length < extrasEnEdicion.length ? ' (solo los que tienen costo)' : '';
         resumenEl.textContent = `Cobrado: ${formatterCOP.format(cobrado)} · Costo de proveedores: ${formatterCOP.format(costo)} · Queda: ${formatterCOP.format(cobrado - costo)}${sufijo}`;
     }
-
-    actualizarTotalDetalle();
 }
 
 // Ventana para crear (sin elemento) o editar un elemento adicional. Devuelve null si se cancela.
@@ -485,7 +545,9 @@ function renderHistorial(historial: HistorialEntry[]) {
 function volverALista() {
     cotizacionActualId = null;
     detalleEl.classList.add('hidden');
+    barraFiltros.mostrar(true);
     listaCotizacionesEl.classList.remove('hidden');
+    nuevaCotizacionEl.classList.remove('hidden');
     cargarLista();
 }
 
@@ -574,6 +636,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             })
         });
         if (res.ok) {
+            // El nombre se muestra tal como quedó guardado (el servidor le pone las mayúsculas).
+            const guardada = (await res.json()) as Cotizacion;
+            (document.getElementById('inpClienteNombre') as HTMLInputElement).value = guardada.clienteNombre;
             Swal.fire({ icon: 'success', title: 'Datos guardados', confirmButtonColor: '#f97316', timer: 1400, showConfirmButton: false });
         } else {
             const datos = await res.json();

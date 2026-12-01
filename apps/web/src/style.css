@@ -1,3 +1,6 @@
+/* Letra de la marca y arreglos para que todo se vea igual en cualquier dispositivo y navegador. */
+@import './shared/base.css';
+
 :root {
     /* Paleta Planet: porcelana cálida, tinta café del logo, naranja del logo
        y verde follaje de los montajes. El naranja se reserva para la acción. */
@@ -15,6 +18,7 @@
     --forest-soft: #dbe7df;
     --champagne: #c9a45c;
     --danger: #b42318;
+    --danger-soft: hsla(3, 63%, 71%, 0.842);
 
     /* Alias heredados: el resto de hojas de estilo usan estos nombres. */
     --bg-dark: var(--paper);
@@ -26,8 +30,9 @@
     --text-light: var(--ink);
     --text-muted: var(--ink-soft);
     --emerald-green: #1d6b49;
+    --emerald-green-soft: hsla(154, 18%, 67%, 0.773);
 
-    --font-body: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    /* La letra (--font-body, --texto, --display) se define en shared/base.css. */
 }
 
 * {
@@ -42,11 +47,16 @@ body {
     background-color: var(--bg-dark);
     color: var(--text-light);
     min-height: 100vh;
+    /* En celular, 100vh no descuenta la barra del navegador; dvh sí (si el navegador lo conoce). */
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
 }
 
-header {
+/* Solo el encabezado de las páginas clásicas. Antes era la regla de CUALQUIER <header> y se colaba en
+   el título de los paneles (.panel-topbar) y en los encabezados de tarjeta (.deck-head): les ponía una
+   franja gris, una línea debajo y 32 px de margen lateral, y en celular les quitaba ancho. */
+.promo-header {
     position: sticky;
     top: 0;
     z-index: 50;
@@ -80,11 +90,13 @@ header {
     border-radius: 12px;
 }
 
+/* Nombre de la marca como en la web pública: Tenor Sans, sin mayúsculas forzadas. */
 .logo-text h1 {
-    font-size: 1.25rem;
-    font-weight: 900;
-    letter-spacing: 1px;
-    text-transform: uppercase;
+    font-family: var(--display);
+    font-size: 1.35rem;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.15;
     color: var(--ink);
 }
 
@@ -133,6 +145,280 @@ header {
     transform: translateY(-1px);
 }
 
+/* ---------- Aviso "Volver al panel" del logo ---------- */
+/* Se despliega junto al logo al pasar el cursor o al llegar a él con el teclado. */
+.logo-volver {
+    position: relative;
+}
+
+.aviso-volver {
+    position: absolute;
+    top: 50%;
+    left: calc(100% + 0.5rem);
+    padding: 0.4rem 0.75rem;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--paper);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(-50%);
+    clip-path: inset(0 100% 0 0 round 999px); /* plegado hacia el logo */
+    transition: clip-path 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s, visibility 0s linear 0.35s;
+}
+
+/* En el encabezado clásico se despliega hacia abajo, para no tapar el nombre. */
+.logo-box .aviso-volver {
+    top: calc(100% + 0.35rem);
+    left: 0;
+    transform: none;
+    clip-path: inset(0 0 100% 0 round 999px);
+}
+
+/* En pantallas táctiles no hay cursor que pasar por encima: un toque lleva directo al panel. */
+@media (hover: hover) {
+    .logo-volver:hover .aviso-volver {
+        visibility: visible;
+        opacity: 1;
+        clip-path: inset(0 0 0 0 round 999px);
+        transition-delay: 0s;
+    }
+}
+
+.logo-volver:focus-visible .aviso-volver {
+    visibility: visible;
+    opacity: 1;
+    clip-path: inset(0 0 0 0 round 999px);
+    transition-delay: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .aviso-volver {
+        transition: none;
+    }
+}
+
+/* ---------- Menú de la cuenta (shared/menuCuenta.ts) ---------- */
+/* El menú va dentro de la fila del título (.header-container, .panel-topbar o .page-header). */
+.menu-cuenta {
+    position: relative;
+    width: 40px;
+    height: 40px;
+}
+
+/* La distancia al borde izquierdo es la misma en todas las páginas: cada fila del título termina a
+   2rem del borde derecho, sin tope de ancho, y se reserva el hueco de la barra de desplazamiento
+   aunque la página no la necesite. */
+html:has(.menu-cuenta) {
+    scrollbar-gutter: stable;
+}
+
+body:has(.menu-cuenta) .header-container {
+    max-width: none;
+}
+
+.panel-body > .panel-main {
+    max-width: none;
+    margin-inline: 0;
+    margin-top: 0; /* arriba basta con el relleno: sin esto se suma el margen de <main> */
+}
+
+/* Fila del título: título | lo que ya tenía a la derecha, si lo hay | menú. */
+:is(.header-container, .panel-topbar, .page-header):has(> .menu-cuenta) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    grid-auto-columns: auto;
+    padding-right: 0;
+}
+
+:is(.header-container, .panel-topbar):has(> .menu-cuenta) > :first-child {
+    justify-self: start;
+}
+
+/* En .page-header el título y su descripción vienen en un mismo div: se reparten en dos filas para
+   que el menú quede centrado con el título y no con el bloque entero. */
+.page-header:has(> .menu-cuenta) {
+    align-items: center;
+    row-gap: 0.4rem;
+}
+
+.page-header:has(> .menu-cuenta) > :first-child {
+    display: contents;
+}
+
+.page-header:has(> .menu-cuenta) h2 {
+    grid-area: 1 / 1;
+    min-width: 0;
+    margin: 0;
+}
+
+.page-header:has(> .menu-cuenta) p {
+    grid-area: 2 / 1;
+}
+
+.page-header:has(> .menu-cuenta) > .menu-cuenta {
+    grid-row: 1;
+}
+
+/* En pantallas angostas lo demás baja de línea y el menú sigue junto al título. */
+@media (max-width: 760px) {
+    :is(.header-container, .panel-topbar) > :nth-child(2):not(.menu-cuenta):has(~ .menu-cuenta) {
+        grid-area: 2 / 1 / auto / span 2;
+        justify-self: start;
+    }
+
+    .page-header:has(> .menu-cuenta) p {
+        grid-column: 1 / span 2;
+    }
+
+    /* Títulos algo menores y sin sangría para que quepan junto al botón. */
+    .panel-topbar:has(> .menu-cuenta) {
+        padding-left: 0;
+    }
+
+    .page-header:has(> .menu-cuenta) h2,
+    .panel-topbar:not(.pagos-topbar):has(> .menu-cuenta) h1 {
+        font-size: 1.5rem;
+        overflow-wrap: anywhere;
+    }
+}
+
+.menu-cuenta [hidden] {
+    display: none;
+}
+
+.menu-cuenta-boton {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    color: var(--text-light);
+    font-size: 1.05rem;
+    cursor: pointer;
+    box-shadow: 0 0 0 0 var(--orange);
+    transition: border-color 0.25s, box-shadow 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.menu-cuenta-boton:hover,
+.menu-cuenta-boton[aria-expanded="true"] {
+    border-color: var(--orange);
+}
+
+/* Abierto: el borde engrosa. Se dibuja con una sombra sin desenfoque porque el navegador redondea
+   border-width a píxeles enteros y la animación iría a saltos. */
+.menu-cuenta-boton[aria-expanded="true"] {
+    box-shadow: 0 0 0 3px var(--orange);
+}
+
+/* El aro de foco del teclado queda por fuera del borde engrosado. */
+.menu-cuenta-boton:focus-visible {
+    outline-offset: 5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .menu-cuenta-boton {
+        transition: none;
+    }
+}
+
+/* Se abre encima del contenido, alineado con el borde derecho del botón. */
+.menu-cuenta-panel {
+    position: absolute;
+    top: calc(100% + 0.65rem);
+    right: 0;
+    z-index: 60;
+    width: 15rem;
+    padding: 0.4rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    box-shadow: 0 12px 30px rgba(28, 20, 16, 0.14);
+    text-align: left;
+}
+
+.menu-cuenta-opcion {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    width: 100%;
+    min-height: 40px;
+    padding: 0.5rem 0.7rem;
+    border: none;
+    border-radius: 9px;
+    background: none;
+    color: var(--text-light);
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.menu-cuenta-opcion i {
+    width: 1.1rem;
+    text-align: center;
+    color: var(--text-muted);
+}
+
+.menu-cuenta-opcion:hover,
+.menu-cuenta-opcion[aria-current="page"] {
+    background: var(--bg-input);
+}
+
+.menu-cuenta-confirmar {
+    padding: 0.5rem 0.4rem 0.3rem;
+}
+
+.menu-cuenta-confirmar p {
+    margin-bottom: 0.8rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text-light);
+}
+
+.menu-cuenta-botones {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+.menu-cuenta-botones button {
+    min-height: 36px;
+    padding: 0.45rem 0.8rem;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    background: var(--bg-input);
+    color: var(--text-light);
+    font-size: 0.8rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.menu-cuenta-botones button:hover {
+    border-color: var(--orange);
+}
+
+/* --orange y no --orange-main: en Pagos ese alias es un naranja oscuro y la tinta no se leería. */
+.menu-cuenta-botones [data-accion="confirmar"] {
+    border-color: var(--orange);
+    background: var(--orange);
+    color: var(--ink);
+}
+
+.menu-cuenta-botones button:disabled {
+    opacity: 0.6;
+    cursor: progress;
+}
+
 main {
     max-width: 1400px;
     margin: 1.5rem auto;
@@ -143,13 +429,14 @@ main {
 
 .layout-grid {
     display: grid;
-    grid-template-columns: 1fr;
+    /* minmax(0, …): una lista con opciones muy largas no puede ensanchar la columna más que la pantalla. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.5rem;
 }
 
 @media (min-width: 1024px) {
     .layout-grid {
-        grid-template-columns: 1fr 420px;
+        grid-template-columns: minmax(0, 1fr) 420px;
     }
 }
 
@@ -199,13 +486,13 @@ main {
 
 .grid-2 {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
     gap: 1.25rem;
 }
 
 .grid-3 {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
     gap: 1.25rem;
 }
 
@@ -364,6 +651,223 @@ input:focus, select:focus {
     width: 84px;
     text-align: center;
     flex-shrink: 0;
+}
+
+/* ---------- Catálogo de servicios por secciones (shared/catalogoCotizacion.ts) ---------- */
+
+/* Cada sección: título con ícono y, debajo, sus servicios. */
+.catalogo-seccion + .catalogo-seccion {
+    margin-top: 0.75rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--line);
+}
+
+.catalogo-seccion-titulo {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    margin: 0 0 1rem;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.catalogo-seccion-icono {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.1rem;
+    height: 2.1rem;
+    border-radius: 10px;
+    background: rgba(229, 96, 26, 0.12);
+    color: var(--orange-text);
+    font-size: 0.95rem;
+}
+
+/* Servicios alineados por filas: cada casilla (etiqueta, lista, subtotal, "Incluye") comparte sus
+   franjas con las vecinas de la misma fila (subgrid). Así las listas de una fila quedan siempre a la
+   misma altura aunque una etiqueta ocupe dos renglones. Columnas un poco más anchas que el resto de
+   formularios: la lista comparte su renglón con el selector de cantidad. */
+.catalogo-servicios {
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+    align-items: start;
+}
+
+.catalogo-servicios > .campo-servicio {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+/* Respaldo para navegadores sin subgrid: la etiqueta reserva dos renglones y se pega a la lista. */
+.catalogo-servicios > .campo-servicio > label {
+    display: flex;
+    align-items: flex-end;
+    min-height: 2.6em;
+    line-height: 1.3;
+}
+
+@supports (grid-template-rows: subgrid) {
+    /* Sin espacio vertical en la cuadrícula: se sumaría entre las cuatro franjas de cada casilla,
+       también las vacías. La separación entre filas la da el relleno al pie de cada casilla. */
+    .catalogo-servicios {
+        row-gap: 0;
+    }
+
+    .catalogo-servicios > .campo-servicio {
+        display: grid;
+        grid-row: span 4;
+        grid-template-rows: subgrid;
+        row-gap: 0;
+        padding-bottom: 1.25rem;
+    }
+
+    .catalogo-servicios > .campo-servicio > label {
+        grid-row: 1;
+        min-height: 0;
+        align-self: end;
+    }
+
+    .catalogo-servicios > .campo-servicio > select,
+    .catalogo-servicios > .campo-servicio > .campo-servicio-fila {
+        grid-row: 2;
+    }
+
+    .catalogo-servicios > .campo-servicio > .cantidad-servicio-subtotal {
+        grid-row: 3;
+    }
+
+    .catalogo-servicios > .campo-servicio > .field-hint {
+        grid-row: 4;
+    }
+}
+
+/* Lista y, a su derecha y siempre visible, la cantidad. Los dos con la misma altura. */
+.campo-servicio-fila {
+    display: flex;
+    align-items: stretch;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.campo-servicio-fila > select {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.campo-servicio-fila .selector-cantidad-btn {
+    width: 2rem;
+    min-height: 0;
+}
+
+.campo-servicio-fila .selector-cantidad input[type="number"] {
+    width: 2.6rem;
+}
+
+/* Apagado (todavía no se eligió nada que se cobre por unidad): se ve atenuado, sin la casilla
+   blanca, para que no parezca un campo listo para usar. */
+.selector-cantidad.apagado {
+    opacity: 0.5;
+}
+
+.selector-cantidad.apagado input[type="number"] {
+    background: transparent;
+    color: var(--ink-soft);
+    cursor: not-allowed;
+}
+
+.selector-cantidad.apagado .selector-cantidad-btn:disabled {
+    opacity: 1;
+}
+
+/* Subtotal bajo la lista cuando se piden varias unidades: "4 × $ 30.000 = $ 120.000". */
+.cantidad-servicio-subtotal {
+    display: block;
+    margin-top: 0.4rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--orange-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.cantidad-servicio-subtotal:empty {
+    display: none;
+}
+
+/* Selector − número +: se usa en el catálogo y en el detalle de la cotización del panel. */
+.selector-cantidad {
+    display: inline-flex;
+    align-items: stretch;
+    flex-shrink: 0;
+    background-color: var(--bg-input);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    overflow: hidden;
+    transition: border-color 0.2s;
+}
+
+.selector-cantidad:focus-within {
+    border-color: var(--orange-main);
+}
+
+.selector-cantidad-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    min-height: 2.25rem;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.selector-cantidad-btn:hover:not(:disabled) {
+    background-color: var(--line);
+    color: var(--orange-text);
+}
+
+/* En 1 no se puede bajar ni en el máximo subir: el botón se apaga en vez de parecer roto. */
+.selector-cantidad-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.selector-cantidad-btn:focus-visible {
+    outline: 2px solid var(--orange-main);
+    outline-offset: -2px;
+}
+
+.selector-cantidad input[type="number"] {
+    width: 3.4rem;
+    padding: 0.4rem 0.2rem;
+    border: none;
+    border-left: 1px solid var(--border-color);
+    border-right: 1px solid var(--border-color);
+    border-radius: 0;
+    background: var(--surface);
+    text-align: center;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    -moz-appearance: textfield;
+}
+
+.selector-cantidad input[type="number"]::-webkit-outer-spin-button,
+.selector-cantidad input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+/* En pantallas táctiles los botones crecen para que se puedan tocar con el dedo. */
+@media (pointer: coarse) {
+    .selector-cantidad-btn { width: 2.75rem; min-height: 2.75rem; }
+}
+
+@media (max-width: 480px) {
+    .cantidad-servicio-subtotal { margin-left: 0; flex-basis: 100%; }
 }
 
 .subsection-title {
@@ -608,4 +1112,27 @@ footer {
     background-color: var(--ink) !important;
     color: var(--paper) !important;
     font-weight: 700 !important;
+}
+
+/* ---------- Títulos de las páginas internas (paneles) ---------- */
+body:is(.panel-body, .landing-body) :is(h1, h2),
+body.panel-body .detail-section :is(h3, h4) {
+    font-family: 'Mozilla Headline', var(--font-body);
+}
+
+/* Aviso bajo un dato de contacto mal escrito (ver verificacionContacto.ts). */
+.campo-error {
+    display: block;
+    font-size: 0.72rem;
+    color: #b42318;
+    margin-top: 0.45rem;
+    line-height: 1.45;
+}
+
+.campo-error[hidden] {
+    display: none;
+}
+
+input[aria-invalid="true"] {
+    border-color: #b42318 !important;
 }

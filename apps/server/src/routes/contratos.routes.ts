@@ -7,6 +7,7 @@ import path from 'path';
 import fs from 'fs';
 import { pool } from '../db';
 import { requireAuth, requireRole } from '../auth';
+import { limitePanel } from '../limitador';
 import { asyncHandler } from '../asyncHandler';
 import { enviarCorreo } from '../mailer';
 import { generarContratoPdfBuffer, type ItemContratoPdf } from '../pdf/contratoPdf';
@@ -117,7 +118,7 @@ contratosRouter.param('cotizacionId', (_req, res, next, valor) => {
     res.status(404).json({ status: 'error', message: 'Cotización no encontrada' });
 });
 
-contratosRouter.use(requireAuth);
+contratosRouter.use(limitePanel, requireAuth);
 
 // Estado del contrato: cuándo se envió, cuándo se subió el firmado y si ya hay archivo.
 contratosRouter.get('/:cotizacionId', requireRole('administrador', 'secretaria'), asyncHandler(async (req, res) => {

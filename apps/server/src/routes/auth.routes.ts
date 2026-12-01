@@ -6,21 +6,20 @@
 import { Router } from 'express';
 import { pool } from '../db';
 import { asyncHandler } from '../asyncHandler';
-import { limiteLogin } from '../limitador';
+import { limiteLogin, limitePanel } from '../limitador';
+import { olvidarCuenta } from '../cuentaSesion';
 import { supabaseAdmin, supabaseAnon } from '../supabaseAdmin';
 import {
     COOKIE_NAME,
     cookieOptions,
     requireAuth,
+    ROLES_DEL_PANEL,
     signSessionToken,
     type UsuarioRol,
     type UsuarioSesion
 } from '../auth';
 
 export const authRouter = Router();
-
-/** Roles que entran al panel (los de UsuarioRol). */
-const ROLES_DEL_PANEL: readonly string[] = ['administrador', 'secretaria', 'jefe_logistica'] satisfies UsuarioRol[];
 
 // Inicio de sesión: valida correo y contraseña en Supabase Auth, busca el rol del perfil y deja
 // la sesión en una cookie. Los mensajes de error no dicen cuál de los dos datos falló. Tras 8 intentos
@@ -82,14 +81,14 @@ authRouter.post('/logout', (_req, res) => {
 });
 
 // Datos de la sesión actual. El frontend lo usa para saber el rol y si debe cambiar la contraseña.
-authRouter.get('/me', requireAuth, (req, res) => {
+authRouter.get('/me', limitePanel, requireAuth, (req, res) => {
     const u = req.usuario!;
     res.json({ nombre: u.nombre, correo: u.correo, rol: u.rol, debeCambiarPassword: u.debeCambiarPassword });
 });
 
 // Cambio de contraseña de quien tiene la sesión abierta. Pide la contraseña actual y exige al
 // menos 8 caracteres en la nueva.
-authRouter.put('/cambiar-password', requireAuth, asyncHandler(async (req, res) => {
+authRouter.put('/cambiar-password', limitePanel, requireAuth, asyncHandler(async (req, res) => {
     const { passwordActual, passwordNueva } = req.body as { passwordActual?: string; passwordNueva?: string };
 
     if (!passwordActual || !passwordNueva) {
@@ -119,6 +118,7 @@ authRouter.put('/cambiar-password', requireAuth, asyncHandler(async (req, res) =
     }
 
     await pool.query('update profiles set debe_cambiar_password = false where id = $1', [u.id]);
+    olvidarCuenta(u.id);
 
     // La cookie se renueva con debeCambiarPassword en false para que el frontend deje de pedir el cambio.
     const nuevaSesion: UsuarioSesion = { ...u, debeCambiarPassword: false };

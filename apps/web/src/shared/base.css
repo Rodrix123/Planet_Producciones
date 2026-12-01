@@ -1,0 +1,181 @@
+/* Base común de TODAS las páginas (web pública, cotizador y paneles). Se carga desde style.css.
+   Su trabajo es que el sitio se vea y se use igual sin importar el dispositivo o el navegador:
+   la misma letra en todas partes, campos que no hacen zoom en el celular y los arreglos que
+   piden Safari (iPhone/iPad/Mac), Samsung Internet y Firefox. Los prefijos (-webkit-, etc.) los
+   añade autoprefixer al compilar (ver postcss.config.cjs). */
+
+/* Letras de la marca, servidas por el propio sitio (no dependen de Google ni de lo que tenga
+   instalado el equipo): Tenor Sans para los títulos grandes, Hanken Grotesk para todo lo demás. */
+@import '@fontsource/tenor-sans/latin-400.css';
+@import '@fontsource/tenor-sans/latin-ext-400.css';
+
+/* Mozilla Headline: títulos de las páginas internas (paneles). La web pública no la usa. */
+@import '@fontsource/mozilla-headline/latin-400.css';
+@import '@fontsource/mozilla-headline/latin-ext-400.css';
+@import '@fontsource/mozilla-headline/latin-600.css';
+@import '@fontsource/mozilla-headline/latin-ext-600.css';
+@import '@fontsource/mozilla-headline/latin-700.css';
+@import '@fontsource/mozilla-headline/latin-ext-700.css';
+
+/* Hanken Grotesk en archivos ESTÁTICOS (uno por grosor), no la versión variable:
+   - el CSS de la variable usaba format('woff2-variations'), que Safari actual no acepta (la letra
+     nunca se descargaba en iPhone, iPad ni Mac);
+   - y aun declarándola como woff2, un WebKit sin soporte completo de ejes la pintaba toda en el
+     grosor más fino.
+   Los estáticos (woff2 con respaldo woff) se ven igual en cualquier navegador. Solo latín (español)
+   y latín extendido, en los grosores que usa el sitio; el navegador descarga solo los que una página
+   realmente usa. */
+@import '@fontsource/hanken-grotesk/latin-400.css';
+@import '@fontsource/hanken-grotesk/latin-ext-400.css';
+@import '@fontsource/hanken-grotesk/latin-400-italic.css';
+@import '@fontsource/hanken-grotesk/latin-500.css';
+@import '@fontsource/hanken-grotesk/latin-ext-500.css';
+@import '@fontsource/hanken-grotesk/latin-600.css';
+@import '@fontsource/hanken-grotesk/latin-ext-600.css';
+@import '@fontsource/hanken-grotesk/latin-700.css';
+@import '@fontsource/hanken-grotesk/latin-ext-700.css';
+@import '@fontsource/hanken-grotesk/latin-800.css';
+@import '@fontsource/hanken-grotesk/latin-ext-800.css';
+@import '@fontsource/hanken-grotesk/latin-900.css';
+@import '@fontsource/hanken-grotesk/latin-ext-900.css';
+
+:root {
+    --display: 'Tenor Sans', 'Palatino Linotype', Georgia, serif;
+    --texto: 'Hanken Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --font-body: var(--texto);
+}
+
+html {
+    /* El iPhone agranda el texto al girar a horizontal; así se respeta el tamaño definido. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    /* Toque en celular: un reflejo suave del naranja en vez del recuadro gris del navegador. */
+    -webkit-tap-highlight-color: rgba(229, 96, 26, 0.14);
+}
+
+body {
+    font-family: var(--font-body);
+    /* Mismo grosor de letra en Mac/iPhone que en Windows/Android. */
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    /* Tenor Sans tiene un solo grosor: nunca se inventa una "negrita falsa" (se ve borrosa).
+       Las cursivas sí se permiten. */
+    font-synthesis: style;
+}
+
+/* Imágenes y videos nunca más anchos que su contenedor (evita el desplazamiento lateral en celular). */
+img,
+video,
+iframe {
+    max-width: 100%;
+}
+
+/* Filas armadas con estilo en línea (style="display:flex; justify-content:space-between"), como la
+   del total y "Ver cotización final": sin esto, en una pantalla angosta el botón no podía bajar de
+   línea y se aplastaba (texto partido en tres renglones). Si todo cabe, la fila se ve igual que antes. */
+[style*="display:flex"],
+[style*="display: flex"] {
+    flex-wrap: wrap;
+    row-gap: 0.6rem;
+}
+
+/* Botones y campos con la letra del sitio (por defecto el navegador usa la suya). */
+button,
+input,
+select,
+textarea {
+    font-family: inherit;
+}
+
+/* Enlaces con aspecto de botón ("Ver cotización final", "Ver PDF", "Volver al panel"): sin el
+   subrayado de enlace, igual que los demás botones. */
+a.btn,
+a.back-home-btn,
+a.boton {
+    text-decoration: none;
+}
+
+/* Manito solo en botones que se pueden pulsar; uno deshabilitado no debe invitar a hacer clic. */
+button:not(:disabled) {
+    cursor: pointer;
+}
+
+/* Listas desplegables iguales en todos los navegadores: sin el estilo propio de cada uno
+   (en Safari/Mac salía una burbuja gris) y con la misma flecha. La especificidad del selector
+   es a propósito: gana sobre las reglas de cada panel que reescriben el fondo completo. */
+select:not([multiple]):not([size]) {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1 1l6 6 6-6' stroke='%235a5248' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.85rem center;
+    background-size: 12px 8px;
+    padding-right: 2.3rem;
+    text-overflow: ellipsis;
+    /* Safari cuenta el texto largo de la opción elegida como parte del ancho de la página (la
+       ensanchaba y aparecía desplazamiento lateral). Así el texto se recorta dentro de su caja. */
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+select::-ms-expand {
+    display: none;
+}
+
+/* Firefox pinta las opciones con los colores del sistema; así combinan con el sitio. */
+select option {
+    color: #1c1410;
+    background-color: #fdfdfa;
+}
+
+/* Foco visible y uniforme al navegar con teclado (no aparece al tocar o hacer clic). Los campos
+   no lo llevan: ya marcan el foco con su borde naranja. Con :where() la regla no pesa nada, así
+   cualquier pantalla que ya diseñó su propio foco lo conserva. */
+:where(a, button, summary, [role="button"], [tabindex]:not(input):not(select):not(textarea)):focus-visible {
+    outline: 2px solid #e5601a;
+    outline-offset: 2px;
+}
+
+/* En pantallas táctiles (celular y tablet) los campos usan mínimo 16 px: con menos, el iPhone
+   hace zoom al tocarlos y la página queda descuadrada. */
+@media (hover: none) and (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+    select,
+    textarea {
+        font-size: 16px !important;
+    }
+}
+
+/* Solo Safari en iPhone/iPad: los campos de fecha y hora salen como una píldora gris centrada y,
+   vacíos, se encogen. Se igualan al resto de campos. El mínimo de alto va en el texto interno (no en
+   el campo) para respetar la altura que cada pantalla le da a sus filtros (32 px, 40 px...). */
+@supports (-webkit-touch-callout: none) {
+    input[type="date"],
+    input[type="time"],
+    input[type="datetime-local"],
+    input[type="month"] {
+        -webkit-appearance: none;
+        appearance: none;
+        text-align: left;
+    }
+
+    input::-webkit-date-and-time-value {
+        min-height: 1.2em;
+        text-align: left;
+    }
+}
+
+/* Quien pidió menos movimiento en su sistema no ve animaciones ni desplazamientos suaves. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}

@@ -1,0 +1,181 @@
+/* Menú de los paneles (shared/menuPanel.ts). En computador y tablet la hoja no existe para el diseño
+   (display: contents) y el menú lateral se ve exactamente igual que antes. */
+
+.rail-hoja {
+    display: contents;
+}
+
+.rail-titulo,
+.rail-menu-btn {
+    display: none;
+}
+
+@media (max-width: 767px) {
+    /* Con "body" delante ganan a panelRail.css aunque la versión compilada cargue esa hoja después. */
+    body.panel-body {
+        flex-direction: column;
+    }
+
+    /* Barra superior delgada: logo, sección actual y botón ☰. */
+    body .panel-rail {
+        position: sticky;
+        top: 0;
+        z-index: 60;
+        flex-direction: row;
+        align-items: center;
+        gap: 0.75rem;
+        width: 100%;
+        height: auto;
+        min-height: 60px;
+        padding: 0.5rem 1rem;
+        padding-top: max(0.5rem, env(safe-area-inset-top));
+        padding-left: max(1rem, env(safe-area-inset-left));
+        padding-right: max(1rem, env(safe-area-inset-right));
+        /* Fondo sólido y SIN efecto de vidrio (backdrop-filter): ese efecto convierte a la barra en el
+           marco de los elementos "fijos" de adentro, y la hoja del menú quedaba recortada a la barra. */
+        background: var(--bg-card);
+        border-right: none;
+        border-bottom: 1px solid var(--border-color);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+
+    .panel-rail .rail-logo img {
+        height: 36px;
+        max-width: 48px;
+        border-radius: 10px;
+    }
+
+    /* El botón ☰ va a la izquierda, antes del logo, como en la mayoría de las aplicaciones. */
+    .rail-menu-btn {
+        order: -1;
+    }
+
+    .rail-titulo {
+        display: block;
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 1.05rem;
+        font-weight: 700;
+        color: var(--ink);
+    }
+
+    /* Botón ☰ igual al de la web pública: círculo tinta con tres líneas que se vuelven una X. */
+    .rail-menu-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: none;
+        border-radius: 50%;
+        background: var(--ink);
+        color: var(--surface);
+    }
+
+    .rail-menu-icono {
+        position: relative;
+        display: block;
+        width: 18px;
+        height: 12px;
+    }
+
+    .rail-menu-icono span {
+        position: absolute;
+        left: 0;
+        width: 100%;
+        height: 2px;
+        border-radius: 2px;
+        background: currentColor;
+        transition: transform 0.2s ease, opacity 0.2s ease, top 0.2s ease;
+    }
+
+    .rail-menu-icono span:nth-child(1) { top: 0; }
+    .rail-menu-icono span:nth-child(2) { top: 5px; }
+    .rail-menu-icono span:nth-child(3) { top: 10px; }
+
+    .menu-abierto .rail-menu-icono span:nth-child(1) { top: 5px; transform: rotate(45deg); }
+    .menu-abierto .rail-menu-icono span:nth-child(2) { opacity: 0; }
+    .menu-abierto .rail-menu-icono span:nth-child(3) { top: 5px; transform: rotate(-45deg); }
+
+    /* La hoja con el menú completo: cubre la pantalla bajo la barra. */
+    .rail-hoja {
+        position: fixed;
+        top: 60px;
+        top: calc(60px + env(safe-area-inset-top));
+        left: 0;
+        right: 0;
+        bottom: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        padding: 1rem;
+        padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        background: var(--bg-card);
+        visibility: hidden;
+        opacity: 0;
+        transform: translateY(-8px);
+        transition: opacity 0.18s ease, transform 0.18s ease, visibility 0s linear 0.18s;
+    }
+
+    .menu-abierto .rail-hoja {
+        visibility: visible;
+        opacity: 1;
+        transform: none;
+        transition: opacity 0.18s ease, transform 0.18s ease, visibility 0s;
+    }
+
+    /* Las secciones arriba; Contraseña y Salir debajo de una línea. */
+    .rail-hoja .rail-nav {
+        gap: 0.25rem;
+        padding-bottom: 0.75rem;
+        margin-bottom: 0.5rem;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    /* Cada sección como fila: ícono + nombre, fácil de tocar. */
+    .rail-hoja .rail-item {
+        flex-direction: row;
+        justify-content: flex-start;
+        gap: 1rem;
+        min-height: 52px;
+        padding: 0.75rem 1rem;
+        font-size: 1rem;
+        font-weight: 600;
+        text-align: left;
+    }
+
+    .rail-hoja .rail-item i {
+        width: 1.5rem;
+        text-align: center;
+        font-size: 1.15rem;
+    }
+
+    .rail-hoja .rail-item span {
+        display: inline;
+    }
+
+    /* Contador al final de la fila, no encima del ícono. */
+    .rail-hoja .rail-item .nav-badge {
+        position: static;
+        margin-left: auto;
+    }
+
+    .rail-hoja .rail-logout {
+        margin-top: 0;
+        color: var(--danger, #b42318);
+    }
+
+    /* Con el menú abierto la página de atrás no se desplaza. */
+    html.menu-panel-abierto,
+    html.menu-panel-abierto body {
+        overflow: hidden;
+    }
+}

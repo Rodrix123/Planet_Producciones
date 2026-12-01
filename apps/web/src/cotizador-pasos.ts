@@ -4,13 +4,26 @@
 // decide qué sección se ve en cada momento.
 
 import { montarSitio } from './shared/sitio';
+import { dentroDelMarco } from './shared/marco';
+import { activarVerificacionContacto } from './verificacionContacto';
 
-// Menú y pie de página comunes de la web pública.
-montarSitio();
+// Menú y pie de página comunes de la web pública. Dentro del panel de la administradora sobran (ya está su
+// menú): ahí solo va el enlace para volver a las cotizaciones.
+if (dentroDelMarco) {
+    document.querySelector('main')?.insertAdjacentHTML('afterbegin', `
+        <a href="cotizaciones.html" class="boton boton-linea boton-chico cot-volver">
+            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Volver a cotizaciones
+        </a>`);
+} else {
+    montarSitio();
+}
 
 // Formulario del cotizador y contenedor donde main.ts dibuja el catálogo.
 const form = document.getElementById('quoteForm') as HTMLFormElement | null;
 const catalogo = document.getElementById('catalogoDinamico') as HTMLElement | null;
+
+// Los datos del cliente (sección 1) se verifican desde que se escriben.
+const revisarContacto = activarVerificacionContacto();
 
 // Un paso del formulario: su título y el panel que se muestra.
 interface Paso {
@@ -105,13 +118,11 @@ function construirPasos(): void {
 
     function pasoValido(indice: number): boolean {
         const campos = paneles[indice].panel.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input[required], select[required]');
-        for (const campo of Array.from(campos)) {
-            if (!campo.checkValidity()) {
-                campo.reportValidity();
-                return false;
-            }
-        }
-        return true;
+        revisarContacto();
+        // Se comprueban todos (así cada uno muestra su aviso) y el navegador señala el primero.
+        const invalidos = Array.from(campos).filter((campo) => !campo.checkValidity());
+        invalidos[0]?.reportValidity();
+        return invalidos.length === 0;
     }
 
     function mostrar(indice: number, enfocar: boolean): void {

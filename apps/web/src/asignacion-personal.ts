@@ -125,7 +125,7 @@ function esqueleto(): string {
         <h2 class="asig-titulo-pagina" id="asigTitulo" tabindex="-1">Asignar personal</h2>
         <div id="asigAviso"></div>
         <div class="asig-cuerpo" id="asigCuerpo">
-            <p class="asig-estado-carga"><i class="fa-solid fa-spinner fa-spin"></i> Cargando personal...</p>
+            <p class="asig-estado-carga"><i class="fa-solid fa-spinner fa-spin"></i> Cargando...</p>
         </div>
         <div class="hor-pie asig-pie-pagina">
             <div class="hor-pie-estado">
@@ -553,12 +553,14 @@ async function cargar(): Promise<void> {
     } catch (err) {
         if (mia !== generacion) return;
         if (datos) {
-            error = (err as Error).message;
+            console.error(err);
+            error = 'No se pudo cargar el contenido';
             renderError();
         } else {
+            console.error(err);
             $('asigCuerpo')!.innerHTML = `
                 <div class="asig-col">
-                    <p class="asig-aviso asig-aviso-error"><i class="fa-solid fa-triangle-exclamation"></i> No se pudo cargar el personal: ${esc((err as Error).message)}</p>
+                    <p class="asig-aviso asig-aviso-error"><i class="fa-solid fa-triangle-exclamation"></i> No se pudo cargar el contenido</p>
                     <div class="asig-pie-barra"><button type="button" class="asig-btn-primario" data-asig-reintentar>Reintentar</button></div>
                 </div>`;
         }
@@ -700,7 +702,7 @@ panel.addEventListener('click', (ev) => {
         return;
     }
     if (t.closest('[data-asig-reintentar]')) {
-        $('asigCuerpo')!.innerHTML = '<p class="asig-estado-carga"><i class="fa-solid fa-spinner fa-spin"></i> Cargando personal...</p>';
+        $('asigCuerpo')!.innerHTML = '<p class="asig-estado-carga"><i class="fa-solid fa-spinner fa-spin"></i> Cargando...</p>';
         void cargar();
         return;
     }

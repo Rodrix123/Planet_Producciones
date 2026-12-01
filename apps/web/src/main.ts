@@ -1,10 +1,14 @@
 // Cotizador público (cotizador.html): calcula el presupuesto en vivo con el catálogo, guarda la cotización
 // en la base de datos para que la administradora la revise y entrega al cliente su propuesta en PDF.
 // Si la persona viene de crear un evento (eventos.html), el botón "Crear evento" guarda evento y cotización juntos.
+// La administradora usa este mismo cotizador dentro de su panel (shared/marco.ts) para añadir cotizaciones.
 // La parte visual por pasos vive en cotizador-pasos.ts; este archivo no decide qué paso se ve.
 
 import './style.css';
 import { apiFetch, apiUrl } from './shared/api';
+import { fetchConCsrf } from './shared/csrf';
+import { dentroDelMarco } from './shared/marco';
+import { primerErrorDeContacto } from '../../../packages/db/src/contacto';
 import { borrarBorrador, leerBorrador } from './borrador-evento';
 import {
     calcularDesdeCatalogo,
@@ -36,9 +40,10 @@ interface DatosCliente {
 // Valor de la opción "Otro" del selector de lugar: el cliente escribe el nombre y la dirección a mano.
 const OTRO_VALUE = 'otro';
 
-/** Intenta guardar la cotización en la base de datos para que Maritza la vea en su panel.
- *  Si falla (red/servidor caído), no interrumpe la descarga del PDF/Excel del cliente: solo
- *  se pierde la persistencia, no la experiencia de quien está cotizando. */
+/** Intenta guardar la cotización en la base de datos para que Maritza la vea en su panel. Devuelve su
+ *  número de referencia o, si no se pudo, el motivo. En la web pública un fallo (red/servidor caído) no
+ *  interrumpe la descarga del PDF/Excel del cliente: solo se pierde la persistencia, no la experiencia
+ *  de quien está cotizando. Dentro del panel sí la detiene (ver "Generar la propuesta"). */
 async function guardarCotizacionReal(
     datosCliente: DatosCliente,
     venueId: number | null,
@@ -46,9 +51,10 @@ async function guardarCotizacionReal(
     venueDireccionManual: string | null,
     transportationId: number | null,
     items: ItemSeleccionado[]
-): Promise<{ id: number; numeroReferencia: string } | null> {
+): Promise<{ numeroReferencia?: string; nombreCliente?: string; error?: string }> {
     try {
-        const res = await fetch(apiUrl('/api/cotizaciones'), {
+        // Dentro del panel hay sesión, y entonces el servidor exige el token (ver shared/csrf.ts).
+        const res = await fetchConCsrf(apiUrl('/api/cotizaciones'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -62,10 +68,11 @@ async function guardarCotizacionReal(
                 items: items.map((i) => ({ variantId: i.variantId, cantidad: i.cantidad }))
             })
         });
-        if (!res.ok) return null;
-        return (await res.json()) as { id: number; numeroReferencia: string };
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) return { error: json.message || `Error ${res.status}` };
+        return { numeroReferencia: json.numeroReferencia, nombreCliente: json.nombreCliente };
     } catch {
-        return null;
+        return { error: 'No se pudo conectar con el servidor. Verifica tu conexión e intenta nuevamente.' };
     }
 }
 
@@ -492,12 +499,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             : (lugarOpt?.textContent?.trim() || '');
         const transportationId = transportePorCiudad()?.id ?? null;
 
-        // Datos mínimos de contacto; sin ellos la administradora no podría responder.
-        if (!nombre || !correo || !telefono) {
+        // La sección 1 ya los verifica; se repite aquí por si se llegó sin pasar por los pasos. Es la
+        // misma regla del servidor: así se avisa antes de generar un PDF que no quedaría guardado.
+        const errorContacto = primerErrorDeContacto({ nombre, correo, telefono, documento });
+        if (errorContacto) {
             Swal.fire({
                 icon: 'warning',
-                title: 'Faltan datos de contacto',
-                text: 'Completa el nombre, el correo y el WhatsApp de contacto.',
+                title: 'Revisa tus datos',
+                text: errorContacto,
                 confirmButtonColor: '#f97316'
             });
             return;
@@ -543,7 +552,21 @@ document.addEventListener('DOMContentLoaded', async () => {
             // número de referencia oficial; si no se pudo guardar, sigue con uno local
             // para no bloquear la descarga del PDF/Excel del cliente.
             const guardada = await guardarCotizacionReal(datosCliente, venueId, venueNombreManual, venueDireccionManual, transportationId, resultado.itemsSeleccionados);
-            const refNum = guardada?.numeroReferencia || `PL-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+
+            // Dentro del panel la cotización tiene que quedar en la lista de pendientes: si no se guardó, se
+            // avisa y no se generan archivos con una referencia que no existe. Los datos siguen en el formulario.
+            if (dentroDelMarco && !guardada.numeroReferencia) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'No se pudo guardar la cotización',
+                    text: guardada.error || 'Inténtalo de nuevo en unos minutos.',
+                    confirmButtonColor: '#f97316'
+                });
+                return;
+            }
+            const refNum = guardada.numeroReferencia || `PL-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+            // El PDF y el Excel muestran el nombre tal como quedó guardado (con sus mayúsculas).
+            if (guardada.nombreCliente) datosCliente.nombre = guardada.nombreCliente;
 
             const itemsParaMostrar = formatearItemsParaMostrar(formatterCOP, resultado.itemsSeleccionados);
             const transporte = transportePorCiudad();
@@ -577,7 +600,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             // Opciones de html2pdf: carta, escala 2 para que el texto salga nítido y sin cortar filas entre páginas.
             const opt = {
                 margin:       [0.2, 0.2, 0.2, 0.2],
-                filename:     `Cotizacion_Planet_${nombre.replace(/\s+/g, '_')}.pdf`,
+                filename:     `Cotizacion_Planet_${datosCliente.nombre.replace(/\s+/g, '_')}.pdf`,
                 image:        { type: 'jpeg', quality: 1.0 },
                 html2canvas:  {
                     scale: 2,
@@ -598,14 +621,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             // Exportación Excel Profesional
             generarExcelEjecutivo(datosCliente, itemsParaMostrar, resultado.total, refNum, fechaHoy);
 
-            // Aviso final con dos salidas: otra cotización (recarga desde el paso 1) o volver al inicio.
+            // Aviso final con dos salidas: otra cotización (recarga desde el paso 1) o volver al inicio
+            // (dentro del panel, a la lista de cotizaciones).
             const respuesta = await Swal.fire({
                 icon: 'success',
-                title: '¡Tu propuesta está lista!',
-                text: 'Tu propuesta en PDF ya se descargó. Gracias por cotizar con nosotros.',
+                title: dentroDelMarco ? '¡Cotización guardada!' : '¡Tu propuesta está lista!',
+                text: dentroDelMarco
+                    ? `Quedó en «Cotizaciones pendientes» con la referencia ${refNum}. El PDF y el Excel ya se descargaron.`
+                    : 'Tu propuesta en PDF ya se descargó. Gracias por cotizar con nosotros.',
                 showDenyButton: true,
                 confirmButtonText: 'Hacer otra cotización',
-                denyButtonText: 'Volver al inicio',
+                denyButtonText: dentroDelMarco ? 'Volver a cotizaciones' : 'Volver al inicio',
                 confirmButtonColor: '#f97316',
                 denyButtonColor: '#1c1410'
             });
@@ -614,7 +640,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (respuesta.isConfirmed) {
                 window.location.assign('cotizador.html');
             } else if (respuesta.isDenied) {
-                window.location.assign('index.html');
+                window.location.assign(dentroDelMarco ? 'cotizaciones.html' : 'index.html');
             }
 
         } catch (error) {

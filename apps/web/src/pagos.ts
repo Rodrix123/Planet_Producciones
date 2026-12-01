@@ -2,10 +2,7 @@ import './style.css';
 import './panel.css';
 import './eventos.css';
 import './pagos.css';
-// Letras de la página principal: Tenor Sans en títulos y Hanken Grotesk en el texto.
-import '@fontsource/tenor-sans/latin-400.css';
-import '@fontsource/tenor-sans/latin-ext-400.css';
-import '@fontsource-variable/hanken-grotesk/wght.css';
+// Las letras de la marca (Tenor Sans y Hanken Grotesk) llegan con style.css (shared/base.css).
 import { api } from './api';
 import { exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
@@ -205,7 +202,8 @@ async function cargar(): Promise<void> {
         columnasEl.hidden = true;
         estadoCarga.hidden = false;
         estadoCarga.classList.add('error');
-        estadoCarga.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> No se pudieron cargar los eventos: ${esc((err as Error).message)}`;
+        console.error(err);
+        estadoCarga.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> No se pudo cargar el contenido`;
     }
 }
 
@@ -317,7 +315,7 @@ function pasoIngreso(e: EventoPago, borrador: BorradorPago): void {
     abrirModal(`
         <button type="button" class="modal-cerrar pago-cerrar" id="pagoCerrar" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
         <h2>Registrar pago</h2>
-        ${resumenEvento(e)}
+        <div class="campo"><span>Información general</span>${resumenEvento(e)}</div>
         <label class="campo"><span>Monto a pagar</span>
             <input type="text" inputmode="decimal" id="pagoMonto" autocomplete="off" value="${esc(borrador.monto)}">
         </label>

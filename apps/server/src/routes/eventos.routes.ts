@@ -6,6 +6,7 @@ import { Router } from 'express';
 import { crearEvento, listarElementosEvento, listarEventos, listarOpcionesEvento, validarFechaEvento, ErrorEvento } from '@my-app/db/eventos';
 import { supabaseAdmin as clienteAdmin } from '../supabaseAdmin';
 import { requireAuth, requireRole } from '../auth';
+import { limitePanel } from '../limitador';
 import { asyncHandler } from '../asyncHandler';
 
 export const eventosRouter = Router();
@@ -16,7 +17,7 @@ const supabaseAdmin = clienteAdmin as unknown as Parameters<typeof listarEventos
 
 // Menú "Eventos" de la administradora: listado, opciones del formulario, validación
 // de fecha y creación de un evento junto con su cotización (queries en packages/db).
-eventosRouter.use(requireAuth, requireRole('administrador'));
+eventosRouter.use(limitePanel, requireAuth, requireRole('administrador'));
 
 // Traduce los errores de negocio de packages/db a respuestas HTTP.
 function conEventos(operacion: () => Promise<unknown>, status = 200) {

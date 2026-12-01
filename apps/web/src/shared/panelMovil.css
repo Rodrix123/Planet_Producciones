@@ -1,0 +1,127 @@
+/* Ajustes de celular comunes a TODOS los paneles (se carga desde shared/layout.ts, después de los
+   estilos de cada página). Objetivo: el contenido usa el ancho de la pantalla, los márgenes no se
+   acumulan (página + tarjeta + encabezado) y los filtros forman filas ordenadas, no una escalera. */
+
+@media (max-width: 767px) {
+    /* --- Márgenes: uno solo de 16 px a los lados en toda la página --- */
+    /* Solo los paneles con menú lateral; los clásicos (secretaría, logística) tienen su ajuste en shared/panel.css. */
+    .panel-body .panel-main {
+        margin: 0;
+        padding: 1.25rem 1rem 2.5rem;
+    }
+
+    .panel-topbar,
+    .page-header {
+        margin-bottom: 1.25rem;
+    }
+
+    .page-header p {
+        font-size: 0.95rem;
+    }
+
+    /* Tarjetas del detalle (cotizaciones, eventos en proceso...): menos relleno interno. */
+    .detail-section {
+        padding: 1.15rem;
+        border-radius: 16px;
+    }
+
+    .detail-section h4 {
+        margin-bottom: 0.9rem;
+    }
+
+    /* Los botones nunca parten su texto en varios renglones: si no caben, bajan de línea completos. */
+    .btn,
+    .back-home-btn {
+        white-space: nowrap;
+    }
+
+    /* --- Eventos: filtros en filas parejas --- */
+    .eventos-filtros {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.5rem;
+        margin-top: 0;
+        padding: 0.75rem;
+    }
+
+    .eventos-filtros .toggles {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.4rem;
+    }
+
+    /* Cada filtro Sí/No ocupa todo el ancho: nombre arriba y opciones debajo, fáciles de tocar. */
+    .eventos-filtros .filtro-estado {
+        width: 100%;
+    }
+
+    .eventos-filtros .segmentos {
+        height: 40px;
+    }
+
+    .eventos-filtros .segmento {
+        height: 34px;
+    }
+
+    /* Las dos fechas lado a lado, cada una con la mitad exacta del ancho. */
+    .eventos-filtros .filtro-grupo {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+        width: 100%;
+    }
+
+    .eventos-filtros .filtro {
+        min-width: 0;
+    }
+
+    .eventos-filtros .filtro select,
+    .eventos-filtros .filtro input[type="date"] {
+        min-width: 0;
+        width: 100%;
+        height: 40px;
+    }
+
+    /* --- Encabezado de las tarjetas de Eventos y del calendario --- */
+    .deck-head {
+        flex-wrap: wrap;
+        row-gap: 0.6rem;
+    }
+
+    /* Pagos queda fuera: su encabezado de color está calculado para su propio relleno. */
+    .deck-panel:not(.pagos-panel) {
+        padding: 1rem;
+        border-radius: 18px;
+    }
+
+    /* "Calendario / Noviembre de 2026" en dos renglones fijos y los botones a la derecha. */
+    .cal-titulo {
+        flex: 1 1 auto;
+    }
+
+    .cal-titulo h2 {
+        font-size: 0.8rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+    }
+
+    .cal-mes {
+        white-space: nowrap;
+    }
+
+    /* Calendario de "Eventos programados": celdas más compactas para que quepa la semana completa. */
+    .calendar-grid {
+        gap: 0.3rem;
+    }
+
+    .calendar-day {
+        border-radius: 8px;
+        font-size: 0.82rem;
+    }
+
+    .calendar-day-header {
+        font-size: 0.68rem;
+    }
+}

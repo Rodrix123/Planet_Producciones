@@ -34,6 +34,7 @@ import {
     normalizarCelular,
     seSolapan
 } from '../src/asignaciones/reglas';
+import { configurarCuentas } from '../src/cuentaSesion';
 
 const RAIZ_REPO = path.resolve(__dirname, '..', '..', '..');
 const SQL_ESQUEMA = fs.readFileSync(path.join(__dirname, 'fixtures', 'esquema_asignacion.sql'), 'utf8');
@@ -113,8 +114,21 @@ function cuentasSimuladas(pg: PGlite): CuentasDePrueba {
     };
 }
 
+// Una cuenta vigente por rol.
+const IDS: Record<string, string> = {
+    administrador: '00000000-0000-4000-8000-000000000001',
+    secretaria: '00000000-0000-4000-8000-000000000002',
+    jefe_logistica: '00000000-0000-4000-8000-000000000003',
+    trabajador: '00000000-0000-4000-8000-000000000004',
+    desarrollador: '00000000-0000-4000-8000-000000000005'
+};
+configurarCuentas(async (id) => {
+    const rol = Object.keys(IDS).find((r) => IDS[r] === id);
+    return rol ? { rol, nombre: 'Prueba', correo: 'prueba@ejemplo.test', debeCambiarPassword: false } : null;
+});
+
 const cookieDe = (rol: string): string =>
-    `pp_session=${jwt.sign({ id: '00000000-0000-4000-8000-000000000001', rol, nombre: 'Prueba', correo: 'prueba@ejemplo.test', debeCambiarPassword: false }, JWT_SECRET)}`;
+    `pp_session=${jwt.sign({ id: IDS[rol], rol, nombre: 'Prueba', correo: 'prueba@ejemplo.test', debeCambiarPassword: false }, JWT_SECRET)}`;
 const COOKIE_ADMIN = cookieDe('administrador');
 
 interface Respuesta {
@@ -137,7 +151,9 @@ async function levantar(pg: PGlite): Promise<Entorno> {
     const cuentas = cuentasSimuladas(pg);
     const app = express();
     app.use(express.json());
+    const { protegerCsrf, tokenCsrf } = await import('../src/csrf');
     app.use(cookieParser());
+    app.use(protegerCsrf);
     app.use('/api/eventos/:eventoId/personal', crearAsignacionesRouter(baseDePglite(pg), cuentas));
     app.use((err: Error, _req: unknown, res: { status(n: number): { json(o: unknown): void } }, _next: unknown) => {
         res.status(500).json({ status: 'error', message: err.message });
@@ -151,9 +167,10 @@ async function levantar(pg: PGlite): Promise<Entorno> {
         cuentas,
         server,
         async pedir(metodo, ruta, cuerpo, cookie = COOKIE_ADMIN) {
+            const token = cookie ? tokenCsrf(cookie.slice(cookie.indexOf('=') + 1)) : '';
             const r = await fetch(base + ruta, {
                 method: metodo,
-                headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+                headers: { 'content-type': 'application/json', ...(cookie ? { cookie: `${cookie}; pp_csrf=${token}`, 'x-csrf-token': token } : {}) },
                 body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo)
             });
             return { status: r.status, json: await r.json() };
@@ -1060,7 +1077,9 @@ describe('Regresiones sobre una base instalada con la ruta documentada', () => {
         assert.deepEqual(await etapasDe(ev.trasnocho, '573000000201'), [['carga', 'desmonte']]);
     });
 
-    it('solo la administradora: sin sesión 401 y con cualquier otro rol 403, en todas las rutas', async () => {
+    // Sin sesión, o con la de una cuenta sin acceso al panel (trabajador, desarrollador), 401; con la de
+    // otra cuenta del panel (secretaria, jefe de logística), 403. Ver requireAuth y ROLES_DEL_PANEL.
+    it('solo la administradora: sin sesión o sin acceso al panel 401 y con otro rol del panel 403, en todas las rutas', async () => {
         const antes = await contar(e.pg, 'select 1 from event_staff');
         const lucia = (await cuentaDe('573000000201')).id;
         const rutas: [string, string, unknown][] = [
@@ -1070,8 +1089,11 @@ describe('Regresiones sobre una base instalada con la ruta documentada', () => {
         ];
         for (const [metodo, ruta, cuerpo] of rutas) {
             assert.equal((await e.pedir(metodo, ruta, cuerpo, null)).status, 401, `${metodo} sin sesión`);
-            for (const rol of ['secretaria', 'jefe_logistica', 'trabajador', 'desarrollador']) {
+            for (const rol of ['secretaria', 'jefe_logistica']) {
                 assert.equal((await e.pedir(metodo, ruta, cuerpo, cookieDe(rol))).status, 403, `${metodo} como ${rol}`);
+            }
+            for (const rol of ['trabajador', 'desarrollador']) {
+                assert.equal((await e.pedir(metodo, ruta, cuerpo, cookieDe(rol))).status, 401, `${metodo} como ${rol}`);
             }
         }
         assert.equal(await contar(e.pg, 'select 1 from event_staff'), antes);

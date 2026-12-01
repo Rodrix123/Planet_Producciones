@@ -1,5 +1,6 @@
 import './style.css';
 import './shared/panelRail.css';
+import './shared/filtrosLista.css';
 import './consulta.css';
 import { apiFetch, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
@@ -140,7 +141,7 @@ function mostrarError(): void {
     estadoEl.hidden = false;
     estadoEl.classList.add('error');
     estadoEl.innerHTML = `
-        <p>No se pudieron cargar los clientes. Verifica tu conexión e intenta de nuevo.</p>
+        <p>No se pudo cargar el contenido</p>
         <button type="button" class="btn btn-secondary btn-sm consulta-reintentar" id="btnReintentar">
             <i class="fa-solid fa-rotate-right"></i> Reintentar
         </button>`;
@@ -158,7 +159,7 @@ async function cargar(): Promise<boolean> {
     if (primeraCarga) {
         estadoEl.hidden = false;
         estadoEl.classList.remove('error');
-        estadoEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Cargando clientes...';
+        estadoEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Cargando...';
     }
     listaEl.setAttribute('aria-busy', 'true');
 

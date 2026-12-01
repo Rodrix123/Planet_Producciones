@@ -20,8 +20,8 @@
     --forest: #1f4a3a;
     --danger: #b42318;
 
-    --display: 'Tenor Sans', 'Palatino Linotype', Georgia, serif;
-    --texto: 'Hanken Grotesk Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --display: 'Mozilla Headline', 'Tenor Sans', 'Palatino Linotype', Georgia, serif;
+    --texto: 'Hanken Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
     --bg-card: var(--surface);
@@ -38,6 +38,7 @@
 
 .pagos-main {
     min-height: 100vh;
+    min-height: 100dvh;
     background: var(--paper);
 }
 
@@ -64,22 +65,13 @@
     backdrop-filter: none;
 }
 
-/* Títulos con la letra de la página principal. */
-.pagos-topbar h1,
-.pagos-panel .deck-head h2,
+/* Títulos de la ventana de pago con la letra de la página principal. El título de la página
+   ("Pagos") usa el mismo estilo que el resto de los paneles (.panel-topbar h1), sin subrayado. */
 .pagos-modal h2 {
     font-family: var(--display);
     font-weight: 400;
     letter-spacing: -0.012em;
     line-height: 1.1;
-}
-
-/* Línea inferior del ancho exacto del texto: el h1 es un elemento flex de la barra, así que
-   mide lo que mide la palabra. */
-.pagos-topbar h1 {
-    padding-bottom: 0.3rem;
-    border-bottom: 3px solid var(--orange);
-    font-size: clamp(2.2rem, 4vw, 3rem);
 }
 
 .pagos-modal h2 {
@@ -135,10 +127,10 @@
     margin: 0 0 0 auto;
     padding: 0 1rem;
     line-height: 1;
-    border: none;
+    border: 2px solid var(--forest-soft);
     border-radius: 999px;
-    background: #9cf494;
-    color: var(--ink);
+    background: var(--forest-deep);
+    color: var(--forest-soft);
     font-family: var(--texto);
     font-size: 0.88rem;
     font-weight: 700;
@@ -148,7 +140,7 @@
 }
 
 .pagos-btn-anadir:not(:disabled):hover {
-    background: #aedcf0;
+    border-width: 3px;
     transform: translateY(-1px);
 }
 
@@ -218,31 +210,29 @@
     letter-spacing: -0.01em;
 }
 
+.pagos-panel .deck-head h2 {
+    font-family: 'Mozilla Headline', var(--texto);
+}
+
 .pagos-modal-lista .modal-cerrar {
     margin-left: auto;
 }
 
-/* Cada recuadro tiene su propio color: rojo lo pendiente, verde follaje lo pagado. Se redefinen
-   las variables para que todo lo de adentro (tarjetas, campos, bordes y acentos) tome su tono. */
+/* Fondos, bordes y acentos son los generales de la página. Solo la franja del título conserva
+   su color: rojo lo pendiente, verde follaje lo pagado. */
 [data-columna="sinPagar"],
 .pagos-modal-lista {
-    --bg-card: #fbefed;
-    --bg-input: #f6e2df;
-    --border-color: #ecc8c3;
-    --orange-main: var(--danger);
     --col-fuerte: var(--danger);
-    --col-suave: rgba(180, 35, 24, 0.1);
-    --col-activo: rgba(180, 35, 24, 0.45);
 }
 
 [data-columna="pagados"] {
-    --bg-card: #eef4ef;
-    --bg-input: #dbe7df;
-    --border-color: #bcd2c4;
-    --orange-main: #1d6b49;
     --col-fuerte: var(--forest);
-    --col-suave: rgba(31, 74, 58, 0.1);
-    --col-activo: rgba(31, 74, 58, 0.45);
+}
+
+.pagos-panel,
+.pagos-modal-lista {
+    --col-suave: var(--sunken);
+    --col-activo: rgba(229, 96, 26, 0.45);
 }
 
 /* El título es la franja más intensa del recuadro y cubre todo su borde superior: los márgenes
@@ -453,7 +443,7 @@
 
 .pago-agregar:hover,
 .pago-agregar:focus-visible {
-    background: var(--col-fuerte);
+    background: var(--orange-main);
     color: #fff;
     transform: translateY(-2px);
 }

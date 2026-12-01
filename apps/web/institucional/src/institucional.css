@@ -19,7 +19,7 @@ html {
 .landing-body {
     --champagne-light: #e3c88f;
     --display: 'Tenor Sans', 'Palatino Linotype', Georgia, serif;
-    --texto: 'Hanken Grotesk Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --texto: 'Hanken Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
     --ancho: 1200px;
     --margen: clamp(1.1rem, 4vw, 2.25rem);

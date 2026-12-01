@@ -21,6 +21,7 @@ const JWT_SECRET = 'secreto-solo-para-pruebas-de-horarios';
 process.env.JWT_SECRET = JWT_SECRET;
 
 import type { BaseDeDatos } from '../src/asignaciones/conexion';
+import { configurarCuentas } from '../src/cuentaSesion';
 
 const RAIZ_REPO = path.resolve(__dirname, '..', '..', '..');
 const leer = (...partes: string[]): string => fs.readFileSync(path.join(RAIZ_REPO, ...partes), 'utf8');
@@ -46,8 +47,18 @@ function baseDePglite(pg: PGlite): BaseDeDatos {
     };
 }
 
+// Una cuenta vigente por rol (requireAuth comprueba en cada petición que la cuenta siga existiendo).
+const IDS: Record<string, string> = {
+    administrador: '00000000-0000-4000-8000-000000000001',
+    secretaria: '00000000-0000-4000-8000-000000000002'
+};
+configurarCuentas(async (id) => {
+    const rol = Object.keys(IDS).find((r) => IDS[r] === id);
+    return rol ? { rol, nombre: 'Prueba', correo: 'prueba@ejemplo.test', debeCambiarPassword: false } : null;
+});
+
 const cookieDe = (rol: string): string =>
-    `pp_session=${jwt.sign({ id: '00000000-0000-4000-8000-000000000001', rol, nombre: 'Prueba', correo: 'prueba@ejemplo.test', debeCambiarPassword: false }, JWT_SECRET)}`;
+    `pp_session=${jwt.sign({ id: IDS[rol], rol, nombre: 'Prueba', correo: 'prueba@ejemplo.test', debeCambiarPassword: false }, JWT_SECRET)}`;
 
 interface Respuesta {
     status: number;
@@ -99,11 +110,13 @@ describe('Horario de cada actividad del evento', () => {
     let server: Server;
     let base: string;
     let hoyMasUnaSemana: string;
+    // Protección CSRF de las rutas con sesión (src/csrf.ts): cada petición lleva el token de su sesión.
+    let tokenDe: (cookie: string) => string;
 
     const pedir = async (metodo: string, ruta: string, cuerpo?: unknown, cookie: string | null = cookieDe('administrador')): Promise<Respuesta> => {
         const r = await fetch(base + ruta, {
             method: metodo,
-            headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+            headers: { 'content-type': 'application/json', ...(cookie ? { cookie: `${cookie}; pp_csrf=${tokenDe(cookie)}`, 'x-csrf-token': tokenDe(cookie) } : {}) },
             body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo)
         });
         return { status: r.status, json: await r.json() };
@@ -122,10 +135,13 @@ describe('Horario de cada actividad del evento', () => {
         const express = (await import('express')).default;
         const cookieParser = (await import('cookie-parser')).default;
         const { crearAsignacionesRouter, crearHorariosRouter } = await import('../src/asignaciones/rutas');
+        const { protegerCsrf, tokenCsrf } = await import('../src/csrf');
+        tokenDe = (cookie) => tokenCsrf(cookie.slice(cookie.indexOf('=') + 1));
         const db = baseDePglite(pg);
         const app = express();
         app.use(express.json());
         app.use(cookieParser());
+        app.use(protegerCsrf);
         app.use('/api/eventos/:eventoId/personal', crearAsignacionesRouter(db, SIN_CUENTAS));
         app.use('/api/eventos/:eventoId/horarios', crearHorariosRouter(db));
         app.use((err: Error, _req: unknown, res: { status(n: number): { json(o: unknown): void } }, _next: unknown) => {

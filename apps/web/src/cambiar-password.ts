@@ -3,7 +3,10 @@
 
 import './style.css';
 import './landing.css';
+// Listas desplegables con el diseño del sitio.
+import './shared/listaDesplegable';
 import { apiFetch, exigirSesion, rutaPanelPorRol } from './shared/api';
+import { montarMenuCuenta } from './shared/menuCuenta';
 
 document.addEventListener('DOMContentLoaded', async () => {
     const sesion = await exigirSesion();
@@ -20,7 +23,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const btn = document.getElementById('btnCambiarPassword') as HTMLButtonElement;
     const statusMsg = document.getElementById('cambiarPasswordStatusMsg') as HTMLElement;
     const statusText = document.getElementById('cambiarPasswordStatusText') as HTMLElement;
-    const linkCerrarSesion = document.getElementById('linkCerrarSesion') as HTMLAnchorElement;
 
     // Muestra un aviso bajo el formulario (en rojo si es un error).
     function mostrarMensaje(texto: string, esError: boolean) {
@@ -29,12 +31,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         statusMsg.classList.add('visible');
     }
 
-    // Permite salir sin cambiar la contraseña.
-    linkCerrarSesion.addEventListener('click', async (e) => {
-        e.preventDefault();
-        await apiFetch('/api/auth/logout', { method: 'POST' });
-        window.location.href = 'login.html';
-    });
+    // El menú de la cuenta permite salir sin cambiar la contraseña.
+    montarMenuCuenta();
 
     // Revisa que la confirmación coincida y que la nueva tenga al menos 8 caracteres antes de enviarla.
     form.addEventListener('submit', async (e) => {

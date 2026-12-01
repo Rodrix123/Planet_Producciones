@@ -1,64 +1,10 @@
 /* Directorio de clientes (consulta.html) y perfil de cada cliente (consulta-cliente.html). Solo
    lo propio de estas páginas: filtros, botones, tarjetas y secciones de detalle base vienen de
-   shared/panelRail.css; colores y tipografía, de los tokens de style.css.
+   shared/panelRail.css (la barra de filtros, además, de shared/filtrosLista.css); colores y
+   tipografía, de los tokens de style.css.
 
    En el build, Vite separa el CSS compartido y puede enlazarlo después de este archivo:
    para ajustar una clase compartida, usa un selector más específico, no solo uno posterior. */
-
-/* ---------- Filtros ---------- */
-.consulta-filtros .filtro-nombre {
-    flex: 1 1 240px;
-}
-
-.consulta-filtros .filtro-grupo {
-    flex-wrap: wrap;
-}
-
-.consulta-filtros .filtro-conteo {
-    flex-basis: 100%;
-    margin-left: 0;
-    font-variant-numeric: tabular-nums;
-}
-
-.filtro input[type="search"] {
-    width: 100%;
-    height: 40px;
-    margin: 0;
-    padding: 0 0.9rem;
-    background: var(--bg-input);
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
-    color: var(--text-light);
-    font-size: 0.88rem;
-    color-scheme: dark;
-    box-sizing: border-box;
-}
-
-.filtro input[type="search"]:focus {
-    outline: none;
-    border-color: var(--orange-main);
-}
-
-.filtro input[type="search"]::placeholder {
-    color: var(--text-muted);
-}
-
-/* Barra de filtros fija al desplazarse la lista; el título de la página sí sube con ella.
-   Solo mientras los filtros se ven (no en el detalle, que tiene su propio encabezado fijo, ni
-   al cargar) y en pantallas donde cabe: en un teléfono los filtros apilados ocupan casi media
-   pantalla. Sin soporte de :has() la regla se ignora y la barra simplemente no queda fija. */
-@media (min-width: 701px) and (min-height: 600px) {
-    .consulta-filtros-fijos:has(> .filtros:not([hidden])) {
-        position: sticky;
-        top: 0;
-        z-index: 15;
-        /* Absorbe el espacio sobre la barra: al cargar se ve igual que antes y, fija arriba,
-           conserva aire sobre ella. El fondo tapa la lista que pasa por debajo. */
-        margin-top: -1.75rem;
-        padding-top: 1.75rem;
-        background-color: var(--bg-dark);
-    }
-}
 
 /* ---------- Directorio: un cliente por fila, cada una lleva a su perfil ---------- */
 .consulta-lista {
@@ -198,6 +144,13 @@
     justify-content: space-between;
     gap: 0.75rem 1rem;
     margin-bottom: 1.25rem;
+}
+
+/* "Volver a clientes" y el menú de la cuenta, juntos a la derecha de la ruta */
+.perfil-ruta-acciones {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
 }
 
 .perfil-migas ol {
@@ -1398,11 +1351,6 @@
 
     .consulta-hist-cuerpo {
         padding-left: 0;
-    }
-
-    .consulta-filtros .filtro,
-    .consulta-filtros .filtro-grupo {
-        flex: 1 1 100%;
     }
 
     .consulta-documento {

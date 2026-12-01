@@ -10,6 +10,7 @@
     display: flex;
     flex-direction: row;
     min-height: 100vh;
+    min-height: 100dvh;
     background: var(--bg-dark);
 }
 
@@ -18,6 +19,7 @@
     position: sticky;
     top: 0;
     height: 100vh;
+    height: 100dvh;
     width: 96px;
     flex-shrink: 0;
     display: flex;
@@ -33,7 +35,8 @@
     height: 44px;
     width: auto;
     max-width: 60px;
-    object-fit: contain;
+    object-fit: cover;
+    border-radius: 50%;
 }
 
 .rail-nav {
@@ -48,11 +51,10 @@
     flex-direction: column;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.75rem 0.25rem;
-    border-radius: 14px;
+    padding: 2rem 0.25rem;
     color: var(--text-muted);
     text-decoration: none;
-    font-size: 0.7rem;
+    font-size: 0.8rem;
     font-weight: 600;
     transition: background 0.2s, color 0.2s;
     background: none;
@@ -60,10 +62,11 @@
     font-family: inherit;
     cursor: pointer;
     width: 100%;
+
 }
 
 .rail-item i {
-    font-size: 1.25rem;
+    font-size: 1.5rem;
 }
 
 .rail-item:hover {
@@ -81,9 +84,93 @@
     pointer-events: none;
 }
 
-.rail-logout {
-    margin-top: auto;
-    width: 100%;
+/* Menú compacto en computador y tablet: todas las secciones quedan a la vista sin deslizar.
+   En celular manda shared/menuPanel.css. */
+@media (min-width: 768px) {
+    .panel-rail {
+        gap: 0.5rem;
+        padding-block: 0.6rem;
+        /* El aviso del logo se despliega por encima del contenido y de la barra superior. */
+        z-index: 62;
+    }
+
+    .panel-rail .rail-logo img {
+        height: 36px;
+        
+    }
+
+    .panel-rail .rail-nav {
+        gap: 1rem;
+    }
+
+    .panel-rail .rail-item {
+        gap: 0.15rem;
+        padding-block: 0.3rem;
+    }
+
+    .panel-rail .rail-item i {
+        font-size: 1.75rem;
+    }
+
+    /* Menú de la administradora (panel-admin.html): botones pegados entre sí y de lado a lado, que
+       se reparten por igual toda la altura (el relleno ocupa el espacio, no hay márgenes). */
+
+    /* Alto de la franja superior: lo comparten el logo y la barra (.panel-barra en marco.css). */
+    :root {
+        --alto-franja: 72px;
+    }
+
+    .panel-rail.panel-rail-completo {
+        /* Ancho: igual al alto de cada botón (casi cuadrados), sin pasar de los 96px originales. */
+        width: 85px;
+        width: clamp(71px, calc((100vh - 60px) / 7), 96px);
+        gap: 0;
+        padding: 0; /* el último botón llega hasta abajo */
+        border-right: none; /* la línea la pone .rail-nav, solo por debajo de la franja del logo */
+    }
+
+    /* El logo queda centrado en la franja, a la altura de la barra superior. */
+    .panel-rail-completo .rail-logo {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        height: var(--alto-franja);
+    }
+
+    .panel-rail-completo .rail-logo img {
+        height: 52px;
+    }
+
+    .panel-rail-completo .rail-nav {
+        flex: 1;
+        min-height: 0;
+        gap: 0;
+        overflow-y: auto; /* solo si la ventana es tan baja que no caben los siete */
+        /* Sube 1px para unirse a la línea de la barra superior: juntas forman una sola línea en L. */
+        margin-top: -1px;
+        border-right: 1px solid var(--border-color);
+    }
+
+    .panel-rail-completo .rail-item {
+        flex: 1 0 auto;
+        flex-basis: 0;
+        min-height: 48px;
+        justify-content: center;
+        padding: 0.25rem 0;
+        /* Solo arriba y abajo, transparente: reserva el sitio de las líneas naranjas. */
+        border-style: solid;
+        border-width: 1px 0;
+        border-color: transparent;
+        border-radius: 0;
+    }
+
+    .panel-rail-completo .rail-item:not(.active):hover {
+        background: #e8e8e8;
+    }
+
+    .panel-rail-completo .rail-item.active {
+        border-color: rgba(229, 96, 26, 0.5);
+    }
 }
 
 @media (max-width: 700px) {
@@ -115,8 +202,12 @@
 }
 
 .panel-topbar h1 {
-    font-size: 1.9rem;
-    font-weight: 700;
+    /* Título de la página con la letra de la marca (Tenor Sans tiene un solo grosor: 400). */
+    font-family: var(--display);
+    font-size: clamp(1.75rem, 1.2rem + 1.8vw, 2.4rem);
+    font-weight: 400;
+    letter-spacing: -0.012em;
+    line-height: 1.1;
 }
 
 .panel-search {
@@ -205,7 +296,7 @@
 
 .empleados-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
     gap: 0.9rem;
 }
 
@@ -296,6 +387,7 @@
     top: 0;
     right: 0;
     height: 100vh;
+    height: 100dvh;
     width: min(100%, 420px);
     padding: 2rem 1.75rem;
     overflow-y: auto;
@@ -616,8 +708,8 @@
     bottom: 1.5rem;
     left: 50%;
     transform: translate(-50%, 1rem);
-    padding: 0.75rem 1.25rem;
-    background: var(--bg-card);
+    padding: 0.5rem 0.75rem;
+    background: var(--emerald-green-soft);
     border: 1px solid var(--emerald-green);
     border-radius: 999px;
     color: var(--emerald-green);
@@ -636,6 +728,21 @@
 .toast.toast-error {
     border-color: var(--danger);
     color: var(--danger);
+    background: var(--danger-soft);
+}
+
+.toast.toast-error::before,
+.toast.toast-error::after {
+    content: '!';
+    font-weight: 700;
+}
+
+.toast.toast-error::before {
+    margin-right: 0.35em;
+}
+
+.toast.toast-error::after {
+    margin-left: 0.35em;
 }
 
 /* ---------- Filtros ---------- */
@@ -776,7 +883,12 @@
 }
 
 .page-header h2 {
-    font-size: 2rem;
+    /* Título de la página con la letra de la marca (Tenor Sans tiene un solo grosor: 400). */
+    font-family: var(--display);
+    font-size: clamp(1.75rem, 1.2rem + 1.8vw, 2.4rem);
+    font-weight: 400;
+    letter-spacing: -0.012em;
+    line-height: 1.1;
     color: var(--ink);
     margin-bottom: 0.4rem;
 }
@@ -784,6 +896,86 @@
 .page-header p {
     font-size: 1.05rem;
     color: var(--text-muted);
+}
+
+/* ---------- "+" que se extiende para decir lo que hace (nueva cotización) ---------- */
+/* El contenedor reserva solo el círculo: el botón crece hacia la izquierda, sobre el espacio libre del
+   encabezado, sin mover el título. El "+" no se desplaza de debajo del cursor. */
+.nueva-cotizacion {
+    position: relative;
+    grid-row: 1;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    margin-left: auto;
+}
+
+.btn-expandible {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    height: 44px;
+    border: 1px solid rgba(229, 96, 26, 0.4);
+    border-radius: 999px;
+    background: rgba(229, 96, 26, 0.1);
+    color: var(--orange-text);
+    font-size: 0.9rem;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 0.2s, color 0.2s;
+}
+
+.btn-expandible i {
+    width: 42px; /* con el borde, un círculo de 44px */
+    font-size: 1rem;
+    text-align: center;
+}
+
+.btn-expandible span {
+    max-width: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition: max-width 0.3s ease, padding 0.3s ease, opacity 0.2s;
+}
+
+/* Foco y cursor van en reglas separadas: un navegador sin :focus-visible descartaría la regla entera. */
+.btn-expandible:focus-visible {
+    background: var(--orange-main);
+    color: var(--ink);
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+}
+
+.btn-expandible:focus-visible span {
+    max-width: 18rem;
+    padding-left: 1.1rem;
+    opacity: 1;
+}
+
+/* Solo con cursor: en celular un toque abre el cotizador sin dejar el botón a medio extender. */
+@media (hover: hover) {
+    .btn-expandible:hover {
+        background: var(--orange-main);
+        color: var(--ink);
+    }
+
+    .btn-expandible:hover span {
+        max-width: 18rem;
+        padding-left: 1.1rem;
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .btn-expandible,
+    .btn-expandible span {
+        transition: none;
+    }
 }
 
 .tabs {
@@ -870,14 +1062,14 @@
 .item-list {
     display: flex;
     flex-direction: column;
-    gap: 1.1rem;
+    gap: 0.5rem;
 }
 
 .item-card {
     background-color: var(--bg-card);
     border: 1px solid var(--border-color);
     border-radius: 16px;
-    padding: 1.5rem 1.75rem;
+    padding: 0.75rem 1.75rem;
     cursor: pointer;
     transition: border-color 0.2s, transform 0.15s;
     display: flex;
@@ -913,6 +1105,37 @@
     font-size: 1.25rem;
     font-weight: 800;
     color: var(--emerald-green);
+}
+
+/* ---------- Inicio de la administradora: todos los menús a la vista, sin deslizar ---------- */
+.panel-inicio {
+    padding-block: 1rem;
+}
+
+.panel-inicio .panel-topbar {
+    margin-bottom: 0.5rem;
+}
+
+.panel-inicio-texto {
+    margin: 0 0 1rem;
+    font-size: 0.95rem;
+    color: var(--text-muted);
+}
+
+.panel-inicio .item-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+    gap: 0.75rem;
+}
+
+.panel-inicio .item-card {
+    flex-wrap: nowrap;
+    gap: 0.75rem;
+    padding: 0.8rem 1rem;
+}
+
+.panel-inicio .item-card-main h3 {
+    font-size: 1rem;
 }
 
 .empty-state {
@@ -974,6 +1197,41 @@
     font-weight: 700;
     color: var(--ink);
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Cantidad, precio y botones de una fila del detalle. El precio tiene ancho mínimo para que
+   no salte de lugar al cambiar la cantidad. */
+.detail-row-acciones {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-shrink: 0;
+}
+
+.detail-row-acciones .detail-row-price {
+    min-width: 7.5rem;
+    text-align: right;
+}
+
+/* En celular la fila se apila: primero el nombre, debajo cantidad, precio y botones. */
+@media (max-width: 640px) {
+    .detail-row {
+        flex-wrap: wrap;
+    }
+
+    .detail-row-acciones {
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    .detail-row-acciones .selector-cantidad {
+        margin-right: auto;
+    }
+
+    .detail-row-acciones .detail-row-price {
+        min-width: 0;
+    }
 }
 
 .comment-item {
@@ -994,7 +1252,7 @@
 
 .calendar-grid {
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 0.5rem;
 }
 

@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { capitalizarNombre } from '@my-app/db/nombres';
 import {
     aIdentificador,
     esCorreoValido,
@@ -16,7 +17,7 @@ import {
 } from '../src/cotizacionEntrada';
 
 const base = () => ({
-    cliente: { nombre: 'Ana Pérez', correo: 'ana@correo.com', telefono: '3001234567' },
+    cliente: { nombre: 'Ana Pérez', correo: 'ana@correo.com', telefono: '3001234567', documento: '1012345678' },
     items: [{ variantId: 1, cantidad: 1 }]
 });
 
@@ -45,6 +46,43 @@ describe('limpiarTexto', () => {
     });
     it('conserva tildes, eñes y emojis', () => {
         assert.equal(limpiarTexto(' María José Ñandú 🎉 '), 'María José Ñandú 🎉');
+    });
+});
+
+describe('capitalizarNombre', () => {
+    const casos = (pares: [string, string][]) => {
+        for (const [escrito, guardado] of pares) assert.equal(capitalizarNombre(escrito), guardado, JSON.stringify(escrito));
+    };
+
+    it('pone mayúscula inicial a cada nombre y apellido y el resto en minúscula', () => {
+        casos([['juan pérez', 'Juan Pérez'], ['JUAN PÉREZ', 'Juan Pérez'], ['jUAN pÉREZ', 'Juan Pérez'], ['Ana Pérez', 'Ana Pérez']]);
+    });
+    it('respeta tildes y eñes', () => {
+        casos([['ángela ñungo', 'Ángela Ñungo'], ['ÓSCAR ÚSUGA', 'Óscar Úsuga']]);
+    });
+    it('deja las partículas en minúscula, salvo que abran el nombre', () => {
+        casos([
+            ['MARÍA DE LA CRUZ', 'María de la Cruz'],
+            ['juan del río y de las casas', 'Juan del Río y de las Casas'],
+            ['de la torre', 'De la Torre']
+        ]);
+    });
+    it('trata por separado lo que va tras guion, apóstrofo, punto, paréntesis o comilla', () => {
+        casos([
+            ["ana-maría o'brien", "Ana-María O'Brien"],
+            ['j.m. pérez', 'J.M. Pérez'],
+            ['eventos s.a.s.', 'Eventos S.A.S.'],
+            ['juan (pacho) "el mono" ruiz', 'Juan (Pacho) "El Mono" Ruiz']
+        ]);
+    });
+    it('respeta la mayúscula interna de nombres como McDonald', () => {
+        casos([['ronald McDonald', 'Ronald McDonald'], ['sara Smith-McDonald', 'Sara Smith-McDonald'], ['pEdro', 'Pedro'], ['JuAN', 'Juan']]);
+    });
+    it('recorta, junta espacios y deja vacío lo vacío', () => {
+        casos([['  ana    pérez  ', 'Ana Pérez'], ['', ''], ['    ', ''], ['3 🎉', '3 🎉']]);
+    });
+    it('no cambia el largo de un nombre de 100 caracteres', () => {
+        assert.equal(capitalizarNombre('a'.repeat(LIMITES.nombre)).length, LIMITES.nombre);
     });
 });
 
@@ -121,8 +159,8 @@ describe('normalizarItems', () => {
 
 describe('normalizarCotizacion: datos del cliente', () => {
     it('acepta una cotización mínima válida y la devuelve normalizada', () => {
-        const d = ok({ cliente: { nombre: '  Ana   Pérez ', correo: '  ANA@Correo.COM ', telefono: ' 300 123 4567 ' }, items: [{ variantId: 2, cantidad: 3 }] });
-        assert.deepEqual(d.cliente, { nombre: 'Ana Pérez', correo: 'ana@correo.com', telefono: '300 123 4567', documento: null });
+        const d = ok({ cliente: { nombre: '  Ana   Pérez ', correo: '  ANA@Correo.COM ', telefono: ' 300 123 4567 ', documento: ' 1012345678 ' }, items: [{ variantId: 2, cantidad: 3 }] });
+        assert.deepEqual(d.cliente, { nombre: 'Ana Pérez', correo: 'ana@correo.com', telefono: '300 123 4567', documento: '1012345678' });
         assert.deepEqual(d.items, [{ variantId: 2, cantidad: 3, nota: undefined }]);
     });
     it('rechaza cuerpos que no son objeto', () => {
@@ -153,28 +191,62 @@ describe('normalizarCotizacion: datos del cliente', () => {
     });
     it('frontera del teléfono: 30 caracteres sí, 31 no', () => {
         const b = base();
-        b.cliente.telefono = '3'.repeat(LIMITES.telefono);
+        b.cliente.telefono = '300123456789012'.split('').join('-') + '-'; // 15 números en 30 caracteres
+        assert.equal(b.cliente.telefono.length, LIMITES.telefono);
         ok(b);
-        b.cliente.telefono = '3'.repeat(LIMITES.telefono + 1);
+        b.cliente.telefono += '-';
         assert.match(error(b), /teléfono es demasiado largo/);
     });
-    it('frontera del documento: 50 sí, 51 no; vacío se guarda como nulo', () => {
-        const b = { ...base(), cliente: { ...base().cliente, documento: '1'.repeat(LIMITES.documento) } };
+    it('teléfono: acepta fijos, celulares y formato internacional', () => {
+        for (const telefono of ['8801234', '3001234567', '+57 300 123 4567', '(606) 880-1234', '300.123.4567', '123456789012345']) {
+            const b = base();
+            b.cliente.telefono = telefono;
+            assert.equal(ok(b).cliente.telefono, telefono, 'se guarda como se escribió');
+        }
+    });
+    it('teléfono: rechaza letras, muy pocos o demasiados números y símbolos', () => {
+        for (const telefono of ['123456', '1234567890123456', 'tres cero cero', '300123456a', '300+1234567', '-------', '<b>3001234567</b>']) {
+            const b = base();
+            b.cliente.telefono = telefono;
+            assert.match(error(b), /teléfono no es válido/, telefono);
+        }
+    });
+    it('documento: acepta cédula, extranjería, NIT y pasaporte', () => {
+        for (const documento of ['12345', '1012345678', '1.012.345.678', '900123456-7', 'PA1234567', '10 123 456']) {
+            const b = { ...base(), cliente: { ...base().cliente, documento } };
+            assert.equal(ok(b).cliente.documento, documento, 'se guarda como se escribió');
+        }
+    });
+    it('documento: rechaza lo que no parece un documento', () => {
+        for (const documento of ['1234', 'abcdefgh', 'AB1234', '1012345678;', "1' OR '1'='1", '<script>12345</script>', '.....']) {
+            const b = { ...base(), cliente: { ...base().cliente, documento } };
+            assert.match(error(b), /documento no es válido/, documento);
+        }
+    });
+    it('frontera del documento: 50 sí, 51 no; vacío o ausente se rechaza', () => {
+        // 20 números (el máximo del formato) escritos con puntos hasta completar los 50 caracteres.
+        const b = { ...base(), cliente: { ...base().cliente, documento: '1'.repeat(20) + '.'.repeat(LIMITES.documento - 20) } };
         assert.equal(ok(b).cliente.documento?.length, 50);
         b.cliente.documento = '1'.repeat(LIMITES.documento + 1);
         assert.match(error(b), /documento es demasiado largo/);
-        b.cliente.documento = '   ';
-        assert.equal(ok(b).cliente.documento, null);
+        for (const vacio of ['   ', '', undefined]) {
+            assert.match(error({ ...base(), cliente: { ...base().cliente, documento: vacio } }), /Faltan los datos de contacto/);
+        }
     });
     it('rechaza un correo con mala forma', () => {
         const b = base();
         b.cliente.correo = 'ana@correo';
         assert.match(error(b), /correo no es válido/);
     });
-    it('el nombre con comillas, punto y coma o SQL se guarda tal cual (la consulta es parametrizada)', () => {
+    it('el nombre llega con mayúscula inicial en cada nombre y apellido', () => {
+        const b = base();
+        b.cliente.nombre = '  JUAN   pérez de la cruz ';
+        assert.equal(ok(b).cliente.nombre, 'Juan Pérez de la Cruz');
+    });
+    it('el nombre con comillas, punto y coma o SQL se acepta como texto (la consulta es parametrizada)', () => {
         const b = base();
         b.cliente.nombre = "Robert'); DROP TABLE users;--";
-        assert.equal(ok(b).cliente.nombre, "Robert'); DROP TABLE users;--");
+        assert.equal(ok(b).cliente.nombre, "Robert'); Drop Table Users;--");
     });
 });
 

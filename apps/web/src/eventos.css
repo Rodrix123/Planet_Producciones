@@ -24,6 +24,12 @@
     font-size: 0.8rem;
 }
 
+/* Flecha de la lista (shared/base.css) más pegada al borde en estos filtros compactos. */
+.eventos-filtros .filtro select {
+    padding-right: 1.9rem;
+    background-position: right 0.6rem center;
+}
+
 .eventos-filtros .filtro-grupo {
     gap: 0.6rem;
 }
@@ -109,6 +115,84 @@
     background: var(--border-color);
 }
 
+/* ---------- Filtros de eventos: todos con el título arriba y el control debajo ---------- */
+/* Título pequeño de toda la barra. */
+.eventos-filtros .filtros-titulo {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.eventos-filtros .toggles {
+    gap: 0.8rem;
+}
+
+.eventos-filtros .filtro-estado {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.3rem;
+    height: auto;
+    padding: 0;
+    background: none;
+    border: none;
+}
+
+/* Mismo título para los filtros Todos/Sí/No y para las fechas. */
+.eventos-filtros .filtro-estado-nombre,
+.eventos-filtros .filtro > span {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+    padding-bottom: 0.15rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--ink);
+}
+
+.eventos-filtros .filtro-estado-nombre i,
+.eventos-filtros .filtro > span i {
+    margin: 0;
+    color: var(--orange-text);
+}
+
+.eventos-filtros .filtro {
+    gap: 0.3rem;
+}
+
+/* Mismo control: píldora de 32px. */
+.eventos-filtros .segmentos,
+.eventos-filtros .filtro input[type="date"] {
+    box-sizing: border-box;
+    height: 32px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+}
+
+.eventos-filtros .segmentos {
+    display: flex;
+}
+
+.eventos-filtros .segmento {
+    flex: 1;
+    height: 26px;
+}
+
+.eventos-filtros .filtro-estado:has(.segmento:not([data-valor="todos"])[aria-pressed="true"]) .segmentos {
+    border-color: rgba(229, 96, 26, 0.5);
+}
+
+.eventos-filtros .filtro-limpiar {
+    border-radius: 999px;
+}
+
 /* ---------- Dos paneles con la misma altura y ancho ---------- */
 .deck {
     --deck-h: 700px;
@@ -166,6 +250,7 @@
     gap: 0.75rem;
     min-height: 40px;
     margin-bottom: 1rem;
+    padding-left: 0.2rem;
 }
 
 .deck-head h2 {
@@ -324,7 +409,7 @@
 }
 
 .cal-titulo h2 {
-    font-size: 1.05rem;
+    font-size: 0.75rem;
     line-height: 1.1;
 }
 
@@ -388,7 +473,7 @@
 
 .cal-semana {
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 4px;
     margin-bottom: 4px;
     text-align: center;
@@ -418,7 +503,7 @@
     overflow: hidden;
     background: var(--bg-input);
     border: 1px solid transparent;
-    border-radius: 10px;
+    border-radius: 3px;
 }
 
 .cal-dia.otro-mes {
@@ -638,7 +723,7 @@
 /* Franja de información general: fecha, lugar, cliente y cotización, cada uno con su ícono. */
 .detalle-info {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
     gap: 1rem 0;
     padding: 0.9rem 0;
     border: 1px solid var(--border-color);
@@ -776,6 +861,15 @@
 
 .elementos-vistas {
     margin-bottom: 1rem;
+}
+
+/* El selector Tabla / Por tipo ocupa todo el ancho, mitad para cada opción. */
+.segmentos.elementos-vistas {
+    display: flex;
+}
+
+.elementos-vistas .segmento {
+    flex: 1;
 }
 
 /* Con muchos elementos se desplaza solo esta zona: título, X y selector quedan fijos
@@ -1863,7 +1957,7 @@
 .panel-main:has(> .asig-panel:not([hidden])) {
     max-width: none;
     margin: 0;
-    padding: 1rem 1.75rem 1.25rem;
+    padding: 1rem 2rem 1.25rem 1.75rem;
 }
 
 .panel-main:has(> .asig-panel:not([hidden])) .panel-topbar {
@@ -2271,6 +2365,13 @@
     appearance: none;
     cursor: pointer;
     outline: none;
+}
+
+/* Sin la flecha general de shared/base.css: esta caja tiene su propio ícono. El selector es más
+   específico que el de base.css a propósito (Vite puede enlazar ese archivo después). */
+.asig-contrato select:not([multiple]):not([size]) {
+    padding-right: 2.6rem;
+    background-image: none;
 }
 
 .asig-contrato select:hover {
@@ -3238,6 +3339,7 @@
 @media (max-width: 1000px), (max-height: 799px) {
     .asig-lista {
         max-height: max(16rem, calc(100vh - 13rem));
+        max-height: max(16rem, calc(100dvh - 13rem));
         overflow-y: auto;
         padding-right: 0.35rem;
     }
@@ -3251,7 +3353,7 @@
 
 @media (max-width: 640px) {
     .panel-main:has(> .asig-panel:not([hidden])) {
-        padding: 1rem;
+        padding: 1rem 2rem 1rem 1rem;
     }
 
     .asig-col {

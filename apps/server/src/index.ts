@@ -3,11 +3,14 @@
 // página para clientes. El resto exige sesión y un rol (ver auth.ts).
 
 import 'dotenv/config';
+import { rmSync } from 'node:fs';
 import express, { NextFunction, Request, Response } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import compression from 'compression';
 import { pool } from './db';
+import { configurarCuentas, cuentasDeLaBase } from './cuentaSesion';
+import { protegerCsrf } from './csrf';
 import { authRouter } from './routes/auth.routes';
 import { cotizacionesRouter } from './routes/cotizaciones.routes';
 import { empleadosRouter } from './routes/empleados.routes';
@@ -55,11 +58,16 @@ app.use(cors({ origin: process.env.WEB_ORIGIN || 'http://localhost:5173', creden
 app.use(compression());
 app.use(express.json());
 app.use(cookieParser());
+// Quien tiene sesión debe demostrar que la petición sale de nuestra web antes de modificar algo.
+app.use(protegerCsrf);
 // Archivos públicos del servidor (logo).
 app.use(express.static(CARPETA_ASSETS));
 // Sirve el frontend compilado (apps/web/dist) para abrir la app en http://localhost:PORT
 // Sirve el frontend compilado (apps/web/dist) para abrir la app completa desde el servidor.
 app.use(express.static(CARPETA_WEB));
+
+// En cada petición con sesión se comprueba que la cuenta siga existiendo y cuál es su rol.
+configurarCuentas(cuentasDeLaBase(pool));
 
 // Cada módulo de la aplicación tiene su archivo en routes/.
 app.use('/api/auth', authRouter);
@@ -82,10 +90,16 @@ app.use('/api/consulta', crearConsultaRouter(pool));
 // Siempre al final: recoge los errores de todas las rutas anteriores.
 app.use(manejadorErrores);
 
-// Arranque del servidor.
-const PORT = process.env.PORT || 3000;
+// Arranque del servidor. Compilada o sola, la API usa el 5173; el hosting manda su propio PORT.
+const PORT = process.env.PORT || 5173;
+// En desarrollo, Vite pasa en PORT la ruta de una tubería local en vez de un número (apps/web/vite.config.ts).
+const sinPuerto = Number.isNaN(Number(PORT));
+// En Linux/Mac, al reiniciar (tsx watch) queda el archivo del socket anterior y hay que quitarlo.
+if (sinPuerto && process.platform !== 'win32') rmSync(String(PORT), { force: true });
 app.listen(PORT, () => {
-    console.log(`Servidor iniciado en http://localhost:${PORT}`);
+    console.log(sinPuerto
+        ? 'API iniciada sin puerto propio: se usa a través de la web (Vite).'
+        : `Servidor iniciado en http://localhost:${PORT}`);
     // Abre la primera conexión a la base ya, para que la primera persona que entre no espere el handshake.
     pool.query('select 1').catch((error: Error) => console.error('No se pudo conectar con la base de datos al arrancar:', error.message));
 });

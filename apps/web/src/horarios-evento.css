@@ -329,6 +329,13 @@
     transition: border-color 0.15s;
 }
 
+/* Sin la flecha general de shared/base.css: este selector tiene su propio ícono. El selector es más
+   específico que el de base.css a propósito (Vite puede enlazar ese archivo después). */
+.hor-select select:not([multiple]):not([size]) {
+    padding-right: 2.2rem;
+    background-image: none;
+}
+
 .hor-select-periodo {
     margin-left: 0.6rem;
 }
@@ -832,6 +839,10 @@
     .hor-select select {
         min-width: 4.6rem;
         padding: 0 2.1rem 0 0.95rem;
+    }
+
+    .hor-select select:not([multiple]):not([size]) {
+        padding-right: 2.1rem;
     }
 
     .hor-select-periodo {

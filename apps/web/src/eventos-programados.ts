@@ -7,6 +7,7 @@ import './style.css';
 import './shared/panelRail.css';
 import { apiFetch, apiUrl, conManejoDeErrores, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
+import { conCarga } from './shared/carga';
 
 declare const Swal: any;
 
@@ -196,7 +197,7 @@ async function mostrarContrato(c: Cotizacion) {
     (document.getElementById('btnSubirFirmado') as HTMLButtonElement).innerHTML = `<i class="fa-solid fa-upload"></i> ${contrato?.tieneFirmado ? 'Reemplazar contrato firmado' : 'Subir contrato firmado'}`;
 
     if (!contrato) {
-        estadoEl.innerHTML = '<i class="fa-solid fa-circle-exclamation" style="color:var(--orange-main);"></i> No se pudo consultar el estado del contrato.';
+        estadoEl.innerHTML = '<i class="fa-solid fa-circle-exclamation" style="color:var(--orange-main);"></i> No se pudo cargar el contenido';
     } else if (contrato.tieneFirmado) {
         estadoEl.innerHTML = `<i class="fa-solid fa-circle-check" style="color:var(--emerald-green);"></i> Contrato firmado guardado el ${esc(fecha(contrato.firmadoSubidoEn))}`;
     } else if (contrato.enviadoEn) {
@@ -251,5 +252,5 @@ document.addEventListener('DOMContentLoaded', async () => {
         await mostrarContrato(eventoAbierto);
     }));
 
-    await cargarEventos();
+    await conCarga(['listaEventos'], cargarEventos);
 });

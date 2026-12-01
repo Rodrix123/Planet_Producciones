@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { requireAuth, requireRole } from '../auth';
+import { limitePanel } from '../limitador';
 import { asyncHandler } from '../asyncHandler';
 import { ESTADOS_VALIDOS, type EstadoCotizacion } from '../estadoCotizacion';
 import {
@@ -103,7 +104,7 @@ function conParametros(fn: (req: Request, res: Response) => Promise<unknown>) {
 /** Directorio de clientes de la administradora: solo lectura, no escribe en ninguna tabla. */
 export function crearConsultaRouter(db: EjecutorConsultas): Router {
     const router = Router();
-    router.use(requireAuth, requireRole('administrador'));
+    router.use(limitePanel, requireAuth, requireRole('administrador'));
 
     // Una página de clientes con sus cifras; ?nombre, ?estado, ?desde, ?hasta, ?pagina, ?porPagina.
     router.get('/clientes', conParametros(async (req, res) => {

@@ -11,6 +11,20 @@ const grid = document.getElementById('galeriaGrid') as HTMLElement;
 const vacio = document.getElementById('galeriaVacio') as HTMLElement;
 const tabs = document.querySelectorAll<HTMLButtonElement>('.galeria-filtro');
 
+// En celular los filtros son una fila que se desliza; el desvanecido de la derecha avisa que hay
+// más opciones y se quita al llegar al final. La opción elegida se trae a la vista.
+const filtros = document.querySelector<HTMLElement>('.galeria-filtros');
+function actualizarFinFiltros() {
+    if (!filtros) return;
+    filtros.classList.toggle('al-final', filtros.scrollLeft + filtros.clientWidth >= filtros.scrollWidth - 2);
+}
+filtros?.addEventListener('scroll', actualizarFinFiltros, { passive: true });
+window.addEventListener('resize', actualizarFinFiltros);
+actualizarFinFiltros();
+tabs.forEach((tab) => tab.addEventListener('click', () => {
+    tab.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+}));
+
 const lightbox = document.getElementById('lightbox') as HTMLElement;
 const lightboxImg = document.getElementById('lightboxImg') as HTMLImageElement;
 

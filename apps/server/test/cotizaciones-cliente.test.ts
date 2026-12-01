@@ -28,8 +28,8 @@ beforeEach(reiniciarDatos);
 describe('dos personas con el mismo correo', () => {
     it('cada cotización conserva el nombre y el teléfono de quien la pidió', async () => {
         const correo = 'compartido@correo.com';
-        const a = await cotizar({ ...pedido('jhon fredy', correo, { tipoEvento: 'Fiesta de 15 Años Deluxe', fechaEvento: '2026-11-30' }), cliente: { nombre: 'jhon fredy', correo, telefono: '3001111111' }, items: [{ variantId: PISO_5X5, cantidad: 1 }] });
-        const b = await cotizar({ ...pedido('angela', correo, { tipoEvento: 'Fiesta de 15 Años Deluxe', fechaEvento: '2026-11-18' }), cliente: { nombre: 'angela', correo, telefono: '3002222222' }, transportationId: MANIZALES });
+        const a = await cotizar({ ...pedido('jhon fredy', correo, { tipoEvento: 'Fiesta de 15 Años Deluxe', fechaEvento: '2026-11-30' }), cliente: { nombre: 'jhon fredy', correo, telefono: '3001111111', documento: '1012345678' }, items: [{ variantId: PISO_5X5, cantidad: 1 }] });
+        const b = await cotizar({ ...pedido('angela', correo, { tipoEvento: 'Fiesta de 15 Años Deluxe', fechaEvento: '2026-11-18' }), cliente: { nombre: 'angela', correo, telefono: '3002222222', documento: '1098765432' }, transportationId: MANIZALES });
         assert.equal(a.status, 201);
         assert.equal(b.status, 201);
 
@@ -37,16 +37,16 @@ describe('dos personas con el mismo correo', () => {
         const deJhon = lista.find((c) => c.id === a.json.id);
         const deAngela = lista.find((c) => c.id === b.json.id);
 
-        assert.equal(deJhon.clienteNombre, 'jhon fredy');
+        assert.equal(deJhon.clienteNombre, 'Jhon Fredy');
         assert.equal(deJhon.clienteTelefono, '3001111111');
         assert.equal(deJhon.total, 3800000);
-        assert.equal(deAngela.clienteNombre, 'angela');
+        assert.equal(deAngela.clienteNombre, 'Angela');
         assert.equal(deAngela.clienteTelefono, '3002222222');
         assert.equal(deAngela.total, 1850000); // piso 3x3 + transporte Manizales
 
         // y al abrir cada una por separado
-        assert.equal((await api('GET', `/api/cotizaciones/${a.json.id}`)).json.clienteNombre, 'jhon fredy');
-        assert.equal((await api('GET', `/api/cotizaciones/${b.json.id}`)).json.clienteNombre, 'angela');
+        assert.equal((await api('GET', `/api/cotizaciones/${a.json.id}`)).json.clienteNombre, 'Jhon Fredy');
+        assert.equal((await api('GET', `/api/cotizaciones/${b.json.id}`)).json.clienteNombre, 'Angela');
     });
 
     it('sigue habiendo un solo cliente por correo (no se duplican)', async () => {
@@ -84,6 +84,57 @@ describe('dos personas con el mismo correo', () => {
         // Leyendo como lo hacía el panel (el nombre salía de users), la cotización de jhon fredy dice "angela".
         const r = await ctx.db.query('SELECT u.name FROM quote q JOIN users u ON u.id = q.client_id');
         assert.equal((r.rows[0] as any).name, 'angela');
+    });
+});
+
+// ---------------------------------------------------------------------------------------------
+// El formulario público no comprueba que quien escribe un correo sea su dueño
+// ---------------------------------------------------------------------------------------------
+
+describe('el formulario público no modifica a un cliente que ya existe', () => {
+    const correo = 'ana@correo.com';
+    const conDocumento = (nombre: string, documento: string) =>
+        ({ ...pedido(nombre, correo), cliente: { nombre, correo, telefono: '3009999999', documento } });
+    const clienteGuardado = async () =>
+        (await ctx.db.query('SELECT name, phone, documento FROM users')).rows[0] as any;
+
+    /** Un cliente antiguo, de cuando la cédula era opcional: sin ella en su registro ni en su cotización. */
+    async function clienteSinCedula(): Promise<number> {
+        await ctx.db.query("INSERT INTO users (email, name, phone) VALUES ('ana@correo.com', 'Ana', '3000000000')");
+        const r = await ctx.db.query("INSERT INTO quote (total, client_id, date) VALUES (500000, 1, '2026-12-01') RETURNING id");
+        return Number((r.rows[0] as any).id);
+    }
+
+    it('otra persona con el mismo correo no le añade una cédula', async () => {
+        const deAna = await clienteSinCedula();
+        const ajena = await cotizar(conDocumento('Intruso', '99999999'));
+        assert.equal(ajena.status, 201);
+
+        assert.equal((await clienteGuardado()).documento, null);
+        const cotizacionDeAna = (await api('GET', `/api/cotizaciones/${deAna}`)).json;
+        assert.equal(cotizacionDeAna.clienteDocumento, null);
+        // Lo que escribió la otra persona queda solo en la cotización que ella envió.
+        const cotizacionAjena = (await api('GET', `/api/cotizaciones/${ajena.json.id}`)).json;
+        assert.equal(cotizacionAjena.clienteDocumento, '99999999');
+    });
+
+    it('el contrato de la cotización sin cédula no se genera con la cédula de otra persona', async () => {
+        const deAna = await clienteSinCedula();
+        await cotizar(conDocumento('Intruso', '99999999'));
+        const r = await api('GET', `/api/contratos/${deAna}/pdf`);
+        assert.equal(r.status, 400);
+        assert.match(r.json.message, /Faltan datos del cliente/);
+    });
+
+    it('tampoco completa un teléfono vacío', async () => {
+        await ctx.db.query("INSERT INTO users (email, name, phone) VALUES ('ana@correo.com', 'Ana', NULL)");
+        assert.equal((await cotizar(conDocumento('Intruso', '99999999'))).status, 201);
+        assert.deepEqual(await clienteGuardado(), { name: 'Ana', phone: null, documento: null });
+    });
+
+    it('un cliente nuevo sí queda guardado con sus datos', async () => {
+        await cotizar(conDocumento('Ana', '1012345678'));
+        assert.deepEqual(await clienteGuardado(), { name: 'Ana', phone: '3009999999', documento: '1012345678' });
     });
 });
 
@@ -173,10 +224,29 @@ describe('fronteras de la entrada', () => {
         assert.match(r.json.message, /nombre es demasiado largo/);
     });
 
-    it('teléfono de 30 caracteres sí; de 31 no', async () => {
-        const p = (t: string, c: string) => ({ ...pedido('Ana', c), cliente: { nombre: 'Ana', correo: c, telefono: t } });
-        assert.equal((await cotizar(p('3'.repeat(30), 'a@a.co'))).status, 201);
-        assert.equal((await cotizar(p('3'.repeat(31), 'b@a.co'))).status, 400);
+    it('teléfono de 15 números sí; de 16 no', async () => {
+        const p = (t: string, c: string) => ({ ...pedido('Ana', c), cliente: { nombre: 'Ana', correo: c, telefono: t, documento: '1012345678' } });
+        assert.equal((await cotizar(p('3'.repeat(15), 'a@a.co'))).status, 201);
+        assert.equal((await cotizar(p('3'.repeat(16), 'b@a.co'))).status, 400);
+    });
+
+    it('sin documento no se guarda la cotización', async () => {
+        const r = await cotizar({ ...pedido('Ana', 'a@a.co'), cliente: { nombre: 'Ana', correo: 'a@a.co', telefono: '3000000000' } });
+        assert.equal(r.status, 400);
+        assert.equal(await contar('users'), 0);
+        assert.equal(await contar('quote'), 0);
+    });
+
+    it('un teléfono o documento mal escrito se rechaza y no guarda nada', async () => {
+        const con = (cliente: Record<string, string>) => cotizar({ ...pedido('Ana', 'a@a.co'), cliente: { nombre: 'Ana', correo: 'a@a.co', telefono: '3000000000', documento: '1012345678', ...cliente } });
+        const malTelefono = await con({ telefono: 'llámame' });
+        const malDocumento = await con({ documento: 'ninguno' });
+        assert.equal(malTelefono.status, 400);
+        assert.match(malTelefono.json.message, /teléfono no es válido/);
+        assert.equal(malDocumento.status, 400);
+        assert.match(malDocumento.json.message, /documento no es válido/);
+        assert.equal(await contar('users'), 0);
+        assert.equal(await contar('quote'), 0);
     });
 
     it('cantidades inválidas: 0, negativa, decimal, texto y demasiado grande', async () => {
@@ -225,11 +295,11 @@ describe('fronteras de la entrada', () => {
         assert.equal((await cotizar({})).status, 400);
     });
 
-    it('nombres con tildes, emojis y comillas se guardan tal cual; SQL en el nombre no hace nada', async () => {
+    it('nombres con tildes, emojis y comillas se guardan; SQL en el nombre no hace nada', async () => {
         const raro = "María José Ñandú 🎉 O'Brien'); DROP TABLE users;--";
-        const r = await cotizar(pedido(raro.slice(0, 100), 'a@a.co'));
+        const r = await cotizar(pedido(raro, 'a@a.co'));
         assert.equal(r.status, 201);
-        assert.equal((await api('GET', `/api/cotizaciones/${r.json.id}`)).json.clienteNombre, raro.slice(0, 100));
+        assert.equal((await api('GET', `/api/cotizaciones/${r.json.id}`)).json.clienteNombre, "María José Ñandú 🎉 O'Brien'); Drop Table Users;--");
         assert.equal(await contar('users'), 1, 'la tabla de clientes sigue existiendo');
     });
 
@@ -258,11 +328,11 @@ describe('corregir los datos de una cotización', () => {
         const correo = 'compartido@correo.com';
         const a = await cotizar(pedido('Ana', correo));
         const b = await cotizar(pedido('Beto', correo));
-        const r = await api('PUT', `/api/cotizaciones/${a.json.id}/datos`, { clienteNombre: 'Ana María', clienteTelefono: '3119999999', clienteDocumento: '123' });
+        const r = await api('PUT', `/api/cotizaciones/${a.json.id}/datos`, { clienteNombre: 'Ana María', clienteTelefono: '3119999999', clienteDocumento: '1012345678' });
         assert.equal(r.status, 200);
         assert.equal(r.json.clienteNombre, 'Ana María');
         assert.equal(r.json.clienteTelefono, '3119999999');
-        assert.equal(r.json.clienteDocumento, '123');
+        assert.equal(r.json.clienteDocumento, '1012345678');
         const otra = (await api('GET', `/api/cotizaciones/${b.json.id}`)).json;
         assert.equal(otra.clienteNombre, 'Beto', 'la otra cotización no cambia');
         assert.equal(otra.clienteTelefono, '3000000000');
@@ -294,6 +364,26 @@ describe('corregir los datos de una cotización', () => {
         assert.equal((await api('GET', `/api/cotizaciones/${a.json.id}`)).json.clienteCorreo, 'a@a.co');
     });
 
+    it('un teléfono o documento mal escrito se rechaza y no cambia nada', async () => {
+        const a = await cotizar(pedido('Ana', 'a@a.co'));
+        for (const cambio of [{ clienteTelefono: 'abc' }, { clienteDocumento: '12' }]) {
+            const r = await api('PUT', `/api/cotizaciones/${a.json.id}/datos`, { clienteNombre: 'Otro Nombre', ...cambio });
+            assert.equal(r.status, 400);
+        }
+        const despues = (await api('GET', `/api/cotizaciones/${a.json.id}`)).json;
+        assert.equal(despues.clienteNombre, 'Ana');
+        assert.equal(despues.clienteTelefono, '3000000000');
+        assert.equal(despues.clienteDocumento, '1012345678');
+    });
+
+    it('un dato antiguo mal escrito no impide editar el resto si se envía sin cambios', async () => {
+        await ctx.db.query("INSERT INTO users (email, name, phone, documento) VALUES ('viejo@correo.com', 'Cliente Antiguo', 'sin tel', '99')");
+        await ctx.db.query('INSERT INTO quote (total, client_id) VALUES (500000, 1)');
+        const r = await api('PUT', '/api/cotizaciones/1/datos', { clienteNombre: 'Cliente Corregido', clienteTelefono: 'sin tel', clienteDocumento: '99' });
+        assert.equal(r.status, 200);
+        assert.equal(r.json.clienteNombre, 'Cliente Corregido');
+    });
+
     it('campos vacíos o en blanco no borran los datos existentes', async () => {
         const a = await cotizar(pedido('Ana', 'a@a.co'));
         const r = await api('PUT', `/api/cotizaciones/${a.json.id}/datos`, { clienteNombre: '   ', clienteTelefono: '' });
@@ -310,6 +400,49 @@ describe('corregir los datos de una cotización', () => {
     it('cotización inexistente devuelve 404', async () => {
         assert.equal((await api('PUT', '/api/cotizaciones/99999/datos', { clienteNombre: 'X' })).status, 404);
         assert.equal((await api('GET', '/api/cotizaciones/99999')).status, 404);
+    });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Mayúscula inicial en el nombre del cliente
+// ---------------------------------------------------------------------------------------------
+
+describe('mayúsculas del nombre del cliente', () => {
+    const nombreDelCliente = async (correo: string) =>
+        ((await ctx.db.query('SELECT name FROM users WHERE email = $1', [correo])).rows[0] as any).name;
+    const nombreDeLaCotizacion = async (id: number) =>
+        ((await ctx.db.query('SELECT cliente_nombre FROM quote WHERE id = $1', [id])).rows[0] as any).cliente_nombre;
+
+    it('una cotización nueva guarda el nombre corregido en la cotización y en el cliente, y lo devuelve', async () => {
+        const r = await cotizar(pedido('  juan   PÉREZ de la cruz ', 'juan@correo.com'));
+        assert.equal(r.status, 201);
+        assert.equal(r.json.nombreCliente, 'Juan Pérez de la Cruz');
+        assert.equal(await nombreDeLaCotizacion(r.json.id), 'Juan Pérez de la Cruz');
+        assert.equal(await nombreDelCliente('juan@correo.com'), 'Juan Pérez de la Cruz');
+    });
+
+    it('al modificar el nombre se guarda corregido', async () => {
+        const a = await cotizar(pedido('Ana', 'a@a.co'));
+        const r = await api('PUT', `/api/cotizaciones/${a.json.id}/datos`, { clienteNombre: "ANA-MARÍA o'brien" });
+        assert.equal(r.status, 200);
+        assert.equal(r.json.clienteNombre, "Ana-María O'Brien");
+        assert.equal(await nombreDeLaCotizacion(a.json.id), "Ana-María O'Brien");
+    });
+
+    it('si cambian a la vez el nombre y el correo, el cliente nuevo queda con el nombre nuevo', async () => {
+        const a = await cotizar(pedido('Ana', 'a@a.co'));
+        await api('PUT', `/api/cotizaciones/${a.json.id}/datos`, { clienteNombre: 'carlos ruiz', clienteCorreo: 'carlos@correo.com' });
+        assert.equal(await nombreDelCliente('carlos@correo.com'), 'Carlos Ruiz');
+        assert.equal(await nombreDelCliente('a@a.co'), 'Ana', 'el cliente anterior no cambia');
+    });
+
+    it('cambiar solo el correo de una cotización antigua crea el cliente corregido sin tocar el anterior', async () => {
+        await ctx.db.query("INSERT INTO users (email, name) VALUES ('viejo@correo.com', 'angela gómez')");
+        await ctx.db.query('INSERT INTO quote (total, client_id) VALUES (500000, 1)');
+        const r = await api('PUT', '/api/cotizaciones/1/datos', { clienteCorreo: 'nuevo@correo.com' });
+        assert.equal(r.status, 200);
+        assert.equal(await nombreDelCliente('nuevo@correo.com'), 'Angela Gómez');
+        assert.equal(await nombreDelCliente('viejo@correo.com'), 'angela gómez');
     });
 });
 

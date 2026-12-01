@@ -142,7 +142,7 @@ export function iniciarVistaDetalle(opciones: OpcionesVistaDetalle): VistaDetall
         const id = entrada.registro.cotizacionId;
         const esta = ++carga;
         mostrar(entrada);
-        contenido.innerHTML = '<div class="panel-estado"><i class="fa-solid fa-spinner fa-spin"></i> Cargando detalle...</div>';
+        contenido.innerHTML = '<div class="panel-estado"><i class="fa-solid fa-spinner fa-spin"></i> Cargando...</div>';
 
         try {
             const [resDetalle, resHistorial, resContrato] = await Promise.all([
@@ -166,7 +166,7 @@ export function iniciarVistaDetalle(opciones: OpcionesVistaDetalle): VistaDetall
             if (esta !== carga) return;
             contenido.innerHTML = `
                 <div class="panel-estado error">
-                    <p>No se pudo cargar el detalle de esta cotización. Verifica tu conexión e intenta de nuevo.</p>
+                    <p>No se pudo cargar el contenido</p>
                     <button type="button" class="btn btn-secondary btn-sm consulta-reintentar" id="btnReintentarDetalle">
                         <i class="fa-solid fa-rotate-right"></i> Reintentar
                     </button>

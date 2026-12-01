@@ -1,6 +1,7 @@
 // Conexión a la base de datos (Postgres de Supabase). Un solo pool compartido por todas las rutas.
 
 import { Pool, types } from 'pg';
+import { opcionesConexion } from './dbTls';
 
 if (!process.env.DATABASE_URL) {
     throw new Error('Falta configurar DATABASE_URL en apps/server/.env');
@@ -11,16 +12,15 @@ if (!process.env.DATABASE_URL) {
 // y puede desfasar el día según la zona horaria. Las devolvemos como texto plano.
 types.setTypeParser(types.builtins.DATE, (value: string) => value);
 
-// El pool reutiliza conexiones abiertas. `rejectUnauthorized: false` es lo habitual con el pooler de
-// Supabase (su certificado no está en la lista pública de autoridades).
+// El pool reutiliza conexiones abiertas. La URL y la verificación del certificado salen de dbTls.ts
+// (el de Supabase no está en la lista pública de autoridades: hay que indicarlo en DATABASE_CA_FILE).
 //  - idleTimeoutMillis: por defecto una conexión ociosa se cierra a los 10 s, y la siguiente petición paga
 //    otra vez el handshake TLS con la base remota (más de 1 s). Con 60 s, el uso normal casi nunca lo paga.
 //  - keepAlive: evita que un router o firewall corte una conexión ociosa sin avisar.
 //  - connectionTimeoutMillis / statement_timeout: si la base no responde, la petición falla con un
 //    error claro en vez de quedarse colgada para siempre.
 export const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false },
+    ...opcionesConexion(),
     max: 10,
     idleTimeoutMillis: 60_000,
     connectionTimeoutMillis: 15_000,

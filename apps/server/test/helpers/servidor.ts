@@ -76,6 +76,14 @@ export const ctx = {
 } as Contexto;
 
 let servidor: http.Server;
+let calcularToken: (sesion: string) => string;
+
+/** Las cabeceras que manda la web con una sesión: las dos cookies y el token contra CSRF. */
+export function cabecerasDeSesion(token: string | null): Record<string, string> {
+    if (!token) return {};
+    const csrf = calcularToken(token);
+    return { cookie: `pp_session=${token}; pp_csrf=${csrf}`, 'x-csrf-token': csrf };
+}
 
 export async function crearBase(): Promise<PGlite> {
     // Igual que db.ts: las fechas llegan como texto AAAA-MM-DD, no como objetos Date.
@@ -155,11 +163,15 @@ export async function iniciarServidor(): Promise<void> {
     const { empleadosRouter } = require('../../src/routes/empleados.routes');
     const { cuentasAccesoRouter } = require('../../src/routes/cuentasAcceso.routes');
     const { signSessionToken } = require('../../src/auth');
+    const { configurarCuentas } = require('../../src/cuentaSesion');
     const { manejadorErrores } = require('../../src/manejadorErrores');
+    const { protegerCsrf, tokenCsrf } = require('../../src/csrf');
+    calcularToken = tokenCsrf;
 
     const app = express();
     app.use(express.json());
     app.use(cookieParser());
+    app.use(protegerCsrf);
     app.use('/api/cotizaciones', cotizacionesRouter);
     app.use('/api/contratos', contratosRouter);
     app.use('/api/logistica', logisticaRouter);
@@ -174,6 +186,13 @@ export async function iniciarServidor(): Promise<void> {
     ctx.tokenAdmin = sesion(ID_ADMIN, 'administrador', 'Maritza');
     ctx.tokenSecretaria = sesion(ID_SECRETARIA, 'secretaria', 'Mariana');
     ctx.tokenLogistica = sesion(ID_LOGISTICA, 'jefe_logistica', 'Andrés');
+
+    // Cuentas vigentes de esas tres sesiones (la comprobación contra la base se prueba en sesion.test.ts).
+    const cuentas = new Map([[ID_ADMIN, ['administrador', 'Maritza']], [ID_SECRETARIA, ['secretaria', 'Mariana']], [ID_LOGISTICA, ['jefe_logistica', 'Andrés']]]);
+    configurarCuentas(async (id: string) => {
+        const [rol, nombre] = cuentas.get(id) ?? [];
+        return rol ? { rol, nombre, correo: `${rol}@prueba.co`, debeCambiarPassword: false } : null;
+    });
 
     servidor = http.createServer(app);
     await new Promise<void>((r) => servidor.listen(0, '127.0.0.1', r));
@@ -205,7 +224,7 @@ export async function api(metodo: string, ruta: string, cuerpo?: unknown, token:
         method: metodo,
         headers: {
             'content-type': 'application/json',
-            ...(token ? { cookie: `pp_session=${token}` } : {})
+            ...cabecerasDeSesion(token)
         },
         body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo)
     });
@@ -219,7 +238,7 @@ export async function api(metodo: string, ruta: string, cuerpo?: unknown, token:
 export async function subirArchivo(ruta: string, contenido: Uint8Array | string, nombre: string, tipo: string, token: string | null = ctx.tokenAdmin): Promise<Respuesta> {
     const datos = new FormData();
     datos.append('archivo', new Blob([contenido as BlobPart], { type: tipo }), nombre);
-    const res = await fetch(ctx.base + ruta, { method: 'POST', body: datos, headers: token ? { cookie: `pp_session=${token}` } : {} });
+    const res = await fetch(ctx.base + ruta, { method: 'POST', body: datos, headers: cabecerasDeSesion(token) });
     const texto = await res.text();
     let json: any = null;
     try { json = JSON.parse(texto); } catch { json = texto; }
@@ -235,7 +254,7 @@ export const cotizar = (cuerpo: unknown) => api('POST', '/api/cotizaciones', cue
 
 export function pedido(nombre: string, correo: string, extra: Record<string, unknown> = {}) {
     return {
-        cliente: { nombre, correo, telefono: '3000000000' },
+        cliente: { nombre, correo, telefono: '3000000000', documento: '1012345678' },
         items: [{ variantId: PISO_3X3, cantidad: 1 }],
         ...extra
     };

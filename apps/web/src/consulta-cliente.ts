@@ -4,6 +4,7 @@
 
 import './style.css';
 import './shared/panelRail.css';
+import './shared/filtrosLista.css';
 import './consulta.css';
 import { apiFetch, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
@@ -209,7 +210,7 @@ function mostrarFallaPerfil(noExiste: boolean): void {
            <a class="btn btn-secondary btn-sm consulta-reintentar" href="${esc(rutaDirectorio())}" data-volver>
                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Volver a clientes
            </a>`
-        : `<p>No se pudo cargar el cliente. Verifica tu conexión e intenta de nuevo.</p>
+        : `<p>No se pudo cargar el contenido</p>
            <button type="button" class="btn btn-secondary btn-sm consulta-reintentar" id="btnReintentarPerfil">
                <i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Reintentar
            </button>`;
@@ -223,7 +224,7 @@ async function cargarPerfil(): Promise<boolean> {
     }
     estadoPerfil.hidden = false;
     estadoPerfil.classList.remove('error');
-    estadoPerfil.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Cargando cliente...';
+    estadoPerfil.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Cargando...';
 
     try {
         const res = await apiFetch(`/api/consulta/clientes/${encodeURIComponent(idCliente)}`);
@@ -308,7 +309,7 @@ function mostrarFallaRegistros(): void {
     estadoRegistros.hidden = false;
     estadoRegistros.classList.add('error');
     estadoRegistros.innerHTML = `
-        <p>No se pudieron cargar los registros. Verifica tu conexión e intenta de nuevo.</p>
+        <p>No se pudo cargar el contenido</p>
         <button type="button" class="btn btn-secondary btn-sm consulta-reintentar" id="btnReintentarRegistros">
             <i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Reintentar
         </button>`;
@@ -328,7 +329,7 @@ async function cargarRegistros(): Promise<boolean> {
         vacio.hidden = true;
         pie.hidden = true;
         estadoRegistros.hidden = false;
-        estadoRegistros.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Cargando registros...';
+        estadoRegistros.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Cargando...';
     } else {
         estadoRegistros.hidden = true;
     }

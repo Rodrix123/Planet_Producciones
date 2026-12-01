@@ -2,7 +2,14 @@
 // (landing.css ya no se importa: ahora es la cabecera de los paneles internos)
 import '@fontsource/tenor-sans/latin-400.css';
 import '@fontsource/tenor-sans/latin-ext-400.css';
-import '@fontsource-variable/hanken-grotesk/wght.css';
+// Hanken Grotesk en archivos estáticos, como el resto de la web (ver apps/web/src/shared/base.css):
+// la versión variable no se veía en Safari. Solo los grosores que usa este sitio.
+import '@fontsource/hanken-grotesk/latin-400.css';
+import '@fontsource/hanken-grotesk/latin-ext-400.css';
+import '@fontsource/hanken-grotesk/latin-600.css';
+import '@fontsource/hanken-grotesk/latin-ext-600.css';
+import '@fontsource/hanken-grotesk/latin-700.css';
+import '@fontsource/hanken-grotesk/latin-ext-700.css';
 import '../../src/style.css';
 import './institucional.css';
 

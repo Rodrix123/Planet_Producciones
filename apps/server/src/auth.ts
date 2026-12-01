@@ -3,12 +3,16 @@
 
 import jwt from 'jsonwebtoken';
 import type { NextFunction, Request, Response } from 'express';
+import { consultarCuenta } from './cuentaSesion';
 
 // Debe coincidir con los valores reales en la tabla `role`. 'administrador' es
 // obligatorio tal cual porque la función is_admin() de la base lo compara literal;
 // 'secretaria'/'jefe_logistica' son libres (no hay función RLS que los distinga,
 // el control de acceso por rol lo hace esta app, igual que antes).
 export type UsuarioRol = 'administrador' | 'secretaria' | 'jefe_logistica';
+
+/** Roles que entran al panel (los de UsuarioRol). */
+export const ROLES_DEL_PANEL: readonly string[] = ['administrador', 'secretaria', 'jefe_logistica'] satisfies UsuarioRol[];
 
 // Lo que se guarda dentro del token de sesión.
 export interface UsuarioSesion {
@@ -60,19 +64,41 @@ export function cookieOptions() {
 }
 
 /**
- * Filtro: exige una sesión válida. Deja el usuario en req.usuario o responde 401.
+ * Filtro: exige una sesión válida de una cuenta que siga existiendo y con acceso al panel. Deja en
+ * req.usuario sus datos y rol ACTUALES (no los de cuando inició sesión) o responde 401.
  */
-export function requireAuth(req: Request, res: Response, next: NextFunction) {
+export async function requireAuth(req: Request, res: Response, next: NextFunction) {
     const token = req.cookies?.[COOKIE_NAME];
     if (!token) {
         return res.status(401).json({ status: 'error', message: 'No autenticado' });
     }
+    const sesionInvalida = () => res.status(401).json({ status: 'error', message: 'Sesión inválida o expirada' });
+
+    let payload: UsuarioSesion;
     try {
-        const payload = jwt.verify(token, JWT_SECRET as string) as UsuarioSesion;
-        req.usuario = payload;
-        next();
+        payload = jwt.verify(token, JWT_SECRET as string) as UsuarioSesion;
     } catch {
-        return res.status(401).json({ status: 'error', message: 'Sesión inválida o expirada' });
+        return sesionInvalida();
+    }
+
+    try {
+        const cuenta = await consultarCuenta(payload.id);
+        if (!cuenta || !ROLES_DEL_PANEL.includes(cuenta.rol)) {
+            // Sin maxAge: con él la cookie quedaría vacía pero con fecha de vencimiento futura.
+            res.clearCookie(COOKIE_NAME, { ...cookieOptions(), maxAge: undefined });
+            return sesionInvalida();
+        }
+        req.usuario = {
+            id: payload.id,
+            rol: cuenta.rol as UsuarioRol,
+            nombre: cuenta.nombre,
+            correo: cuenta.correo,
+            debeCambiarPassword: cuenta.debeCambiarPassword
+        };
+        next();
+    } catch (error) {
+        // La base no respondió: no se sabe si la cuenta sigue vigente, así que no se deja pasar.
+        next(error);
     }
 }
 
