@@ -4,7 +4,8 @@ Cómo se instala y se actualiza la parte de la base que usa la asignación de pe
 (historia de usuario 2), qué protege y qué problemas conocidos quedan fuera de este módulo.
 
 Estado medido el 2026-12-01 a partir de una exportación de metadatos de Supabase y de conteos
-agregados de solo lectura. Ninguna prueba se ejecutó contra Supabase.
+agregados de solo lectura. Ninguna prueba se ejecutó contra Supabase. Ese mismo día se aplicaron
+en Supabase la 0013 y la 0014, y sus consultas de verificación dieron lo esperado.
 
 ## Migraciones del módulo
 
@@ -45,16 +46,27 @@ módulo de personal**, no el proyecto completo (ver "Problemas conocidos").
 
 ### Base actual de Supabase
 
-Ya tiene aplicadas de la 0004 a la 0012 y la 20261130120000. Solo faltan dos:
+Tiene aplicadas todas las del módulo: de la 0004 a la 0014 y la 20261130120000. No falta ninguna.
+
+La 0013 y la 0014 se aplicaron el 2026-12-01, en este orden:
 
 1. Avisar al equipo: la base es compartida.
 2. Pegar completa la `0013_proteger_asignaciones_personal.sql` en el SQL Editor y ejecutarla.
 3. Ejecutar las consultas de VERIFICACIÓN del final del archivo.
 4. Repetir los pasos 2 y 3 con la `0014_permisos_personal.sql`.
 
-En Supabase la 0013 solo cambia la clave de `event_staff.convocatoria_id`: el correo ya es opcional,
-`empleados` ya tiene los 3 tipos y `quote.hour` ya existe. No hay convocatorias (0 el 2026-12-01),
-así que ninguna fila queda afectada.
+La verificación dio lo esperado:
+
+- la clave de `event_staff.convocatoria_id` quedó en `RESTRICT`;
+- `profiles.correo` es opcional y `quote.hour` existe;
+- en `event_staff` solo quedan las políticas de administrador y desarrollador;
+- `anon` no tiene permisos en las tablas del módulo, y nadie de la API tiene `TRUNCATE`,
+  `REFERENCES` ni `TRIGGER`;
+- las 20 asignaciones siguen intactas.
+
+En Supabase la 0013 solo cambió la clave de `event_staff.convocatoria_id`: el correo ya era
+opcional, `empleados` ya tenía los 3 tipos y `quote.hour` ya existía. No había convocatorias, así
+que ninguna fila quedó afectada.
 
 Volver a ejecutar las dos no cambia nada.
 
@@ -140,8 +152,8 @@ Por todo esto el proyecto completo todavía no se puede instalar desde cero. El 
 
 - `apps/server/test/instalacion-personal.test.ts` cubre:
   - la instalación desde cero;
-  - la actualización de la base actual de Supabase, reproducida y comparada con la exportación
-    tabla por tabla;
+  - la actualización de la base de Supabase tal como estaba antes de la 0013 y la 0014,
+    reproducida y comparada con la exportación tabla por tabla;
   - la base con la primera versión de la 0010;
   - los esquemas desconocidos;
   - la conservación de los datos;
