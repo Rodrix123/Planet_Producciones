@@ -1,9 +1,9 @@
 // Pruebas del modelo de datos de las convocatorias (Numeral 2).
 //
 // Ejecutan supabase/migrations/0010_disponibilidad_personal_whatsapp.sql sobre un Postgres
-// embebido (PGlite) que reproduce las tablas reales de Supabase que la migración usa
-// (test/fixtures/esquema_base.sql). No necesitan Docker, internet ni credenciales, y nunca
-// tocan la base real.
+// embebido (PGlite) como la base de Supabase justo antes de esa migración: las migraciones reales
+// anteriores más los cambios hechos desde el panel (test/helpers/instalacionProyecto.ts). No
+// necesitan Docker, internet ni credenciales, y nunca tocan la base real.
 //
 // Ejecutar:  npm run test --workspace apps/server
 
@@ -13,13 +13,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
+import { aplicar } from './helpers/instalacionPersonal';
+import { rutaProyectoAntesDe } from './helpers/instalacionProyecto';
 
 const RAIZ_REPO = path.resolve(__dirname, '..', '..', '..');
 const SQL_MIGRACION = fs.readFileSync(
     path.join(RAIZ_REPO, 'supabase', 'migrations', '0010_disponibilidad_personal_whatsapp.sql'),
     'utf8'
 );
-const SQL_ESQUEMA_BASE = fs.readFileSync(path.join(__dirname, 'fixtures', 'esquema_base.sql'), 'utf8');
+/** La base como la de Supabase justo antes de la 0010. */
+const ANTES_DE_LA_0010 = () => rutaProyectoAntesDe('0010_disponibilidad_personal_whatsapp.sql');
 // La primera versión de la migración (3 tablas nuevas), tal como se ejecutó en Supabase
 const SQL_VERSION_ANTERIOR = fs.readFileSync(path.join(__dirname, 'fixtures', '0010_version_anterior.sql'), 'utf8');
 
@@ -46,7 +49,7 @@ async function crearBase(dataDir?: string): Promise<PGlite> {
 
 async function baseConEsquema(): Promise<PGlite> {
     const db = await crearBase();
-    await db.exec(SQL_ESQUEMA_BASE);
+    await aplicar(db, ANTES_DE_LA_0010());
     return db;
 }
 
@@ -109,10 +112,10 @@ async function crearEvento(db: PGlite): Promise<number> {
     return evento.id;
 }
 
-/** Una cuenta de trabajador: usuario de Auth (con su teléfono) y su perfil con el rol "trabajador". */
-async function crearCuenta(db: PGlite, nombre: string, telefono: string | null = null): Promise<string> {
-    const rol = await db.query<{ id: number }>("select id from public.role where name = 'trabajador'");
-    const rolId = rol.rows[0]?.id ?? (await uno<{ id: number }>(db, "insert into public.role (name) values ('trabajador') returning id")).id;
+/** Una cuenta: usuario de Auth (con su teléfono) y su perfil con el rol indicado ("trabajador" si no se dice). */
+async function crearCuenta(db: PGlite, nombre: string, telefono: string | null = null, nombreRol = 'trabajador'): Promise<string> {
+    const rol = await db.query<{ id: number }>('select id from public.role where name = $1', [nombreRol]);
+    const rolId = rol.rows[0]?.id ?? (await uno<{ id: number }>(db, 'insert into public.role (name) values ($1) returning id', [nombreRol])).id;
     const cuenta = await uno<{ id: string }>(db, 'insert into auth.users (id, phone) values (gen_random_uuid(), $1) returning id', [telefono]);
     await db.query('insert into public.profiles (id, role_id, nombre, correo) values ($1, $2, $3, $4)', [
         cuenta.id,
@@ -367,7 +370,8 @@ describe('Migración 0010', () => {
     it('si la base no tiene public.is_admin(), no falla: deja RLS activo y sin políticas', async () => {
         const db = await baseConEsquema();
         try {
-            await db.exec('drop function public.is_admin()');
+            // En la base real la usan muchas políticas: una base sin la función tampoco las tendría.
+            await db.exec('drop function public.is_admin() cascade');
             await db.exec(SQL_MIGRACION);
 
             const rls = await db.query<{ relname: string; relrowsecurity: boolean }>(
@@ -860,11 +864,15 @@ describe('Modelo de convocatorias', () => {
                 [TELEFONO_LAURA, convocatoriaId]
             );
 
+            // Como en Supabase: is_admin() mira el rol del perfil de quien tiene la sesión (auth.uid(), que
+            // sale del JWT). Una cuenta administradora y otra que no lo es.
+            const administradora = await crearCuenta(db, 'Ada', null, 'administrador');
+            const trabajadora = await crearCuenta(db, 'Tina');
             const comoRol = async <T>(rol: string, esAdmin: boolean, accion: () => Promise<T>): Promise<T> => {
                 await db.exec('savepoint cambio_de_rol');
                 try {
                     await db.exec(`set local role ${rol}`);
-                    await db.exec(`set local test.es_admin = '${esAdmin}'`);
+                    await db.exec(`set local request.jwt.claim.sub = '${esAdmin ? administradora : trabajadora}'`);
                     return await accion();
                 } finally {
                     await db.exec('rollback to savepoint cambio_de_rol');
@@ -913,7 +921,7 @@ describe('Persistencia tras reiniciar', () => {
         let base = await crearBase(directorio);
         let convocatoriaId: string;
         try {
-            await base.exec(SQL_ESQUEMA_BASE);
+            await aplicar(base, ANTES_DE_LA_0010());
             await base.exec(SQL_MIGRACION);
             const eventId = await crearEvento(base);
             convocatoriaId = await crearConvocatoria(base, eventId);
