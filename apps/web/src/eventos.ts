@@ -100,7 +100,8 @@ function avisar(mensaje: string): void {
 function esc(texto: string): string {
     const d = document.createElement('div');
     d.textContent = texto;
-    return d.innerHTML;
+    // innerHTML no escapa las comillas: sin esto, un texto dentro de un atributo (title="…") lo cerraría.
+    return d.innerHTML.replace(/"/g, '&quot;');
 }
 
 function aISO(d: Date): string {
