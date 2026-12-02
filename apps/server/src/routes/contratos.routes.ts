@@ -13,6 +13,7 @@ import { enviarCorreo } from '../mailer';
 import { generarContratoPdfBuffer, type ItemContratoPdf } from '../pdf/contratoPdf';
 import { numeroReferencia } from '../referencia';
 import { CARPETA_SUBIDAS } from '../rutas';
+import { cifrarArchivo, descifrarArchivo, descifrarCampos } from '@my-app/db/cifrado';
 
 // Carpeta de los contratos firmados. UPLOADS_DIR permite apuntarla a un disco persistente
 // (en un contenedor, una carpeta sin volumen se pierde al volver a desplegar).
@@ -88,7 +89,8 @@ async function obtenerFila(id: string): Promise<FilaContrato | null> {
          where q.id = $1`,
         [id]
     );
-    return rows[0] || null;
+    // El documento del cliente se guarda cifrado (packages/db/src/cifrado.ts).
+    return rows[0] ? descifrarCampos(rows[0], ['cliente_documento']) : null;
 }
 
 /**
@@ -258,6 +260,9 @@ contratosRouter.post(
             return res.status(400).json({ status: 'error', message: 'El archivo no es un PDF válido' });
         }
 
+        // El contrato firmado trae la cédula y la firma del cliente: en el disco queda cifrado.
+        fs.writeFileSync(req.file.path, cifrarArchivo(fs.readFileSync(req.file.path)));
+
         const fila = await obtenerFila(req.params.cotizacionId);
         if (!fila?.event_id) {
             borrarArchivo(req.file.filename);
@@ -290,5 +295,12 @@ contratosRouter.get('/:cotizacionId/firmado', requireRole('administrador', 'secr
         return res.status(404).json({ status: 'error', message: 'Todavía no se ha subido el contrato firmado' });
     }
 
-    res.sendFile(path.join(UPLOAD_DIR, fila.contrato_firmado_nombre));
+    // Se descifra al entregarlo (los subidos antes del cifrado se entregan tal cual).
+    const ruta = path.join(UPLOAD_DIR, path.basename(fila.contrato_firmado_nombre));
+    if (!fs.existsSync(ruta)) {
+        return res.status(404).json({ status: 'error', message: 'No se encontró el archivo del contrato firmado' });
+    }
+    res.type('application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${path.basename(fila.contrato_firmado_nombre)}"`);
+    res.send(descifrarArchivo(fs.readFileSync(ruta)));
 }));

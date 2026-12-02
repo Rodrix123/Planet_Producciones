@@ -122,7 +122,7 @@ describe('memoria de pocos segundos', () => {
     });
 
     it('si la base falla no entra nadie, y el fallo no se recuerda', async () => {
-        const cuenta: CuentaActual = { rol: 'administrador', nombre: 'Maritza', correo: 'maritza@prueba.co', debeCambiarPassword: false };
+        const cuenta: CuentaActual = { rol: 'administrador', nombre: 'Maritza', correo: 'maritza@prueba.co', debeCambiarPassword: false, sesionesDesde: null };
         let falla = true;
         configurarCuentas(async () => { if (falla) throw new Error('Base caída (simulada)'); return cuenta; });
         const original = console.error;
@@ -136,3 +136,61 @@ describe('memoria de pocos segundos', () => {
         assert.equal((await verCotizaciones(ctx.tokenAdmin)).status, 200);
     });
 });
+
+describe('cerrar sesión invalida el token en el servidor', () => {
+    // Como Supabase: updateUserById guarda app_metadata en auth.users (lo que lee cuentasDeLaBase).
+    beforeEach(() => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { supabaseAdmin } = require('../src/supabaseAdmin');
+        supabaseAdmin.auth.admin.updateUserById = async (id: string, datos: { app_metadata?: Record<string, unknown> }) => {
+            await ctx.db.query(
+                `INSERT INTO auth.users (id, raw_app_meta_data) VALUES ($1, $2::jsonb)
+                 ON CONFLICT (id) DO UPDATE SET raw_app_meta_data = auth.users.raw_app_meta_data || excluded.raw_app_meta_data`,
+                [id, JSON.stringify(datos.app_metadata ?? {})]
+            );
+            return { data: {}, error: null };
+        };
+    });
+
+    const yo = (token: string) => api('GET', '/api/auth/me', undefined, token);
+
+    it('después de cerrar sesión, una copia de la cookie ya no sirve', async () => {
+        const token = sesionNueva();
+        assert.equal((await yo(token)).status, 200);
+        const salir = await api('POST', '/api/auth/logout', undefined, token);
+        assert.equal(salir.status, 200);
+        assert.equal((await yo(token)).status, 401);
+        assert.equal((await verCotizaciones(token)).status, 401);
+    });
+
+    it('una sesión iniciada después sí funciona', async () => {
+        await api('POST', '/api/auth/logout', undefined, sesionNueva());
+        await new Promise((r) => setTimeout(r, 5));
+        assert.equal((await yo(sesionNueva())).status, 200);
+    });
+
+    it('cerrarSesionesAnteriores (cambio de contraseña) corta todas las sesiones abiertas de esa cuenta, no las de otras', async () => {
+        const vieja = sesionNueva();
+        const otraCuenta = ctx.tokenSecretaria;
+        await new Promise((r) => setTimeout(r, 5));
+        await cerrarSesionesAnteriores(ID_ADMIN);
+        assert.equal((await yo(vieja)).status, 401);
+        assert.equal((await yo(otraCuenta)).status, 200);
+        await new Promise((r) => setTimeout(r, 5));
+        assert.equal((await yo(sesionNueva())).status, 200);
+    });
+
+    it('cerrar sesión sin cookie o con una inválida responde bien y no falla', async () => {
+        assert.equal((await api('POST', '/api/auth/logout', undefined, null)).status, 200);
+    });
+});
+
+/** auth.ts exige JWT_SECRET al cargarse: se carga cuando el servidor de pruebas ya lo definió. */
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const auth = () => require('../src/auth') as typeof import('../src/auth');
+const cerrarSesionesAnteriores = (id: string) => auth().cerrarSesionesAnteriores(id);
+
+/** Un token recién emitido para la administradora. */
+function sesionNueva(): string {
+    return auth().signSessionToken({ id: ID_ADMIN, rol: 'administrador', nombre: 'Maritza', correo: 'maritza@prueba.co', debeCambiarPassword: false });
+}

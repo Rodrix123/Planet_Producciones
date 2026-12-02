@@ -12,6 +12,7 @@
 
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
+import { descifrar, estaCifrado } from '@my-app/db/cifrado';
 import {
     api, contar, cotizar, crearBase, ctx, detenerServidor, ESPEJOS, iniciarServidor, MANIZALES, MESA, pedido, PISO_3X3, PISO_5X5,
     reiniciarDatos, SEDE, SQL_CATALOGO, SQL_ESQUEMA, SQL_MIGRACION, SQL_REVERSA
@@ -134,7 +135,11 @@ describe('el formulario público no modifica a un cliente que ya existe', () => 
 
     it('un cliente nuevo sí queda guardado con sus datos', async () => {
         await cotizar(conDocumento('Ana', '1012345678'));
-        assert.deepEqual(await clienteGuardado(), { name: 'Ana', phone: '3009999999', documento: '1012345678' });
+        const guardado = await clienteGuardado();
+        // Teléfono y documento quedan cifrados en la base: nadie los lee sin la clave del servidor.
+        assert.ok(estaCifrado(guardado.phone) && estaCifrado(guardado.documento));
+        assert.deepEqual({ ...guardado, phone: descifrar(guardado.phone), documento: descifrar(guardado.documento) },
+            { name: 'Ana', phone: '3009999999', documento: '1012345678' });
     });
 });
 

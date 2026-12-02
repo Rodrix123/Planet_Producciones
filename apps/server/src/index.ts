@@ -28,6 +28,11 @@ import { pagosRouter } from './routes/pagos.routes';
 import { crearConsultaRouter } from './routes/consulta.routes';
 import { manejadorErrores } from './manejadorErrores';
 import { CARPETA_ASSETS, CARPETA_WEB } from './rutas';
+import { verificarClaveCifrado } from '@my-app/db/cifrado';
+
+// Sin la clave de cifrado de los datos sensibles (documentos, teléfonos, cuentas, salarios) el servidor
+// no arranca: mejor no funcionar que guardar esos datos sin cifrar o no poder leerlos.
+verificarClaveCifrado();
 
 // Red de seguridad: en Node 18+ un rechazo de promesa no manejado (fuera de una ruta
 // Express, p.ej. en un .then()/.catch() que se nos escapó) termina el proceso completo
