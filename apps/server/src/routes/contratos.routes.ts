@@ -253,15 +253,23 @@ contratosRouter.post(
             return res.status(400).json({ status: 'error', message: 'Sube un archivo PDF del contrato firmado' });
         }
 
+        const nombreArchivoSeguro = path.basename(req.file.filename);
+        const uploadDirReal = path.resolve(UPLOAD_DIR);
+        const rutaSubidaSegura = path.resolve(uploadDirReal, nombreArchivoSeguro);
+        if (!(rutaSubidaSegura === uploadDirReal || rutaSubidaSegura.startsWith(uploadDirReal + path.sep))) {
+            borrarArchivo(req.file.filename);
+            return res.status(400).json({ status: 'error', message: 'Ruta de archivo inválida' });
+        }
+
         // Si algo de lo siguiente no se cumple, el archivo recién subido se descarta: no deben
         // quedar archivos sueltos en el disco.
-        if (!esPdf(req.file.path)) {
+        if (!esPdf(rutaSubidaSegura)) {
             borrarArchivo(req.file.filename);
             return res.status(400).json({ status: 'error', message: 'El archivo no es un PDF válido' });
         }
 
         // El contrato firmado trae la cédula y la firma del cliente: en el disco queda cifrado.
-        fs.writeFileSync(req.file.path, cifrarArchivo(fs.readFileSync(req.file.path)));
+        fs.writeFileSync(rutaSubidaSegura, cifrarArchivo(fs.readFileSync(rutaSubidaSegura)));
 
         const fila = await obtenerFila(req.params.cotizacionId);
         if (!fila?.event_id) {
