@@ -8,6 +8,7 @@ import { asyncHandler } from '../asyncHandler';
 import { limitePqrs, limitePanel } from '../limitador';
 import { esCorreoValido } from '../cotizacionEntrada';
 import { enviarCorreo } from '../mailer';
+import { cifrar, descifrar } from '@my-app/db/cifrado';
 
 export const pqrsRouter = Router();
 
@@ -40,7 +41,7 @@ pqrsRouter.post('/', limitePqrs, asyncHandler(async (req, res) => {
 
     const { rows } = await pool.query<{ id: string }>(
         `insert into pqrs (nombre, correo, telefono, mensaje) values ($1, $2, $3, $4) returning id`,
-        [nombre, correo, telefono || null, mensaje]
+        [nombre, correo, cifrar(telefono || null), mensaje]
     );
 
     // Aviso a la secretaria (si está configurado). Se envía sin esperar la respuesta: un fallo del
@@ -71,7 +72,7 @@ pqrsRouter.get('/', asyncHandler(async (_req, res) => {
         id: r.id,
         nombre: r.nombre,
         correo: r.correo,
-        telefono: r.telefono,
+        telefono: descifrar(r.telefono),
         mensaje: r.mensaje,
         respuesta: r.respuesta,
         respondidoEn: r.respondido_en,

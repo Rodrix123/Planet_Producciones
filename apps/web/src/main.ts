@@ -105,6 +105,10 @@ function unaVezACadaVez(accion: () => Promise<void>): () => Promise<void> {
     };
 }
 
+// El formulario nunca se envía solo (Enter en un campo): el guardado lo hace el botón. Antes era un
+// onsubmit="return false;" en el HTML, que la política de seguridad de contenido (CSP) ya no permite.
+document.getElementById('quoteForm')?.addEventListener('submit', (ev) => ev.preventDefault());
+
 // Arranque: descarga el catálogo, dibuja el formulario y deja conectados el cálculo en vivo, el guardado y el PDF.
 document.addEventListener('DOMContentLoaded', async () => {
     const form = document.getElementById('quoteForm') as HTMLFormElement;

@@ -14,24 +14,18 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous">
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.26/dist/sweetalert2.all.min.js" integrity="sha256-abFNK2a+0yFIdCoQ2tBTAeoLIneYqFtZY5Pcf2b8Q8A=" crossorigin="anonymous" defer></script>
 </head>
-<body class="landing-body">
+<body class="panel-body">
 
-    <header class="promo-header">
-        <div class="header-container">
-            <a href="panel-secretaria.html" class="logo-box logo-volver" style="text-decoration:none;">
-                <img src="logo.png?v=2" alt="Planet Producciones Logo" class="logo-img">
-                <div class="logo-text">
-                    <h1>Planet Producciones</h1>
-                    <p>Panel Secretaria</p>
-                </div>
-                <span class="aviso-volver">Volver al panel</span>
-            </a>
-            <nav class="panel-nav">
-                <span id="panelUserName" class="panel-user-name"></span>
-            </nav>
-            <div class="menu-cuenta" id="menuCuenta"></div>
-        </div>
-    </header>
+    <aside class="panel-rail">
+        <a href="panel-secretaria.html" class="rail-logo logo-volver">
+            <img src="logo.png?v=2" alt="Planet Producciones">
+            <span class="aviso-volver">Volver al panel</span>
+        </a>
+        <nav class="rail-nav">
+            <a href="cotizaciones-definitivas.html" class="rail-item active" data-contador="cotizaciones"><i class="fa-solid fa-file-signature"></i><span>Cotizaciones</span></a>
+            <a href="pqrs-admin.html" class="rail-item" data-contador="pqrs"><i class="fa-solid fa-comment-dots"></i><span>PQRS</span></a>
+        </nav>
+    </aside>
 
     <main class="panel-main panel-main-wide">
         <div class="page-header">
@@ -39,6 +33,7 @@
                 <h2>Cotizaciones definitivas</h2>
                 <p>Genera y envía el contrato al cliente. No puedes editar la cotización.</p>
             </div>
+            <div class="menu-cuenta" id="menuCuenta"></div>
         </div>
 
         <div id="listaCotizaciones" class="item-list">

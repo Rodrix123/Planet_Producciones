@@ -19,6 +19,7 @@ import jwt from 'jsonwebtoken';
 // auth.ts exige JWT_SECRET al cargarse: se define antes de importar las rutas (import dinámico).
 const JWT_SECRET = 'secreto-solo-para-pruebas-de-asignacion';
 process.env.JWT_SECRET = JWT_SECRET;
+process.env.CLAVE_CIFRADO_DATOS ??= Buffer.alloc(32, 7).toString('base64');
 
 import type { BaseDeDatos } from '../src/asignaciones/conexion';
 import type { CuentasDePersonal } from '../src/asignaciones/servicio';
@@ -31,6 +32,7 @@ import {
     seSolapan
 } from '../src/asignaciones/reglas';
 import { configurarCuentas } from '../src/cuentaSesion';
+import { cifrar } from '@my-app/db/cifrado';
 
 const RAIZ_REPO = path.resolve(__dirname, '..', '..', '..');
 const SQL_ESQUEMA = fs.readFileSync(path.join(__dirname, 'fixtures', 'esquema_asignacion.sql'), 'utf8');
@@ -221,7 +223,8 @@ async function crearEmpleado(pg: PGlite, nombre: string, tipo: string, telefono:
     const { id } = await uno<{ id: string }>(
         pg,
         `insert into empleados (nombre, telefono, tipo_contrato, activo) values ($1, $2, $3, $4) returning id::text as id`,
-        [nombre, telefono, tipo, activo]
+        // El celular se guarda cifrado, como en producción: la nómina se cruza con las cuentas en el servidor.
+        [nombre, cifrar(telefono), tipo, activo]
     );
     return id;
 }

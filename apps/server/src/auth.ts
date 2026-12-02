@@ -3,7 +3,7 @@
 
 import jwt from 'jsonwebtoken';
 import type { NextFunction, Request, Response } from 'express';
-import { consultarCuenta } from './cuentaSesion';
+import { consultarCuenta, olvidarCuenta } from './cuentaSesion';
 
 // Debe coincidir con los valores reales en la tabla `role`. 'administrador' es
 // obligatorio tal cual porque la función is_admin() de la base lo compara literal;
@@ -43,11 +43,41 @@ if (!JWT_SECRET) {
 export const COOKIE_NAME = 'pp_session';
 const SESSION_DURATION = '8h';
 
+/** Lo que trae un token ya verificado: los datos de la sesión y cuándo se emitió. */
+type TokenSesion = UsuarioSesion & { emitidaEn?: number; iat?: number };
+
 /**
- * Crea el token firmado que se guarda en la cookie.
+ * Crea el token firmado que se guarda en la cookie. `emitidaEn` (milisegundos) permite invalidarlo
+ * después: al cerrar sesión o cambiar la contraseña (ver cerrarSesionesAnteriores).
  */
 export function signSessionToken(usuario: UsuarioSesion): string {
-    return jwt.sign(usuario, JWT_SECRET as string, { expiresIn: SESSION_DURATION });
+    const { id, rol, nombre, correo, debeCambiarPassword } = usuario;
+    return jwt.sign({ id, rol, nombre, correo, debeCambiarPassword, emitidaEn: Date.now() }, JWT_SECRET as string, { expiresIn: SESSION_DURATION });
+}
+
+/** Verifica la firma y la fecha del token; null si no es válido. */
+export function leerToken(token: unknown): TokenSesion | null {
+    if (typeof token !== 'string' || !token) return null;
+    try {
+        return jwt.verify(token, JWT_SECRET as string) as TokenSesion;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Invalida en el servidor todas las sesiones de la cuenta abiertas hasta ahora (en cualquier
+ * dispositivo): sin esto, al cerrar sesión solo se borraba la cookie y una copia del token seguía
+ * sirviendo hasta 8 horas. El momento se guarda en app_metadata de Supabase Auth (no lo puede
+ * cambiar el usuario) y requireAuth lo compara con `emitidaEn` de cada token.
+ */
+export async function cerrarSesionesAnteriores(id: string): Promise<void> {
+    // Se carga al usarse: así este archivo no exige la configuración de Supabase para validar sesiones.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { supabaseAdmin } = require('./supabaseAdmin') as typeof import('./supabaseAdmin');
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(id, { app_metadata: { sesiones_desde: Date.now() } });
+    olvidarCuenta(id);
+    if (error) throw error;
 }
 
 /**
@@ -74,16 +104,15 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     }
     const sesionInvalida = () => res.status(401).json({ status: 'error', message: 'Sesión inválida o expirada' });
 
-    let payload: UsuarioSesion;
-    try {
-        payload = jwt.verify(token, JWT_SECRET as string) as UsuarioSesion;
-    } catch {
-        return sesionInvalida();
-    }
+    const payload = leerToken(token);
+    if (!payload) return sesionInvalida();
 
     try {
         const cuenta = await consultarCuenta(payload.id);
-        if (!cuenta || !ROLES_DEL_PANEL.includes(cuenta.rol)) {
+        // Tokens de antes de cerrar sesión o de cambiar la contraseña (los viejos sin emitidaEn usan iat).
+        const emitida = payload.emitidaEn ?? (payload.iat ?? 0) * 1000;
+        const cerrada = cuenta?.sesionesDesde != null && emitida < cuenta.sesionesDesde;
+        if (!cuenta || !ROLES_DEL_PANEL.includes(cuenta.rol) || cerrada) {
             // Sin maxAge: con él la cookie quedaría vacía pero con fecha de vencimiento futura.
             res.clearCookie(COOKIE_NAME, { ...cookieOptions(), maxAge: undefined });
             return sesionInvalida();

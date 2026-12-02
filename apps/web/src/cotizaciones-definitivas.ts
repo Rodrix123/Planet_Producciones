@@ -4,8 +4,7 @@
 
 import { esc } from './shared/panelShell';
 import './style.css';
-import './landing.css';
-import './shared/panel.css';
+import './shared/panelRail.css';
 import { apiFetch, apiUrl, conManejoDeErrores, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
 import { conCarga } from './shared/carga';

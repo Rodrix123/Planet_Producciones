@@ -17,6 +17,11 @@ export const SQL_MIGRACION = fs.readFileSync(
     path.join(RAIZ_REPO, 'packages', 'db', 'supabase', 'migrations', '20261101120000_datos_del_cliente_en_cotizacion.sql'),
     'utf8'
 );
+// Columnas de texto para los datos cifrados (packages/db/src/cifrado.ts), como en producción.
+export const SQL_COLUMNAS_CIFRADAS = fs.readFileSync(
+    path.join(RAIZ_REPO, 'packages', 'db', 'supabase', 'migrations', '20261201120000_columnas_para_datos_cifrados.sql'),
+    'utf8'
+).replace(/^NOTIFY .*$/m, '');
 export const SQL_REVERSA = fs.readFileSync(
     path.join(RAIZ_REPO, 'packages', 'db', 'supabase', 'respaldos', '20261101120000_datos_del_cliente_en_cotizacion.revertir.sql'),
     'utf8'
@@ -127,6 +132,8 @@ function instalarPoolFalso(): void {
 export async function iniciarServidor(): Promise<void> {
     process.env.DATABASE_URL = 'postgres://prueba/prueba';
     process.env.JWT_SECRET = 'secreto-solo-para-pruebas';
+    // Clave de cifrado de los datos sensibles, solo para pruebas (32 bytes en base64).
+    process.env.CLAVE_CIFRADO_DATOS ??= Buffer.alloc(32, 7).toString('base64');
     // Las rutas de cuentas de acceso crean el cliente de Supabase al cargarse; las pruebas lo sustituyen por un doble.
     process.env.SUPABASE_URL ??= 'http://supabase.invalid';
     process.env.SUPABASE_ANON_KEY ??= 'anon-de-prueba';
@@ -141,6 +148,7 @@ export async function iniciarServidor(): Promise<void> {
     ctx.db = await crearBase();
     await ctx.db.exec(SQL_ESQUEMA);
     await ctx.db.exec(SQL_MIGRACION);
+    await ctx.db.exec(SQL_COLUMNAS_CIFRADAS);
     instalarPoolFalso();
 
     // El envío de correos se sustituye a nivel del transporte de nodemailer.
@@ -162,6 +170,7 @@ export async function iniciarServidor(): Promise<void> {
     const { pqrsRouter } = require('../../src/routes/pqrs.routes');
     const { empleadosRouter } = require('../../src/routes/empleados.routes');
     const { cuentasAccesoRouter } = require('../../src/routes/cuentasAcceso.routes');
+    const { authRouter } = require('../../src/routes/auth.routes');
     const { signSessionToken } = require('../../src/auth');
     const { configurarCuentas } = require('../../src/cuentaSesion');
     const { manejadorErrores } = require('../../src/manejadorErrores');
@@ -183,6 +192,7 @@ export async function iniciarServidor(): Promise<void> {
     app.use('/api/pqrs', pqrsRouter);
     app.use('/api/empleados', empleadosRouter);
     app.use('/api/cuentas-acceso', cuentasAccesoRouter);
+    app.use('/api/auth', authRouter);
     app.use(manejadorErrores); // el mismo que usa src/index.ts
 
     const sesion = (id: string, rol: string, nombre: string) => signSessionToken({ id, rol, nombre, correo: `${rol}@prueba.co`, debeCambiarPassword: false });
@@ -194,7 +204,7 @@ export async function iniciarServidor(): Promise<void> {
     const cuentas = new Map([[ID_ADMIN, ['administrador', 'Maritza']], [ID_SECRETARIA, ['secretaria', 'Mariana']], [ID_LOGISTICA, ['jefe_logistica', 'Andrés']]]);
     configurarCuentas(async (id: string) => {
         const [rol, nombre] = cuentas.get(id) ?? [];
-        return rol ? { rol, nombre, correo: `${rol}@prueba.co`, debeCambiarPassword: false } : null;
+        return rol ? { rol, nombre, correo: `${rol}@prueba.co`, debeCambiarPassword: false, sesionesDesde: null } : null;
     });
 
     servidor = http.createServer(app);
@@ -210,7 +220,7 @@ export async function detenerServidor(): Promise<void> {
 
 /** Deja la base con solo el catálogo de prueba, la carpeta de subidas vacía y el correo normal. */
 export async function reiniciarDatos(): Promise<void> {
-    await ctx.db.exec('TRUNCATE users, venue, transportation, inventory, quote, pqrs, empleados, unavailability_users, profiles, role RESTART IDENTITY CASCADE');
+    await ctx.db.exec('TRUNCATE auth.users, users, venue, transportation, inventory, quote, pqrs, empleados, unavailability_users, profiles, role RESTART IDENTITY CASCADE');
     await ctx.db.exec(SQL_CATALOGO);
     const firmados = path.join(ctx.carpetaSubidas, 'contratos-firmados');
     fs.mkdirSync(firmados, { recursive: true });

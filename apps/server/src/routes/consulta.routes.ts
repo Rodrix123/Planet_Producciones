@@ -4,6 +4,7 @@ import { limitePanel } from '../limitador';
 import { asyncHandler } from '../asyncHandler';
 import { derivarEstado, type EstadoCotizacion } from '../estadoCotizacion';
 import { numeroReferencia } from '../referencia';
+import { descifrar } from '@my-app/db/cifrado';
 
 /** Lo único que esta ruta necesita de la base. Permite probarla sin tocar la real. */
 export interface EjecutorConsultas {
@@ -164,8 +165,8 @@ function agruparPorCliente(clientes: FilaCliente[], filas: FilaRegistro[]): Clie
             id: Number(c.id),
             nombre: c.name,
             correo: c.email,
-            telefono: c.phone,
-            documento: c.documento,
+            telefono: descifrar(c.phone),
+            documento: descifrar(c.documento),
             registros: []
         });
     }
