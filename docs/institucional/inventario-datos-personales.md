@@ -40,7 +40,8 @@ papel, Google Drive. Eso lo confirma la dueña (preguntas 30 a 38 de la
 | Visitantes de la web institucional | Datos técnicos de la conexión, como la IP, que procesa el hosting | Cloudflare Pages ([configuracion-cloudflare-pages.md](configuracion-cloudflare-pages.md)) | Cloudflare | El sitio no tiene formularios, cookies propias ni analítica | Según el estado de publicación del sitio |
 
 En `profiles` hay además tres columnas, `key`, `bank_account` y `"CC"`, que existen en Supabase, están
-vacías y ningún código usa. La auditoría de la base propone retirarlas (decisión D8 de
+vacías y ningún código usa. Las retira la Fase 1 de la auditoría de la base, preparada el 2 de diciembre
+y pendiente de aplicar (decisión D8 de
 [diagnostico-reorganizacion-2026-12-01.md](../base-de-datos/diagnostico-reorganizacion-2026-12-01.md)).
 
 ## Cómo se protegen
@@ -67,10 +68,13 @@ Medidas comprobadas en el código.
   los eventos cuya fecha pasó hace más de 365 días y que no se confirmaron o no se pagaron completos.
   Con cada evento se borran sus pagos y su personal asignado. El primer borrado previsto es el 21 de
   octubre de 2027. Esto **contradice la sección 13 de la política**, que promete conservar lo que se
-  debe guardar por obligaciones contables. Está en la decisión D4 de la auditoría de la base.
+  debe guardar por obligaciones contables. El 2 de diciembre se decidió mantener la tarea sin cambios
+  (decisión D4 de la auditoría de la base), así que hay que ajustar la política o revisar la tarea
+  antes de esa fecha.
 - **Borrar una cuenta** desde «Cuentas de acceso» borra también sus asignaciones y sus días no
   disponibles. Si la persona aparece en el historial de cotizaciones, en las PQRS o en los contratos,
-  la cuenta no se puede borrar (decisión D11).
+  la cuenta no se puede borrar y la página explica por qué (decisión D11). Desactivar cuentas en vez
+  de borrarlas, para conservar ese historial, queda como mejora a futuro.
 - **Las solicitudes de eliminación** de la página «Eliminación de datos» se atenderían a mano en la
   base. El sistema no tiene cómo marcar datos con la leyenda «reclamo en trámite», que esa página
   promete.
@@ -126,8 +130,10 @@ institucional, pero sí condición para publicarla:
 4. **Clave inicial.** Resuelto: la administradora asigna a cada cuenta una clave que debe cumplir las
    reglas de contraseña segura, y el sistema obliga a cambiarla en el primer ingreso.
 5. **Minimización.** Cambió: la nómina sí usa salario, banco y cuenta, ahora cifrados y ocultos en la
-   lista. Lo que sobra son las tres columnas vacías de `profiles` (decisión D8).
-6. **Conservación.** La tarea que borra eventos y pagos contradice la sección 13 (decisión D4).
+   lista. Lo que sobra son las tres columnas vacías de `profiles`, que retira la Fase 1 (pendiente de
+   aplicar).
+6. **Conservación.** La tarea que borra eventos y pagos se mantiene (decisión D4) y contradice la
+   sección 13: hay que ajustar la política o revisar la tarea antes del 21 de octubre de 2027.
 7. **«Reclamo en trámite».** La página de eliminación de datos lo promete y el sistema no lo permite.
 8. **Cifrado.** Antes de mencionarlo en la política hay que publicar la versión con cifrado y cifrar los
    datos que ya existen.
@@ -142,5 +148,5 @@ la dueña:
 |---|---|---|
 | 5. Proveedores | Añadir «Google (Firebase App Hosting): alojamiento del sistema interno», que procesa los datos en Estados Unidos | Confirmar que es el servidor de producción |
 | 12. Seguridad | Añadir que los documentos, teléfonos, salarios y datos bancarios se guardan cifrados y que la sesión se cierra tras 30 minutos sin uso | Publicar la versión con cifrado y cifrar los datos existentes |
-| 13. Conservación | Ajustarla a la regla que se decida para los eventos vencidos sin pagar | Decisión D4 |
+| 13. Conservación | Con la tarea activa (decisión D4), decir que los eventos vencidos sin confirmar o sin pago completo se borran al año con sus pagos, o revisar la tarea antes del 21 de octubre de 2027 | El abogado y la dueña |
 | Página de eliminación de datos | Mantener la promesa de marcar «reclamo en trámite» solo si el sistema lo permite, o describir cómo se hará a mano | Decisión del equipo |
