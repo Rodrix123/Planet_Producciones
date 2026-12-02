@@ -171,15 +171,6 @@
     .panel-rail-completo .rail-item.active {
         border-color: rgba(229, 96, 26, 0.5);
     }
-
-    /* Paneles con pocas secciones (secretaria, jefe de logística): cada botón mide lo mismo que uno
-       del menú de la administradora (la séptima parte del alto, sin la franja del logo), en vez de
-       estirarse; debajo queda el resto de la barra vacío. */
-    .panel-rail-corto .rail-item {
-        flex: 0 0 auto;
-        height: calc((100vh - var(--alto-franja)) / 7);
-        height: calc((100dvh - var(--alto-franja)) / 7);
-    }
 }
 
 @media (max-width: 700px) {
