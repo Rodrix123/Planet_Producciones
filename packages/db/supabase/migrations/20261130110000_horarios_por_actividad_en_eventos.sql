@@ -24,7 +24,10 @@
 -- políticas RLS de events ya cubren las columnas nuevas. No inserta ni cambia datos.
 --
 -- Es idempotente: se puede ejecutar más de una vez.
--- Para volver atrás: respaldos/20261130120000_horarios_por_actividad_en_eventos.revertir.sql
+-- Versión: antes se llamaba 20261130120000, igual que 20261130120000_rls_en_config.sql. Cambió el
+-- 2026-12-02 para que no se repita. Es la misma migración y ya está aplicada en Supabase: no hace
+-- falta volver a ejecutarla (si se ejecuta, no cambia nada).
+-- Para volver atrás: respaldos/20261130110000_horarios_por_actividad_en_eventos.revertir.sql
 
 ALTER TABLE public.events
     ADD COLUMN IF NOT EXISTS carga_inicio        TIMESTAMPTZ,

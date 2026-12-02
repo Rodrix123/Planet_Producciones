@@ -3,7 +3,7 @@
 //
 // Igual que asignaciones.test.ts: rutas reales sobre un Postgres embebido (PGlite) con el esquema real
 // más las migraciones de la asignación de personal y la de horarios por actividad
-// (packages/db/supabase/migrations/20261130120000_...). No necesitan internet ni tocan la base real.
+// (packages/db/supabase/migrations/20261130110000_...). No necesitan internet ni tocan la base real.
 //
 // Ejecutar:  npm run test --workspace apps/server
 
@@ -28,7 +28,7 @@ const leer = (...partes: string[]): string => fs.readFileSync(path.join(RAIZ_REP
 const SQL_ESQUEMA = fs.readFileSync(path.join(__dirname, 'fixtures', 'esquema_asignacion.sql'), 'utf8');
 const SQL_0011 = leer('supabase', 'migrations', '0011_asignacion_personal.sql');
 const SQL_0012 = leer('supabase', 'migrations', '0012_etapas_personal.sql');
-const SQL_HORARIOS = leer('packages', 'db', 'supabase', 'migrations', '20261130120000_horarios_por_actividad_en_eventos.sql');
+const SQL_HORARIOS = leer('packages', 'db', 'supabase', 'migrations', '20261130110000_horarios_por_actividad_en_eventos.sql');
 
 function baseDePglite(pg: PGlite): BaseDeDatos {
     return {

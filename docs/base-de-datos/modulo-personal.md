@@ -22,8 +22,9 @@ Supabase; ninguna herramienta lleva su historial.
 | `0013_proteger_asignaciones_personal.sql` | Borrar una convocatoria ya no borra asignaciones (`RESTRICT`); correo opcional; 3 tipos de contrato también en bases nuevas; `quote.hour` |
 | `0014_permisos_personal.sql` | Permisos mínimos de `event_staff`, `convocatorias` y `mensajes_whatsapp_entrantes` |
 
-El módulo también usa `packages/db/supabase/migrations/20261130120000_horarios_por_actividad_en_eventos.sql`
-(horario de cada actividad).
+El módulo también usa `packages/db/supabase/migrations/20261130110000_horarios_por_actividad_en_eventos.sql`
+(horario de cada actividad). Antes se llamaba `20261130120000`; cambió de versión el 2026-12-02 porque
+coincidía con `20261130120000_rls_en_config.sql`. Es la misma migración, ya aplicada.
 
 La integración con WhatsApp, Meta y n8n está aplazada. Su modelo de datos (0010) se conserva porque
 la asignación lo usa, pero no hay rutas ni servicios de WhatsApp.
@@ -38,7 +39,7 @@ No se renombran porque ya están aplicados.
 1. Lo que trae un proyecto de Supabase: esquema `auth` y roles `anon`, `authenticated` y `service_role`.
 2. `packages/db/supabase/migrations/20260925150600_esquema.sql` y `20260926140400_rls_policies.sql`.
 3. Todas las de `supabase/migrations/` desde la `0004`, en orden de nombre, hasta la `0014`.
-4. `packages/db/supabase/migrations/20261130120000_horarios_por_actividad_en_eventos.sql`.
+4. `packages/db/supabase/migrations/20261130110000_horarios_por_actividad_en_eventos.sql`.
 
 `apps/server/test/instalacion-personal.test.ts` ejecuta exactamente esta ruta con los archivos
 reales; la lista está en `apps/server/test/helpers/instalacionPersonal.ts`. Esto instala **el
@@ -46,7 +47,8 @@ módulo de personal**, no el proyecto completo (ver "Problemas conocidos").
 
 ### Base actual de Supabase
 
-Tiene aplicadas todas las del módulo: de la 0004 a la 0014 y la 20261130120000. No falta ninguna.
+Tiene aplicadas todas las del módulo: de la 0004 a la 0014 y la 20261130110000 (aplicada cuando se
+llamaba 20261130120000). No falta ninguna.
 
 La 0013 y la 0014 se aplicaron el 2026-12-01, en este orden:
 

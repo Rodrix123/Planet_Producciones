@@ -57,7 +57,7 @@ function manejarErrores(err: unknown, _req: Request, res: Response, next: NextFu
         res.status(503).json({
             status: 'error',
             codigo: 'FALTA_MIGRACION',
-            message: 'La base de datos aún no tiene lo necesario para asignar personal: aplica las migraciones 0011_asignacion_personal.sql, 0012_etapas_personal.sql y 20261130120000_horarios_por_actividad_en_eventos.sql (carpeta supabase/migrations).'
+            message: 'La base de datos aún no tiene lo necesario para asignar personal: aplica las migraciones 0011_asignacion_personal.sql, 0012_etapas_personal.sql y 20261130110000_horarios_por_actividad_en_eventos.sql (carpeta supabase/migrations).'
         });
         return;
     }

@@ -1,4 +1,4 @@
--- Revierte 20261130120000_horarios_por_actividad_en_eventos.sql
+-- Revierte 20261130110000_horarios_por_actividad_en_eventos.sql
 --
 -- Quita las restricciones y las columnas de horario por actividad de public.events. OJO: borra los
 -- horarios que se hayan guardado en ellas (events.hour y events.hora_fin no se tocan).

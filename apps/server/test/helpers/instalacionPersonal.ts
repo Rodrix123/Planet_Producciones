@@ -68,7 +68,7 @@ const MODULO = [
     'supabase/migrations/0012_etapas_personal.sql',
     'supabase/migrations/0013_proteger_asignaciones_personal.sql',
     'supabase/migrations/0014_permisos_personal.sql',
-    'packages/db/supabase/migrations/20261130120000_horarios_por_actividad_en_eventos.sql'
+    'packages/db/supabase/migrations/20261130110000_horarios_por_actividad_en_eventos.sql'
 ];
 
 /** La ruta documentada para instalar el módulo desde cero. */

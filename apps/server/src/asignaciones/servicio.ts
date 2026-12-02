@@ -12,7 +12,7 @@
 // - Fecha y hora de inicio salen del evento o, si faltan, de su cotización; la hora de fin es
 //   events.hora_fin, que la administradora define al asignar.
 // - Cada actividad (Carga, Organización y Desmonte) puede tener su propio horario: seis columnas de
-//   events (migración 20261130120000, guardarHorarios). Con alguna asignada, el evento va de la primera
+//   events (migración 20261130110000, guardarHorarios). Con alguna asignada, el evento va de la primera
 //   hora de inicio a la última de finalización de sus actividades (HORA_INICIO_SQL y HORA_FIN_SQL):
 //   con ese tramo se comprueban los choques, el plazo de asignación y la disponibilidad del personal.
 //   Sin ninguna, rige el horario de antes (events.hora_fin) y es el mismo para las tres.
@@ -198,7 +198,7 @@ interface FilaEvento {
     fecha: string | null;
     hora_inicio: string | null;
     hora_fin: string | null;
-    /** Alguna actividad tiene horario propio (columnas de la migración 20261130120000). */
+    /** Alguna actividad tiene horario propio (columnas de la migración 20261130110000). */
     con_horarios: boolean;
     carga_inicio: string | null;
     carga_fin: string | null;
