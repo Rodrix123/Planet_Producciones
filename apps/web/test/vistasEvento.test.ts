@@ -65,7 +65,7 @@ describe('htmlTablaHorarios', () => {
 
     it('escapa la clase y el nombre de la tabla', () => {
         const html = htmlTablaHorarios(mismoParaTodas({ inicio: null, fin: null }), 'x"><script>', 'a<b');
-        assert.doesNotMatch(html, /<script>/);
+        assert.doesNotMatch(html, /<script>/i);
     });
 });
 
