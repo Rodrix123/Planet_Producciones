@@ -20,7 +20,7 @@
             <a href="eventos-proceso.html" class="rail-item" data-contador="eventosProceso"><i class="fa-solid fa-truck-ramp-box"></i><span>En proceso</span></a>
             <a href="eventos.html" class="rail-item active"><i class="fa-solid fa-calendar-days"></i><span>Eventos</span></a>
             <a href="pagos.html" class="rail-item"><i class="fa-solid fa-money-bill-wave"></i><span>Pagos</span></a>
-            <a href="consulta.html" class="rail-item"><i class="fa-solid fa-magnifying-glass-chart"></i><span>Clientes</span></a>
+            <a href="consulta.html" class="rail-item"><i class="fa-solid fa-address-book"></i><span>Clientes</span></a>
             <a href="empleados.html" class="rail-item"><i class="fa-solid fa-users"></i><span>Empleados</span></a>
             <a href="inventario.html" class="rail-item"><i class="fa-solid fa-boxes-stacked"></i><span>Inventario</span></a>
         </nav>
@@ -28,7 +28,9 @@
 
     <main class="panel-main">
         <header class="panel-topbar">
-            <h1>Eventos</h1>
+            <h1>Eventos<span class="panel-ruta" id="panelRuta" hidden><span class="panel-ruta-sep" aria-hidden="true">/</span><span id="panelRutaPestana">Horarios</span></span></h1>
+            <!-- Fecha y lugar del evento abierto (src/panel-evento.ts) -->
+            <p class="panel-evento-datos" id="panelEventoDatos" hidden></p>
             <div class="menu-cuenta" id="menuCuenta"></div>
         </header>
 
@@ -119,8 +121,19 @@
             <div class="detalle-contenido" id="detalleContenido"></div>
         </section>
 
-        <!-- Panel "Asignar personal": ocupa el lugar de la vista de eventos (src/asignacion-personal.ts) -->
-        <section class="asig-panel" id="panelAsignacion" aria-labelledby="asigTitulo" hidden></section>
+        <!-- Panel del evento que abre "Asignar personal": ocupa el lugar de la vista de eventos, con las
+             pestañas Horarios (src/horarios-evento.ts), Personal (src/asignacion-personal.ts) y Resumen
+             (src/panel-evento.ts) -->
+        <section class="asig-panel" id="panelAsignacion" aria-label="Horarios y personal del evento" hidden>
+            <div class="asig-pestanas" role="tablist" aria-label="Secciones del evento">
+                <button type="button" class="asig-pestana" role="tab" id="pestanaHorarios" data-pestana="horarios" aria-controls="vistaHorarios" aria-selected="true">Horarios</button>
+                <button type="button" class="asig-pestana" role="tab" id="pestanaPersonal" data-pestana="personal" aria-controls="vistaPersonal" aria-selected="false" tabindex="-1">Personal</button>
+                <button type="button" class="asig-pestana" role="tab" id="pestanaResumen" data-pestana="resumen" aria-controls="vistaResumen" aria-selected="false" tabindex="-1">Resumen</button>
+            </div>
+            <div class="asig-vista" id="vistaHorarios" role="tabpanel" aria-labelledby="pestanaHorarios"></div>
+            <div class="asig-vista asig-vista-personal" id="vistaPersonal" role="tabpanel" aria-labelledby="pestanaPersonal" hidden></div>
+            <div class="asig-vista" id="vistaResumen" role="tabpanel" aria-labelledby="pestanaResumen" hidden></div>
+        </section>
     </main>
 
     <div id="modal" class="modal" aria-hidden="true">

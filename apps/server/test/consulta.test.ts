@@ -1,4 +1,5 @@
-// Pruebas del panel de consulta (GET /api/consulta/clientes).
+// Pruebas del directorio de clientes (GET /api/consulta/clientes, /clientes/:id,
+// /clientes/:id/registros y /clientes/:id/registros/:cotizacionId).
 //
 // Montan la ruta real sobre un Postgres embebido (PGlite) con las columnas reales de Supabase
 // (test/fixtures/esquema_consulta.sql). No necesitan Docker, internet ni credenciales, y nunca
@@ -15,10 +16,33 @@ import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import cookieParser from 'cookie-parser';
 import express from 'express';
-import type { ClienteConsulta, RegistroConsulta } from '../src/routes/consulta.routes';
+import { cifrar, estaCifrado } from '@my-app/db/cifrado';
+import type { ClienteFicha, Paginacion, RegistroConsulta, ResumenCliente } from '../src/routes/consulta.routes';
+
+// Clave de prueba para guardar teléfonos y documentos cifrados, como en la base real.
+process.env.CLAVE_CIFRADO_DATOS ??= Buffer.alloc(32, 7).toString('base64');
 
 const SQL_ESQUEMA = fs.readFileSync(path.join(__dirname, 'fixtures', 'esquema_consulta.sql'), 'utf8');
 const TABLAS = ['users', 'venue', 'transportation', 'quote', 'events'];
+
+interface RespuestaDirectorio {
+    clientes: ResumenCliente[];
+    paginacion: Paginacion;
+    eventos: number;
+    cotizaciones: number;
+    registrados: number;
+}
+
+interface RespuestaRegistros {
+    registros: RegistroConsulta[];
+    paginacion: Paginacion;
+}
+
+interface RespuestaPerfil {
+    cliente: ClienteFicha;
+    eventos: number;
+    cotizaciones: number;
+}
 
 let db: PGlite;
 let servidor: Server;
@@ -37,26 +61,49 @@ async function insertar(tabla: string, datos: Record<string, unknown>): Promise<
     return Number(rows[0]!.id);
 }
 
-const crearCliente = (nombre: string) =>
-    insertar('users', { name: nombre, email: `${nombre.toLowerCase().replace(/\s+/g, '.')}@ejemplo.test` });
+const crearCliente = (nombre: string, datos: Record<string, unknown> = {}) =>
+    insertar('users', { name: nombre, email: `${nombre.toLowerCase().replace(/\s+/g, '.')}@ejemplo.test`, ...datos });
 
-async function consultar(rol = 'administrador'): Promise<ClienteConsulta[]> {
-    const res = await fetch(`${url}/api/consulta/clientes`, { headers: { cookie: cookieDe(rol) } });
-    assert.equal(res.status, 200);
-    const cuerpo = (await res.json()) as { clientes: ClienteConsulta[] };
-    return cuerpo.clientes;
+async function pedir(ruta: string, rol = 'administrador'): Promise<Response> {
+    return fetch(`${url}/api/consulta${ruta}`, { headers: { cookie: cookieDe(rol) } });
 }
 
-function clienteLlamado(clientes: ClienteConsulta[], nombre: string): ClienteConsulta {
-    const cliente = clientes.find((c) => c.nombre === nombre);
-    assert.ok(cliente, `No aparece el cliente ${nombre}`);
-    return cliente;
+async function json<T>(ruta: string): Promise<T> {
+    const res = await pedir(ruta);
+    assert.equal(res.status, 200, `${ruta} respondió ${res.status}: ${await res.clone().text()}`);
+    return (await res.json()) as T;
 }
 
-async function unicoRegistro(nombre: string): Promise<RegistroConsulta> {
-    const { registros } = clienteLlamado(await consultar(), nombre);
-    assert.equal(registros.length, 1);
-    return registros[0]!;
+const directorio = (consulta = '') => json<RespuestaDirectorio>(`/clientes${consulta}`);
+const perfil = (id: number | string) => json<RespuestaPerfil>(`/clientes/${id}`);
+const registros = (id: number | string, consulta = '') => json<RespuestaRegistros>(`/clientes/${id}/registros${consulta}`);
+
+/** Todos los registros (eventos y cotizaciones sin evento) de un cliente, en orden de fecha ascendente. */
+async function todosLosRegistros(id: number | string): Promise<RegistroConsulta[]> {
+    const [eventos, cotizaciones] = await Promise.all([
+        registros(id, '?tipo=eventos&orden=fecha_asc&porPagina=50'),
+        registros(id, '?tipo=cotizaciones&orden=fecha_asc&porPagina=50')
+    ]);
+    return [...eventos.registros, ...cotizaciones.registros];
+}
+
+async function unicoRegistro(id: number): Promise<RegistroConsulta> {
+    const lista = await todosLosRegistros(id);
+    assert.equal(lista.length, 1);
+    return lista[0]!;
+}
+
+function filaDe(d: RespuestaDirectorio, nombre: string): ResumenCliente {
+    const fila = d.clientes.find((c) => c.nombre === nombre);
+    assert.ok(fila, `No aparece el cliente ${nombre}`);
+    return fila;
+}
+
+/** Hoy en Colombia más `dias`, como YYYY-MM-DD (lo mismo que usa la base para "próximo evento"). */
+function diaDesdeHoy(dias: number): string {
+    const hoy = new Date(`${new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })}T00:00:00Z`);
+    hoy.setUTCDate(hoy.getUTCDate() + dias);
+    return hoy.toISOString().slice(0, 10);
 }
 
 before(async () => {
@@ -107,77 +154,142 @@ beforeEach(async () => {
 });
 
 describe('Acceso', () => {
-    it('sin sesión responde 401', async () => {
-        const res = await fetch(`${url}/api/consulta/clientes`);
-        assert.equal(res.status, 401);
-    });
+    const RUTAS = ['/clientes', '/clientes/1', '/clientes/1/registros', '/clientes/1/registros/1'];
 
-    it('una sesión inválida responde 401', async () => {
-        const res = await fetch(`${url}/api/consulta/clientes`, { headers: { cookie: 'pp_session=inventada' } });
-        assert.equal(res.status, 401);
-    });
+    for (const ruta of RUTAS) {
+        it(`${ruta}: sin sesión o con una sesión inválida responde 401`, async () => {
+            assert.equal((await fetch(`${url}/api/consulta${ruta}`)).status, 401);
+            const inventada = await fetch(`${url}/api/consulta${ruta}`, { headers: { cookie: 'pp_session=inventada' } });
+            assert.equal(inventada.status, 401);
+        });
 
-    for (const rol of ['secretaria', 'jefe_logistica']) {
-        it(`el rol ${rol} recibe 403`, async () => {
-            const res = await fetch(`${url}/api/consulta/clientes`, { headers: { cookie: cookieDe(rol) } });
-            assert.equal(res.status, 403);
+        it(`${ruta}: secretaria y jefe de logística reciben 403`, async () => {
+            for (const rol of ['secretaria', 'jefe_logistica']) assert.equal((await pedir(ruta, rol)).status, 403);
         });
     }
 
     it('la administradora entra', async () => {
-        assert.deepEqual(await consultar(), []);
+        const d = await directorio();
+        assert.deepEqual(d.clientes, []);
+        assert.deepEqual(d.paginacion, { pagina: 1, porPagina: 25, total: 0, totalPaginas: 1 });
     });
 });
 
-describe('Clientes', () => {
+describe('Directorio', () => {
     it('lista a todos los clientes, también a los que no tienen cotizaciones', async () => {
-        await crearCliente('Sin Cotizaciones');
+        await crearCliente('Sin Cotizaciones', { phone: '3001234567' });
         const conCotizacion = await crearCliente('Con Cotizacion');
         await insertar('quote', { client_id: conCotizacion });
 
-        const clientes = await consultar();
-        assert.deepEqual(clienteLlamado(clientes, 'Sin Cotizaciones').registros, []);
-        assert.equal(clienteLlamado(clientes, 'Con Cotizacion').registros.length, 1);
+        const d = await directorio();
+        assert.deepEqual(filaDe(d, 'Sin Cotizaciones'), {
+            id: 1, nombre: 'Sin Cotizaciones', correo: 'sin.cotizaciones@ejemplo.test', telefono: '3001234567',
+            eventos: 0, cotizaciones: 0, proximoEvento: null
+        });
+        assert.equal(filaDe(d, 'Con Cotizacion').cotizaciones, 1);
+        assert.equal(d.registrados, 2);
     });
 
-    it('los ordena alfabéticamente en español', async () => {
+    it('los ordena alfabéticamente sin distinguir tildes ni mayúsculas', async () => {
         for (const nombre of ['Zoe', 'Ñusta', 'Álvaro', 'nora', 'Beto']) await crearCliente(nombre);
-        const nombres = (await consultar()).map((c) => c.nombre);
+        const nombres = (await directorio()).clientes.map((c) => c.nombre);
         assert.deepEqual(nombres, ['Álvaro', 'Beto', 'nora', 'Ñusta', 'Zoe']);
     });
 
-    it('agrupa aparte las cotizaciones que no tienen cliente', async () => {
-        await crearCliente('Alguien');
+    it('agrupa al final las cotizaciones que no tienen cliente', async () => {
+        await crearCliente('Zoe');
         await insertar('quote', { client_id: null });
-        const clientes = await consultar();
-        const ultimo = clientes[clientes.length - 1]!;
-        assert.equal(ultimo.id, null);
-        assert.equal(ultimo.nombre, 'Sin cliente asociado');
-        assert.equal(ultimo.registros.length, 1);
+        const d = await directorio();
+        assert.deepEqual(d.clientes.map((c) => [c.id, c.nombre, c.cotizaciones]), [[1, 'Zoe', 0], [null, 'Sin cliente asociado', 1]]);
+        assert.equal(d.registrados, 2);
+    });
+
+    it('cuenta eventos y cotizaciones sin evento de cada cliente y de todo el resultado', async () => {
+        const ana = await crearCliente('Ana');
+        const beto = await crearCliente('Beto');
+        await insertar('events', { quote_id: await insertar('quote', { client_id: ana }) });
+        await insertar('quote', { client_id: ana });
+        await insertar('quote', { client_id: beto });
+
+        const d = await directorio();
+        assert.deepEqual([filaDe(d, 'Ana').eventos, filaDe(d, 'Ana').cotizaciones], [1, 1]);
+        assert.deepEqual([d.eventos, d.cotizaciones], [1, 2]);
+    });
+
+    it('el próximo evento es el primero de hoy en adelante; los pasados y las cotizaciones no cuentan', async () => {
+        const ana = await crearCliente('Ana');
+        await insertar('events', { quote_id: await insertar('quote', { client_id: ana, date: diaDesdeHoy(-3) }) });
+        await insertar('events', { quote_id: await insertar('quote', { client_id: ana, date: diaDesdeHoy(20) }) });
+        await insertar('events', { quote_id: await insertar('quote', { client_id: ana, date: diaDesdeHoy(0) }) });
+        await insertar('quote', { client_id: ana, date: diaDesdeHoy(1) });
+
+        assert.equal(filaDe(await directorio(), 'Ana').proximoEvento, diaDesdeHoy(0));
+    });
+
+    it('busca por nombre sin distinguir tildes, mayúsculas ni espacios de más', async () => {
+        await crearCliente('María José Pérez');
+        await crearCliente('Mario');
+        const nombres = async (q: string) => (await directorio(`?nombre=${encodeURIComponent(q)}`)).clientes.map((c) => c.nombre);
+        assert.deepEqual(await nombres('  MARIA   jose '), ['María José Pérez']);
+        assert.deepEqual(await nombres('mari'), ['María José Pérez', 'Mario']);
+        assert.deepEqual(await nombres('100%'), [], 'el % no actúa como comodín');
+    });
+
+    it('estado y fecha se exigen sobre un mismo registro y las cifras cuentan solo lo que coincide', async () => {
+        const ana = await crearCliente('Ana');
+        await crearCliente('Beto');
+        await insertar('events', { quote_id: await insertar('quote', { client_id: ana, date: '2026-03-10' }), confirmed: true });
+        await insertar('quote', { client_id: ana, date: '2026-04-10' });
+
+        const enAbril = await directorio('?estado=programada&desde=2026-04-01&hasta=2026-04-30');
+        assert.deepEqual(enAbril.clientes, [], 'el programado es de marzo y lo de abril no está programado');
+
+        const enMarzo = await directorio('?estado=programada&desde=2026-03-01&hasta=2026-03-31');
+        assert.deepEqual(enMarzo.clientes.map((c) => [c.nombre, c.eventos, c.cotizaciones]), [['Ana', 1, 0]]);
+        assert.deepEqual([enMarzo.paginacion.total, enMarzo.registrados], [1, 2]);
+    });
+
+    it('pagina los clientes y conserva los totales de todo el resultado', async () => {
+        for (let i = 1; i <= 30; i++) {
+            const id = await crearCliente(`Cliente ${String(i).padStart(2, '0')}`);
+            await insertar('quote', { client_id: id });
+        }
+
+        const segunda = await directorio('?pagina=2&porPagina=10');
+        assert.deepEqual(segunda.paginacion, { pagina: 2, porPagina: 10, total: 30, totalPaginas: 3 });
+        assert.deepEqual([segunda.clientes[0]?.nombre, segunda.clientes.length], ['Cliente 11', 10]);
+        assert.equal(segunda.cotizaciones, 30);
+
+        const fueraDeRango = await directorio('?pagina=9&porPagina=25');
+        assert.equal(fueraDeRango.paginacion.pagina, 2, 'una página que ya no existe devuelve la última');
+        assert.equal(fueraDeRango.clientes.length, 5);
+    });
+
+    it('rechaza parámetros mal formados con 400', async () => {
+        for (const consulta of ['?porPagina=7', '?pagina=0', '?pagina=dos', '?estado=inventado', '?desde=2026-02-30', '?hasta=ayer', '?nombre=a&nombre=b']) {
+            assert.equal((await pedir(`/clientes${consulta}`)).status, 400, consulta);
+        }
     });
 });
 
 describe('Asociación de eventos con su cliente', () => {
     it('un evento con events.client_id nulo queda bajo el cliente de su cotización', async () => {
         const ana = await crearCliente('Ana');
-        await crearCliente('Otra Persona');
-        const cotizacion = await insertar('quote', { client_id: ana });
-        const evento = await insertar('events', { quote_id: cotizacion });
+        const otra = await crearCliente('Otra Persona');
+        const evento = await insertar('events', { quote_id: await insertar('quote', { client_id: ana }) });
 
-        const clientes = await consultar();
-        assert.equal(clienteLlamado(clientes, 'Ana').registros[0]?.evento?.id, evento);
-        assert.deepEqual(clienteLlamado(clientes, 'Otra Persona').registros, []);
+        assert.equal((await unicoRegistro(ana)).evento?.id, evento);
+        assert.deepEqual(await todosLosRegistros(otra), []);
     });
 
     it('si el evento tiene su propio cliente, ese es el que cuenta', async () => {
         const deLaCotizacion = await crearCliente('De La Cotizacion');
         const delEvento = await crearCliente('Del Evento');
-        const cotizacion = await insertar('quote', { client_id: deLaCotizacion });
-        await insertar('events', { quote_id: cotizacion, client_id: delEvento });
+        await insertar('events', { quote_id: await insertar('quote', { client_id: deLaCotizacion }), client_id: delEvento });
 
-        const clientes = await consultar();
-        assert.equal(clienteLlamado(clientes, 'Del Evento').registros.length, 1);
-        assert.deepEqual(clienteLlamado(clientes, 'De La Cotizacion').registros, []);
+        assert.equal((await todosLosRegistros(delEvento)).length, 1);
+        assert.deepEqual(await todosLosRegistros(deLaCotizacion), []);
+        assert.equal(filaDe(await directorio(), 'Del Evento').eventos, 1);
     });
 
     it('cada cotización sale una sola vez y sin mezclarse entre clientes', async () => {
@@ -189,9 +301,57 @@ describe('Asociación de eventos con su cliente', () => {
         await insertar('events', { quote_id: deAna });
         await insertar('events', { quote_id: deBeto });
 
-        const clientes = await consultar();
-        assert.equal(clienteLlamado(clientes, 'Ana').registros.length, 2);
-        assert.deepEqual(clienteLlamado(clientes, 'Beto').registros.map((r) => r.cotizacionId), [deBeto]);
+        assert.equal((await todosLosRegistros(ana)).length, 2);
+        assert.deepEqual((await todosLosRegistros(beto)).map((r) => r.cotizacionId), [deBeto]);
+    });
+});
+
+describe('Perfil del cliente', () => {
+    it('devuelve sus datos y cuántos eventos y cotizaciones sin evento tiene', async () => {
+        const ana = await crearCliente('Ana', { phone: '3006915749', documento: '1053' });
+        await insertar('events', { quote_id: await insertar('quote', { client_id: ana }) });
+        await insertar('quote', { client_id: ana });
+        await insertar('quote', { client_id: ana });
+
+        assert.deepEqual(await perfil(ana), {
+            status: 'ok',
+            cliente: { id: ana, nombre: 'Ana', correo: 'ana@ejemplo.test', telefono: '3006915749', documento: '1053' },
+            eventos: 1,
+            cotizaciones: 2
+        });
+    });
+
+    it('muestra descifrados el teléfono y el documento que la base guarda cifrados', async () => {
+        const ana = await crearCliente('Ana', { phone: cifrar('3006915749'), documento: cifrar('1053') });
+        const { rows } = await db.query<{ phone: string; documento: string }>('select phone, documento from users where id = $1', [ana]);
+        assert.ok(estaCifrado(rows[0]!.phone) && estaCifrado(rows[0]!.documento), 'la prueba debe partir de datos cifrados');
+
+        assert.deepEqual((await perfil(ana)).cliente, {
+            id: ana, nombre: 'Ana', correo: 'ana@ejemplo.test', telefono: '3006915749', documento: '1053'
+        });
+        assert.equal(filaDe(await directorio(), 'Ana').telefono, '3006915749');
+    });
+
+    it('un cliente sin eventos ni cotizaciones tiene cifras en cero', async () => {
+        const ana = await crearCliente('Ana');
+        const p = await perfil(ana);
+        assert.deepEqual([p.eventos, p.cotizaciones], [0, 0]);
+        assert.deepEqual((await registros(ana)).registros, []);
+    });
+
+    it('un id que no existe o mal formado responde 404', async () => {
+        for (const id of ['999', 'abc', '0', '-1', '1.5', '99999999999999999999']) {
+            assert.equal((await pedir(`/clientes/${id}`)).status, 404, id);
+            assert.equal((await pedir(`/clientes/${id}/registros`)).status, id === '999' ? 200 : 404, id);
+        }
+    });
+
+    it('el grupo "sin cliente" tiene perfil mientras haya cotizaciones sin cliente', async () => {
+        assert.equal((await pedir('/clientes/sin-cliente')).status, 404);
+        await insertar('quote', { client_id: null });
+        const p = await perfil('sin-cliente');
+        assert.deepEqual([p.cliente.id, p.cliente.nombre, p.cotizaciones], [null, 'Sin cliente asociado', 1]);
+        assert.equal((await registros('sin-cliente', '?tipo=cotizaciones')).registros.length, 1);
     });
 });
 
@@ -205,7 +365,7 @@ describe('Datos de cada registro', () => {
         });
         await insertar('events', { quote_id: cotizacion, date: '2026-12-24', venue_id: sedeEvento });
 
-        const registro = await unicoRegistro('Ana');
+        const registro = await unicoRegistro(ana);
         assert.equal(registro.fecha, '2026-12-24');
         assert.equal(registro.hora, '18:00:00');
         assert.equal(registro.tipoEvento, 'Grado');
@@ -215,10 +375,9 @@ describe('Datos de cada registro', () => {
 
     it('un evento sin fecha ni hora propias usa las de su cotización', async () => {
         const ana = await crearCliente('Ana');
-        const cotizacion = await insertar('quote', { client_id: ana, date: '2026-11-20', hour: '20:30' });
-        await insertar('events', { quote_id: cotizacion });
+        await insertar('events', { quote_id: await insertar('quote', { client_id: ana, date: '2026-11-20', hour: '20:30' }) });
 
-        const registro = await unicoRegistro('Ana');
+        const registro = await unicoRegistro(ana);
         assert.equal(registro.fecha, '2026-11-20');
         assert.equal(registro.hora, '20:30:00');
     });
@@ -228,34 +387,33 @@ describe('Datos de cada registro', () => {
         const cotizacion = await insertar('quote', { client_id: ana, date: '2026-11-20' });
         await insertar('events', { quote_id: cotizacion, date: '2026-11-20', hour: '00:00:00' });
 
-        assert.equal((await unicoRegistro('Ana')).hora, null);
+        assert.equal((await unicoRegistro(ana)).hora, null);
     });
 
     it('si hay hora 00:00 de relleno y la cotización tiene hora, gana la de la cotización', async () => {
         const ana = await crearCliente('Ana');
-        const cotizacion = await insertar('quote', { client_id: ana, hour: '15:00' });
-        await insertar('events', { quote_id: cotizacion, hour: '00:00:00' });
+        await insertar('events', { quote_id: await insertar('quote', { client_id: ana, hour: '15:00' }), hour: '00:00:00' });
 
-        assert.equal((await unicoRegistro('Ana')).hora, '15:00:00');
+        assert.equal((await unicoRegistro(ana)).hora, '15:00:00');
     });
 
     it('un evento creado de verdad a medianoche conserva su hora', async () => {
         const ana = await crearCliente('Ana');
-        const cotizacion = await insertar('quote', { client_id: ana, hour: '00:00:00' });
-        await insertar('events', { quote_id: cotizacion, hour: '00:00:00' });
+        await insertar('events', { quote_id: await insertar('quote', { client_id: ana, hour: '00:00:00' }), hour: '00:00:00' });
 
-        assert.equal((await unicoRegistro('Ana')).hora, '00:00:00');
+        assert.equal((await unicoRegistro(ana)).hora, '00:00:00');
     });
 
     it('un lugar escrito a mano en el evento gana a la sede anterior de la cotización', async () => {
         const ana = await crearCliente('Ana');
         const sede = await insertar('venue', { name: 'Sede anterior', city: 'Pereira' });
-        const cotizacion = await insertar('quote', { client_id: ana, venue_id: sede });
         await insertar('events', {
-            quote_id: cotizacion, venue_nombre_manual: 'Finca Los Cedros', venue_direccion_manual: 'Km 4 vía al Magdalena'
+            quote_id: await insertar('quote', { client_id: ana, venue_id: sede }),
+            venue_nombre_manual: 'Finca Los Cedros',
+            venue_direccion_manual: 'Km 4 vía al Magdalena'
         });
 
-        const registro = await unicoRegistro('Ana');
+        const registro = await unicoRegistro(ana);
         assert.equal(registro.lugar, 'Finca Los Cedros');
         assert.equal(registro.direccion, 'Km 4 vía al Magdalena');
     });
@@ -267,7 +425,7 @@ describe('Datos de cada registro', () => {
             client_id: ana, total: 1750000, transportation_id: transporte, created_at: '2026-06-15T12:00:00Z'
         });
 
-        const registro = await unicoRegistro('Ana');
+        const registro = await unicoRegistro(ana);
         assert.equal(registro.numeroReferencia, `PL-2026-${String(cotizacion).padStart(4, '0')}`);
         assert.equal(registro.total, 1750000);
         assert.deepEqual(registro.transporte, { ciudad: 'Chinchiná', precio: 250000 });
@@ -275,9 +433,8 @@ describe('Datos de cada registro', () => {
 
     it('incluye pagos y contrato del evento, sin exponer el nombre del archivo', async () => {
         const ana = await crearCliente('Ana');
-        const cotizacion = await insertar('quote', { client_id: ana });
         await insertar('events', {
-            quote_id: cotizacion,
+            quote_id: await insertar('quote', { client_id: ana }),
             initial_payment: true,
             total_paid: 400000,
             contrato_enviado_en: '2026-10-01T15:00:00Z',
@@ -285,22 +442,11 @@ describe('Datos de cada registro', () => {
             contrato_firmado_subido_en: '2026-10-03T15:00:00Z'
         });
 
-        const { evento } = await unicoRegistro('Ana');
+        const { evento } = await unicoRegistro(ana);
         assert.equal(evento?.pagoInicial, true);
         assert.equal(evento?.totalPagado, 400000);
         assert.equal(evento?.tieneContratoFirmado, true);
         assert.ok(!JSON.stringify(evento).includes('1760000000000'));
-    });
-
-    it('ordena por fecha y hora, y deja al final lo que no tiene fecha', async () => {
-        const ana = await crearCliente('Ana');
-        await insertar('quote', { client_id: ana, event_type: 'sin fecha' });
-        await insertar('quote', { client_id: ana, event_type: 'tarde', date: '2026-12-01', hour: '20:00' });
-        await insertar('quote', { client_id: ana, event_type: 'mañana', date: '2026-12-01', hour: '09:00' });
-        await insertar('quote', { client_id: ana, event_type: 'antes', date: '2026-11-01' });
-
-        const { registros } = clienteLlamado(await consultar(), 'Ana');
-        assert.deepEqual(registros.map((r) => r.tipoEvento), ['antes', 'mañana', 'tarde', 'sin fecha']);
     });
 });
 
@@ -309,7 +455,7 @@ describe('Estado', () => {
         const cliente = await crearCliente('Ana');
         const id = await insertar('quote', { client_id: cliente, ...cotizacion });
         if (evento) await insertar('events', { quote_id: id, ...evento });
-        return (await unicoRegistro('Ana')).estado;
+        return (await unicoRegistro(cliente)).estado;
     }
 
     it('recibida', async () => assert.equal(await estadoDe({}), 'recibida'));
@@ -322,8 +468,108 @@ describe('Estado', () => {
     it('programada', async () => assert.equal(await estadoDe({}, { confirmed: true }), 'programada'));
 });
 
+describe('Registros del perfil', () => {
+    let ana: number;
+
+    beforeEach(async () => {
+        ana = await crearCliente('Ana');
+    });
+
+    const tipos = async (consulta: string) => (await registros(ana, consulta)).registros.map((r) => r.tipoEvento);
+
+    it('cada pestaña trae solo lo suyo: eventos o cotizaciones sin evento', async () => {
+        await insertar('events', { quote_id: await insertar('quote', { client_id: ana, event_type: 'Boda' }) });
+        await insertar('quote', { client_id: ana, event_type: 'Grado' });
+
+        assert.deepEqual(await tipos('?tipo=eventos'), ['Boda']);
+        assert.deepEqual(await tipos('?tipo=cotizaciones'), ['Grado']);
+        assert.deepEqual(await tipos(''), ['Boda'], 'sin tipo, los eventos');
+    });
+
+    it('ordena por fecha (más reciente primero por defecto) y deja al final lo que no tiene fecha', async () => {
+        await insertar('quote', { client_id: ana, event_type: 'sin fecha' });
+        await insertar('quote', { client_id: ana, event_type: 'tarde', date: '2026-12-01', hour: '20:00' });
+        await insertar('quote', { client_id: ana, event_type: 'mañana', date: '2026-12-01', hour: '09:00' });
+        await insertar('quote', { client_id: ana, event_type: 'antes', date: '2026-11-01' });
+
+        assert.deepEqual(await tipos('?tipo=cotizaciones'), ['tarde', 'mañana', 'antes', 'sin fecha']);
+        assert.deepEqual(await tipos('?tipo=cotizaciones&orden=fecha_asc'), ['antes', 'mañana', 'tarde', 'sin fecha']);
+    });
+
+    it('ordena por valor en los dos sentidos', async () => {
+        for (const [tipo, total] of [['media', 2000], ['alta', 9000], ['baja', 100]] as const) {
+            await insertar('quote', { client_id: ana, event_type: tipo, total });
+        }
+        assert.deepEqual(await tipos('?tipo=cotizaciones&orden=valor_desc'), ['alta', 'media', 'baja']);
+        assert.deepEqual(await tipos('?tipo=cotizaciones&orden=valor_asc'), ['baja', 'media', 'alta']);
+    });
+
+    it('busca por referencia o por tipo de evento, sin tildes y con palabras en cualquier orden', async () => {
+        const boda = await insertar('quote', { client_id: ana, event_type: 'Boda VIP / Matrimonio', created_at: '2026-05-01T12:00:00Z' });
+        await insertar('quote', { client_id: ana, event_type: 'Fiesta de 15 Años Deluxe', created_at: '2026-05-01T12:00:00Z' });
+        const buscar = (q: string) => tipos(`?tipo=cotizaciones&buscar=${encodeURIComponent(q)}`);
+
+        assert.deepEqual(await buscar('anos 15'), ['Fiesta de 15 Años Deluxe']);
+        assert.deepEqual(await buscar('MATRIMONIO'), ['Boda VIP / Matrimonio']);
+        assert.deepEqual(await buscar(`pl-2026-${String(boda).padStart(4, '0')}`), ['Boda VIP / Matrimonio']);
+        assert.deepEqual(await buscar('_'), [], 'el _ no actúa como comodín');
+    });
+
+    it('combina búsqueda, estado y rango de fechas; sin fecha no entra en un rango', async () => {
+        await insertar('quote', { client_id: ana, event_type: 'Grado', estado: 'en_revision', date: '2026-04-10' });
+        await insertar('quote', { client_id: ana, event_type: 'Grado', estado: 'recibida', date: '2026-04-11' });
+        await insertar('quote', { client_id: ana, event_type: 'Grado', estado: 'en_revision', date: '2026-06-01' });
+        await insertar('quote', { client_id: ana, event_type: 'Grado', estado: 'en_revision' });
+
+        const { registros: lista, paginacion } = await registros(ana, '?tipo=cotizaciones&buscar=grado&estado=en_revision&desde=2026-04-01&hasta=2026-04-30');
+        assert.deepEqual(lista.map((r) => r.fecha), ['2026-04-10']);
+        assert.equal(paginacion.total, 1);
+        assert.equal((await registros(ana, '?tipo=cotizaciones&desde=2026-01-01')).paginacion.total, 3);
+    });
+
+    it('pagina cientos de registros con totales consistentes', async () => {
+        await db.query(`
+            insert into quote (client_id, total, event_type, date)
+            select $1, g * 1000, 'Evento ' || g, date '2026-01-01' + g
+            from generate_series(1, 260) g`, [ana]);
+
+        const primera = await registros(ana, '?tipo=cotizaciones');
+        assert.deepEqual(primera.paginacion, { pagina: 1, porPagina: 10, total: 260, totalPaginas: 26 });
+        assert.equal(primera.registros[0]?.tipoEvento, 'Evento 260');
+
+        const vistos = new Set<number>();
+        for (let pagina = 1; pagina <= 6; pagina++) {
+            const { registros: lista } = await registros(ana, `?tipo=cotizaciones&orden=valor_asc&porPagina=50&pagina=${pagina}`);
+            lista.forEach((r) => vistos.add(r.cotizacionId));
+        }
+        assert.equal(vistos.size, 260, 'recorrer las páginas trae cada registro una sola vez');
+
+        const ultima = await registros(ana, '?tipo=cotizaciones&porPagina=25&pagina=99');
+        assert.deepEqual([ultima.paginacion.pagina, ultima.registros.length], [11, 10]);
+    });
+
+    it('rechaza parámetros mal formados con 400', async () => {
+        for (const consulta of ['?tipo=todos', '?orden=nombre', '?porPagina=100', '?estado=borrada', '?desde=10/04/2026']) {
+            assert.equal((await pedir(`/clientes/${ana}/registros${consulta}`)).status, 400, consulta);
+        }
+    });
+
+    it('un registro se consulta solo bajo su propio cliente', async () => {
+        const beto = await crearCliente('Beto');
+        const cotizacion = await insertar('quote', { client_id: ana, event_type: 'Grado' });
+
+        const { registro } = await json<{ registro: RegistroConsulta }>(`/clientes/${ana}/registros/${cotizacion}`);
+        assert.equal(registro.tipoEvento, 'Grado');
+        assert.equal((await pedir(`/clientes/${beto}/registros/${cotizacion}`)).status, 404);
+        assert.equal((await pedir(`/clientes/${ana}/registros/999`)).status, 404);
+        assert.equal((await pedir(`/clientes/${ana}/registros/abc`)).status, 404);
+    });
+});
+
 describe('Solo lectura', () => {
     let antes: string;
+    let ana: number;
+    let cotizacion: number;
 
     const volcado = async () => {
         const partes = await Promise.all(TABLAS.map(async (t) => {
@@ -334,8 +580,8 @@ describe('Solo lectura', () => {
     };
 
     beforeEach(async () => {
-        const ana = await crearCliente('Ana');
-        const cotizacion = await insertar('quote', { client_id: ana, total: 1000 });
+        ana = await crearCliente('Ana');
+        cotizacion = await insertar('quote', { client_id: ana, total: 1000 });
         await insertar('events', { quote_id: cotizacion, hour: '00:00:00' });
         antes = await volcado();
     });
@@ -345,16 +591,20 @@ describe('Solo lectura', () => {
     });
 
     it('consultar no cambia ninguna fila', async () => {
-        await consultar();
-        await consultar();
+        await directorio('?estado=finalizada&nombre=ana');
+        await perfil(ana);
+        await registros(ana, '?buscar=x&orden=valor_desc');
+        await json(`/clientes/${ana}/registros/${cotizacion}`);
     });
 
-    it('la ruta no acepta escrituras', async () => {
-        for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
-            const cookie = cookieDe('administrador');
-            const token = tokenDe(cookie); // con la protección CSRF superada, la ruta debe seguir sin existir
-            const res = await fetch(`${url}/api/consulta/clientes`, { method, headers: { cookie: `${cookie}; pp_csrf=${token}`, 'x-csrf-token': token } });
-            assert.equal(res.status, 404, `${method} debería no existir`);
+    it('las rutas no aceptan escrituras', async () => {
+        const cookie = cookieDe('administrador');
+        const token = tokenDe(cookie); // con la protección CSRF superada, las rutas deben seguir sin existir
+        for (const ruta of ['/clientes', `/clientes/${ana}`, `/clientes/${ana}/registros`, `/clientes/${ana}/registros/${cotizacion}`]) {
+            for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+                const res = await fetch(`${url}/api/consulta${ruta}`, { method, headers: { cookie: `${cookie}; pp_csrf=${token}`, 'x-csrf-token': token } });
+                assert.equal(res.status, 404, `${method} ${ruta} debería no existir`);
+            }
         }
     });
 });

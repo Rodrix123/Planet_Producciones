@@ -1,45 +1,43 @@
-/* Panel de consulta. Solo lo propio de esta página: filtros, botones, tarjetas y secciones
-   de detalle base vienen de shared/panelRail.css (la barra de filtros, además, de
-   shared/filtrosLista.css); colores y tipografía, de los tokens de style.css.
+/* Directorio de clientes (consulta.html) y perfil de cada cliente (consulta-cliente.html). Solo
+   lo propio de estas páginas: filtros, botones, tarjetas y secciones de detalle base vienen de
+   shared/panelRail.css (la barra de filtros, además, de shared/filtrosLista.css); colores y
+   tipografía, de los tokens de style.css.
 
    En el build, Vite separa el CSS compartido y puede enlazarlo después de este archivo:
    para ajustar una clase compartida, usa un selector más específico, no solo uno posterior. */
 
-/* ---------- Lista de clientes ---------- */
+/* ---------- Directorio: un cliente por fila, cada una lleva a su perfil ---------- */
 .consulta-lista {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 0.6rem;
 }
 
 .consulta-lista[hidden] {
     display: none;
 }
 
+.consulta-lista[aria-busy="true"],
+.perfil-panel[aria-busy="true"] .perfil-marco {
+    opacity: 0.6;
+    transition: opacity 0.2s;
+}
+
 .consulta-cliente {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.8rem 1.25rem;
+    color: inherit;
+    text-decoration: none;
     background: var(--bg-card);
     border: 1px solid var(--border-color);
     border-radius: 16px;
     transition: border-color 0.2s;
 }
 
-.consulta-cliente:hover,
-.consulta-cliente[open] {
+.consulta-cliente:hover {
     border-color: rgba(249, 115, 22, 0.5);
-}
-
-.consulta-cliente > summary {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    padding: 0.9rem 1.25rem;
-    border-radius: 16px;
-    cursor: pointer;
-    list-style: none;
-}
-
-.consulta-cliente > summary::-webkit-details-marker {
-    display: none;
 }
 
 .consulta-cliente .consulta-avatar {
@@ -61,41 +59,26 @@
     flex-direction: column;
     align-items: flex-end;
     gap: 0.15rem;
-    font-size: 0.8rem;
+    font-size: 0.82rem;
     color: var(--text-muted);
     text-align: right;
     font-variant-numeric: tabular-nums;
 }
 
 .consulta-proximo {
-    color: var(--orange-main);
+    color: var(--orange-text);
     font-weight: 600;
 }
 
 .consulta-cliente-flecha {
     color: var(--text-muted);
     font-size: 0.8rem;
-    transition: transform 0.2s;
+    transition: transform 0.2s, color 0.2s;
 }
 
-.consulta-cliente[open] .consulta-cliente-flecha {
-    transform: rotate(180deg);
-}
-
-.consulta-cliente-cuerpo {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 0.25rem 1.25rem 1.25rem;
-}
-
-.consulta-grupo {
-    margin-top: 0.75rem;
-    font-size: 0.78rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--text-muted);
+.consulta-cliente:hover .consulta-cliente-flecha {
+    color: var(--orange-main);
+    transform: translateX(2px);
 }
 
 .consulta-vacio {
@@ -104,100 +87,356 @@
     color: var(--text-muted);
 }
 
-/* ---------- Filas de eventos y cotizaciones ---------- */
-.consulta-fila {
-    display: grid;
-    grid-template-columns: 60px minmax(0, 1fr) auto 8.5rem 0.8rem;
+.consulta-vacio-icono {
+    display: block;
+    margin-bottom: 0.75rem;
+    font-size: 1.5rem;
+}
+
+/* Pie de una lista paginada: intervalo mostrado, páginas y registros por página. */
+.consulta-pie-lista {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.9rem;
-    width: 100%;
-    padding: 0.7rem 0.9rem;
-    text-align: left;
-    color: inherit;
-    background: var(--bg-input);
-    border: 1px solid transparent;
-    border-radius: 14px;
-    cursor: pointer;
-    transition: border-color 0.2s;
+    justify-content: space-between;
+    gap: 0.75rem 1.25rem;
+    margin-top: 1rem;
 }
 
-.consulta-fila:hover {
-    border-color: rgba(249, 115, 22, 0.5);
+.consulta-pie-lista[hidden] {
+    display: none;
 }
 
-.consulta-fila .badge {
-    justify-self: end;
-    white-space: nowrap;
+.consulta-pie-lista .servicios-paginacion {
+    flex: 1 1 auto;
+    justify-content: center;
+    margin-top: 0;
 }
 
-.consulta-fecha {
-    display: block;
-    padding: 0.35rem 0;
-    text-align: center;
-    background: rgba(249, 115, 22, 0.12);
-    border-radius: 12px;
-    line-height: 1.1;
-}
-
-.consulta-fecha strong {
-    display: block;
-    font-size: 1.15rem;
-    color: var(--orange-main);
+.consulta-intervalo {
+    font-size: 0.85rem;
+    color: var(--text-muted);
     font-variant-numeric: tabular-nums;
 }
 
-.consulta-fecha span {
-    font-size: 0.66rem;
-    text-transform: uppercase;
-    color: var(--text-muted);
+.consulta-por-pagina select {
+    height: 38px;
+    padding: 0 0.8rem;
+    font: inherit;
+    font-size: 0.85rem;
+    color: var(--text-light);
+    background: var(--bg-input);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    cursor: pointer;
 }
 
-/* Un evento ya pasado se sigue consultando, pero no compite con los que vienen. */
-.consulta-fila-pasada .consulta-fecha {
-    background: rgba(156, 163, 175, 0.12);
+.consulta-por-pagina select:focus {
+    outline: none;
+    border-color: var(--orange-main);
 }
 
-.consulta-fila-pasada .consulta-fecha strong {
-    color: var(--text-muted);
-}
-
-.consulta-fila-info {
+/* ---------- Perfil del cliente ---------- */
+.perfil-ruta {
     display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    margin-bottom: 1.25rem;
 }
 
-.consulta-fila-titulo {
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+/* "Volver a clientes" y el menú de la cuenta, juntos a la derecha de la ruta */
+.perfil-ruta-acciones {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
 }
 
-.consulta-fila-sub {
-    font-size: 0.8rem;
+.perfil-migas ol {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    list-style: none;
+    font-size: 1rem;
+}
+
+.perfil-migas li + li::before {
+    content: "/";
+    margin-right: 0.5rem;
     color: var(--text-muted);
+}
+
+.perfil-migas a {
+    color: var(--orange-text);
+    text-decoration: none;
+}
+
+.perfil-migas a:hover {
+    text-decoration: underline;
+}
+
+.perfil-migas [aria-current="page"] {
+    font-weight: 600;
+    color: var(--ink);
     overflow-wrap: anywhere;
 }
 
-.consulta-fila-total {
-    font-weight: 700;
-    color: var(--emerald-green);
-    text-align: right;
+.perfil[hidden] {
+    display: none;
+}
+
+.perfil-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 1.25rem;
+    margin-bottom: 1.25rem;
+    padding: 1.1rem 1.25rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+}
+
+.perfil-cabecera .perfil-avatar {
+    width: 56px;
+    height: 56px;
+    font-size: 1.2rem;
+}
+
+.perfil-datos {
+    flex: 1 1 260px;
+    min-width: 0;
+}
+
+.perfil-datos h2 {
+    font-size: 1.6rem;
+    line-height: 1.2;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+}
+
+.perfil-contacto {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    margin-top: 0.35rem;
+    list-style: none;
+    font-size: 0.92rem;
+    overflow-wrap: anywhere;
+}
+
+.perfil-contacto i {
+    margin-right: 0.3rem;
+    color: var(--text-muted);
+}
+
+.perfil-sin-dato {
+    color: var(--text-muted);
+}
+
+.perfil-cifras {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.perfil-cifra {
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-rows: auto auto;
+    justify-content: start;
+    column-gap: 0.75rem;
+    align-items: center;
+    min-width: 180px;
+    padding: 0.7rem 1rem;
+    background: var(--bg-dark);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+}
+
+.perfil-cifra i {
+    grid-row: 1 / 3;
+    font-size: 1.4rem;
+    color: var(--orange-main);
+}
+
+.perfil-cifra strong {
+    font-size: 1.4rem;
+    line-height: 1.1;
+    color: var(--forest);
+    font-variant-numeric: tabular-nums;
+}
+
+.perfil-cifra span {
+    font-size: 0.82rem;
+    color: var(--text-muted);
+}
+
+.perfil-tarjeta {
+    padding: 0 1.25rem 1.25rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+}
+
+/* Pestañas subrayadas: separan dos listas del mismo cliente, no secciones de un documento. */
+.perfil-pestanas {
+    display: flex;
+    gap: 0.25rem;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--border-color);
+    scrollbar-width: none;
+}
+
+.perfil-pestanas::-webkit-scrollbar {
+    display: none;
+}
+
+.perfil-pestana {
+    flex-shrink: 0;
+    margin-bottom: -1px;
+    padding: 0.9rem 1rem 0.8rem;
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--text-muted);
+    background: none;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    transition: color 0.2s, border-color 0.2s;
+}
+
+.perfil-pestana:hover {
+    color: var(--ink);
+}
+
+.perfil-pestana[aria-selected="true"] {
+    color: var(--orange-text);
+    border-bottom-color: var(--orange-main);
+}
+
+.perfil-pestana span {
+    font-variant-numeric: tabular-nums;
+}
+
+.perfil-panel {
+    padding-top: 1rem;
+}
+
+/* Los filtros del perfil van dentro de la tarjeta: sin el margen negativo de la barra general. */
+.filtros.perfil-filtros {
+    margin: 0 0 1rem;
+    padding: 0.9rem 1rem;
+    background: var(--bg-dark);
+}
+
+.perfil-filtros .perfil-filtro-buscar {
+    flex: 1 1 260px;
+}
+
+.perfil-panel .panel-estado {
+    margin: 0.5rem 0;
+}
+
+/* ---------- Tabla de eventos y cotizaciones del perfil ---------- */
+.registros-tabla td {
+    vertical-align: middle;
+    border-bottom-style: solid;
+}
+
+.registros-tabla tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.registros-fila {
+    cursor: pointer;
+}
+
+.registros-codigo,
+.registros-fecha {
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
 
-.consulta-fila-flecha {
-    color: var(--text-muted);
-    font-size: 0.75rem;
+.registros-codigo {
+    font-weight: 600;
+    color: var(--ink);
 }
 
-.consulta-cliente > summary:focus-visible,
-.consulta-fila:focus-visible,
+.registros-tipo strong {
+    display: block;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+.registros-fila-pasada .registros-fecha {
+    color: var(--text-muted);
+}
+
+.registros-tabla .registros-valor {
+    font-weight: 700;
+    color: var(--emerald-green);
+}
+
+.registros-accion {
+    width: 2.5rem;
+    text-align: right;
+}
+
+.registros-ir {
+    display: inline-grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    font-size: 0.8rem;
+    color: var(--orange-text);
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.registros-fila:hover .registros-ir,
+.registros-ir:hover {
+    border-color: var(--border-color);
+    background: var(--bg-card);
+}
+
+/* Estado de cada registro: naranja si espera revisión, neutro mientras avanza, verde si quedó
+   programado y rojo si se canceló. Es el mismo .badge del sistema, con otro tono. */
+.badge.consulta-estado {
+    white-space: nowrap;
+}
+
+.badge.consulta-estado[data-estado="finalizada"],
+.badge.consulta-estado[data-estado="contrato_enviado"] {
+    color: var(--ink-soft);
+    background-color: var(--sunken);
+    border-color: var(--line);
+}
+
+.badge.consulta-estado[data-estado="programada"] {
+    color: var(--forest);
+    background-color: var(--forest-soft);
+    border-color: rgba(31, 74, 58, 0.3);
+}
+
+.badge.consulta-estado[data-estado="cancelada"] {
+    color: var(--danger);
+    background-color: rgba(180, 35, 24, 0.08);
+    border-color: rgba(180, 35, 24, 0.25);
+}
+
+.consulta-cliente:focus-visible,
 .consulta-hist > summary:focus-visible,
 .consulta-pestanas .tab-btn:focus-visible,
+.perfil-pestana:focus-visible,
+.perfil-migas a:focus-visible,
+.registros-ir:focus-visible,
 .servicios-pagina:focus-visible {
     outline: 2px solid var(--orange-main);
     outline-offset: 2px;
@@ -779,44 +1018,99 @@
 
 /* ---------- Pantallas pequeñas ---------- */
 @media (max-width: 900px) {
-    /* Fecha, datos y flecha llenan la primera línea; estado y total van debajo. Si no caben
-       juntos, el total baja a otra línea en vez de montarse sobre el estado. */
-    .consulta-fila {
+    .perfil-cifras {
+        flex-basis: 100%;
+    }
+
+    .perfil-cifra {
+        flex: 1 1 160px;
+        min-width: 0;
+    }
+
+    /* Con seis columnas la tabla ya no cabe (tabletas en vertical): cada registro pasa a una
+       tarjeta con código y estado arriba, el evento en medio, y fecha y valor abajo; la flecha
+       del detalle queda a la derecha. */
+    .registros-tabla thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
+
+    .registros-tabla,
+    .registros-tabla tbody {
+        display: block;
+    }
+
+    /* Flex con salto de línea: si el estado o el valor no caben junto al código o la fecha,
+       bajan a la línea siguiente en vez de montarse encima. Con tbody en el selector para
+       ganarle a la rejilla de .servicios-tabla tr, que en el móvil viene después. */
+    .registros-tabla tbody tr {
+        position: relative;
         display: flex;
         flex-wrap: wrap;
-        gap: 0.6rem 0.75rem;
+        align-items: center;
+        gap: 0.3rem 0.75rem;
+        padding: 0.75rem 2.5rem 0.75rem 0;
+        border-bottom: 1px solid var(--line);
     }
 
-    .consulta-fecha {
-        flex: 0 0 60px;
+    .registros-tabla tbody tr:last-child {
+        border-bottom: 0;
     }
 
-    .consulta-fila-info {
-        flex: 1 1 calc(100% - 60px - 2.3rem - 1px);
+    .registros-tabla td {
+        display: block;
+        padding: 0;
+        border: 0;
+    }
+
+    .registros-tabla tbody tr:hover td {
+        background: none;
+    }
+
+    .registros-codigo {
         order: 1;
     }
 
-    .consulta-fila-flecha {
-        flex: 0 0 0.8rem;
+    .registros-estado {
         order: 2;
+        margin-left: auto;
     }
 
-    .consulta-fila .badge {
+    .registros-tipo {
         order: 3;
+        flex-basis: 100%;
     }
 
-    .consulta-fila-total {
-        flex: 1 0 auto;
+    .registros-fecha {
         order: 4;
+        font-size: 0.82rem;
     }
 
-    .consulta-fila-titulo {
-        white-space: normal;
+    .registros-fecha::before {
+        content: attr(data-etiqueta) ": ";
+        color: var(--text-muted);
+    }
+
+    .registros-tabla .registros-valor {
+        order: 5;
+        margin-left: auto;
+    }
+
+    .registros-tabla .registros-accion {
+        position: absolute;
+        top: 50%;
+        right: 0;
+        width: auto;
+        transform: translateY(-50%);
     }
 }
 
 @media (max-width: 700px) {
-    .consulta-cliente > summary {
+    .consulta-cliente {
         flex-wrap: wrap;
         padding: 0.9rem 1rem;
     }
@@ -825,7 +1119,9 @@
         flex: 1 1 0;
     }
 
-    .consulta-cliente-info .empleado-nombre {
+    /* Sin cortar con "…": en el teléfono el correo y el número deben leerse completos. */
+    .consulta-cliente-info .empleado-nombre,
+    .consulta-cliente-info .empleado-sub {
         white-space: normal;
         overflow-wrap: anywhere;
     }
@@ -841,12 +1137,65 @@
         text-align: left;
     }
 
-    .consulta-cliente-cuerpo {
-        padding: 0.25rem 0.75rem 1rem;
+    .consulta-pie-lista {
+        justify-content: center;
     }
 
-    .consulta-fila {
-        padding: 0.7rem;
+    .consulta-intervalo {
+        flex-basis: 100%;
+        text-align: center;
+    }
+
+    .perfil-cabecera,
+    .perfil-tarjeta {
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+
+    /* Encabezado compacto: avatar junto al nombre y las dos cifras lado a lado. */
+    .perfil-cabecera {
+        gap: 0.9rem;
+    }
+
+    .perfil-cabecera .perfil-avatar {
+        width: 44px;
+        height: 44px;
+        font-size: 1rem;
+    }
+
+    .perfil-datos {
+        flex: 1 1 0;
+    }
+
+    .perfil-datos h2 {
+        font-size: 1.3rem;
+    }
+
+    .perfil-contacto {
+        font-size: 0.85rem;
+    }
+
+    .perfil-cifras {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.6rem;
+    }
+
+    .perfil-cifra {
+        column-gap: 0.5rem;
+        padding: 0.6rem 0.75rem;
+    }
+
+    .perfil-cifra i {
+        font-size: 1.1rem;
+    }
+
+    .perfil-cifra strong {
+        font-size: 1.2rem;
+    }
+
+    .perfil-cifra span {
+        font-size: 0.75rem;
     }
 
     /* En el móvil el encabezado fijo se compacta: "Volver" y el estado arriba, el evento debajo,

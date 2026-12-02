@@ -1,11 +1,84 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin, type ProxyOptions } from 'vite';
+import { pluginContenido } from './institucional/plugin-contenido';
 
 const serverDir = fileURLToPath(new URL('../server', import.meta.url));
+const institucionalDir = fileURLToPath(new URL('./institucional', import.meta.url));
+
+// Páginas legales del sitio institucional que enlaza el pie de la web pública.
+const PAGINAS_LEGALES = ['privacidad', 'terminos', 'eliminacion-datos'];
+const SECCIONES_WEB_PUBLICA = {
+    inicio: 'index.html',
+    nosotros: 'nosotros.html',
+    servicios: 'servicios.html',
+    cobertura: 'index.html#tCobertura',
+    galeria: 'galeria.html',
+    contacto: 'contacto.html'
+};
+
+/**
+ * Muestra en esta web las páginas legales del sitio institucional, tal cual:
+ * las llena con plugin-contenido (solo los HTML de institucional/; el resto no se
+ * toca) y carga su propio script. Adapta los enlaces a la estructura de la web
+ * pública y mantiene accesibles las rutas cortas en desarrollo.
+ */
+function paginasLegales(): Plugin {
+    const contenido = pluginContenido({
+        raiz: institucionalDir,
+        carpetaRecursos: fileURLToPath(new URL('./public', import.meta.url))
+    });
+    const transformar = contenido.transformIndexHtml;
+    const llenar =
+        typeof transformar === 'function' ? transformar
+        : transformar === undefined ? undefined
+        : 'handler' in transformar ? transformar.handler
+        : transformar.transform;
+    const vigilar = contenido.configureServer;
+    const esInstitucional = (archivo: string) => {
+        const ruta = relative(institucionalDir, archivo);
+        return ruta !== '' && !ruta.startsWith('..') && !isAbsolute(ruta);
+    };
+
+    return {
+        ...contenido,
+        name: 'planet:paginas-legales',
+        configureServer(server) {
+            server.middlewares.use((req, res, next) => {
+                const [ruta = '', consulta] = (req.url ?? '').split('?');
+                const pagina = ruta.replace(/^\/|\/$/g, '');
+                if (PAGINAS_LEGALES.includes(pagina)) {
+                    res.writeHead(302, { Location: `/institucional/${pagina}.html${consulta === undefined ? '' : `?${consulta}`}` });
+                    res.end();
+                    return;
+                }
+                next();
+            });
+            if (typeof vigilar === 'function') return vigilar.call(this, server);
+        },
+        transformIndexHtml: {
+            order: 'pre',
+            async handler(html, ctx) {
+                if (!esInstitucional(ctx.filename) || !llenar) return html;
+                const lleno = await llenar.call(this, html, ctx);
+                if (typeof lleno !== 'string') return lleno;
+                // Su script es institucional/src/main.ts: en esta raíz, /src/main.ts es el del cotizador
+                let adaptado = lleno.split('src="/src/').join('src="/institucional/src/');
+                for (const pagina of PAGINAS_LEGALES) {
+                    adaptado = adaptado.split(`href="/${pagina}"`).join(`href="./${pagina}.html"`);
+                }
+                for (const [seccion, destino] of Object.entries(SECCIONES_WEB_PUBLICA)) {
+                    adaptado = adaptado.split(`href="/#${seccion}"`).join(`href="../${destino}"`);
+                }
+                return adaptado;
+            }
+        }
+    };
+}
+
 
 // Dirección pública del sitio (ej. https://planetproducciones.com), usada en las
 // etiquetas para compartir el enlace en WhatsApp/Instagram, que exigen una URL
@@ -62,7 +135,7 @@ function arrancarApi(): Plugin {
 }
 
 export default defineConfig({
-    plugins: [sitioUrl(), arrancarApi()],
+    plugins: [sitioUrl(), arrancarApi(), paginasLegales()],
     root: '.',
     // Rutas relativas en el build para que dist/ funcione desde cualquier
     // servidor estático (Live Server, Express, Nginx).
@@ -93,6 +166,7 @@ export default defineConfig({
                 eventosProceso: 'eventos-proceso.html',
                 eventosProgramados: 'eventos-programados.html',
                 consulta: 'consulta.html',
+                consultaCliente: 'consulta-cliente.html',
                 cotizacionesDefinitivas: 'cotizaciones-definitivas.html',
                 pqrsAdmin: 'pqrs-admin.html',
                 logisticaEventos: 'logistica-eventos.html',
@@ -102,7 +176,9 @@ export default defineConfig({
                 servicios: 'servicios.html',
                 nosotros: 'nosotros.html',
                 ayuda: 'ayuda.html',
-                contacto: 'contacto.html'
+                contacto: 'contacto.html',
+                // Páginas legales del sitio institucional, enlazadas desde el pie
+                ...Object.fromEntries(PAGINAS_LEGALES.map((pagina) => [`legal-${pagina}`, `institucional/${pagina}.html`]))
             }
         }
     },

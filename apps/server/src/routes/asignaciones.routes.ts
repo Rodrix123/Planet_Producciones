@@ -1,7 +1,7 @@
 import { pool } from '../db';
 import { supabaseAdmin } from '../supabaseAdmin';
 import { baseDeDatosDePool } from '../asignaciones/conexion';
-import { crearAsignacionesRouter } from '../asignaciones/rutas';
+import { crearAsignacionesRouter, crearHorariosRouter } from '../asignaciones/rutas';
 import type { CuentasDePersonal } from '../asignaciones/servicio';
 
 // Conecta la asignación de personal con la base real y con Supabase Auth. La lógica vive en
@@ -27,3 +27,6 @@ const cuentasDeSupabase: CuentasDePersonal = {
 };
 
 export const asignacionesRouter = crearAsignacionesRouter(baseDeDatosDePool(pool), cuentasDeSupabase);
+
+// Horario de cada actividad del evento (Carga, Organización y Desmonte)
+export const horariosRouter = crearHorariosRouter(baseDeDatosDePool(pool));

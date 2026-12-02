@@ -26,16 +26,33 @@ export interface Motivo {
     mensaje: string;
 }
 
+/** Horario de una actividad en horas HH:MM; si el fin es menor que el inicio, termina al día siguiente. */
+export interface HorarioActividadDto {
+    inicio: string;
+    fin: string;
+}
+
+/** Horario de cada actividad (events.carga_inicio...); null = sin asignar. */
+export type HorariosDto = Record<Etapa, HorarioActividadDto | null>;
+
 export interface EventoDto {
     id: number;
     nombre: string;
     fecha: string | null;
+    /** Primera hora de inicio de las actividades (o la hora del evento, si ninguna tiene horario propio). */
     horaInicio: string | null;
+    /** Última hora de finalización de las actividades (o la hora de fin guardada del evento). */
     horaFin: string | null;
+    horarios: HorariosDto;
     lugar: string | null;
     confirmado: boolean;
     asignable: boolean;
     motivo: Motivo | null;
+    /**
+     * Milisegundos que faltan, según el reloj del servidor, para que se cierre la asignación de
+     * personal (cuando termina el evento). 0 si ya se cerró; null si no tiene fecha.
+     */
+    asignacionCierraEnMs: number | null;
 }
 
 export interface AsignadoDto {
@@ -98,10 +115,12 @@ export interface ResultadoCambio extends ConsultaPersonal {
     mensaje: string;
 }
 
-/** "6:00 p. m." */
+/** "6:00 p. m." (con espacios que no se parten: la hora nunca queda cortada entre "p." y "m.") */
 export function formatearHora(hora: string): string {
     const [h = '0', m = '0'] = hora.split(':');
-    return new Date(2000, 0, 1, Number(h), Number(m)).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
+    return new Date(2000, 0, 1, Number(h), Number(m))
+        .toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })
+        .replace(/\s/g, ' ');
 }
 
 /** "Martes, 17 de noviembre de 2026" */
@@ -127,6 +146,27 @@ export function agruparPorEtapa(asignados: AsignadoDto[]): { porEtapa: Record<Et
     }
     return { porEtapa, sinEtapa };
 }
+
+/** Personas del evento por tipo de contrato; `sin` = quien no está en la nómina. */
+export type ConteoContrato = Record<TipoContrato | 'sin', number>;
+
+/**
+ * Cuántas personas hay de cada tipo de contrato. Cada persona cuenta una sola vez aunque esté en
+ * varias etapas (por eso se cuenta por perfil y no por etapa), y el total es la suma de los tipos.
+ */
+export function contarPorContrato(asignados: AsignadoDto[]): ConteoContrato {
+    const conteo: ConteoContrato = { con_contrato: 0, freelance_fijo: 0, freelance_no_fijo: 0, sin: 0 };
+    const vistos = new Set<string>();
+    for (const a of asignados) {
+        if (vistos.has(a.perfilId)) continue;
+        vistos.add(a.perfilId);
+        conteo[claveContrato(a.tipoContrato)] += 1;
+    }
+    return conteo;
+}
+
+/** Cuántas personas distintas hay: quien está en varias actividades (o llega repetido) cuenta una sola vez. */
+export const contarPersonas = (asignados: readonly AsignadoDto[]): number => new Set(asignados.map((a) => a.perfilId)).size;
 
 /** Para buscar sin importar mayúsculas ni tildes. */
 export function normalizar(texto: string): string {

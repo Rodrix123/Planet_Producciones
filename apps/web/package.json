@@ -8,7 +8,13 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test test/consulta.test.ts test/filtrosCotizaciones.test.ts test/recursosExternos.test.ts test/contacto.test.ts test/csrf.test.ts"
+    "dev:institucional": "vite --config vite.config.institucional.ts",
+    "build:institucional": "tsc -p institucional/tsconfig.json --noEmit && vite build --config vite.config.institucional.ts",
+    "build:institucional:borrador": "tsc -p institucional/tsconfig.json --noEmit && vite build --config vite.config.institucional.ts --mode borrador",
+    "build:institucional:preliminar": "tsc -p institucional/tsconfig.json --noEmit && vite build --config vite.config.institucional.ts --mode preliminar",
+    "preview:institucional": "vite preview --config vite.config.institucional.ts",
+    "typecheck:institucional": "tsc -p institucional/tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/consulta.test.ts test/horarioEvento.test.ts test/listaPersonal.test.ts test/resumenEvento.test.ts test/vistasEvento.test.ts test/filtrosCotizaciones.test.ts test/recursosExternos.test.ts test/contacto.test.ts test/csrf.test.ts"
   },
   "devDependencies": {
     "autoprefixer": "^10.4.20",

@@ -1,5 +1,6 @@
-// Datos y reglas del panel de consulta, sin DOM: lo que devuelve GET /api/consulta/clientes,
-// cómo se filtra y cómo se presenta. La página (consulta.ts) solo pinta el resultado.
+// Datos y reglas del directorio de clientes, sin DOM: lo que devuelve /api/consulta, cómo se
+// guarda la vista en la URL y cómo se presenta. Las páginas (consulta.ts, consulta-cliente.ts)
+// solo pintan el resultado. Filtrar, ordenar y paginar lo hace el servidor.
 
 export type EstadoCotizacion = 'recibida' | 'en_revision' | 'finalizada' | 'contrato_enviado' | 'programada' | 'cancelada';
 
@@ -30,20 +31,53 @@ export interface RegistroConsulta {
     evento: EventoConsulta | null;
 }
 
-export interface ClienteConsulta {
+/** Datos de contacto de un cliente; `id` es nulo en el grupo de cotizaciones sin cliente. */
+export interface ClienteFicha {
     id: number | null;
     nombre: string;
     correo: string | null;
     telefono: string | null;
     documento: string | null;
-    registros: RegistroConsulta[];
 }
 
-export interface FiltrosConsulta {
+/** Una fila del directorio: el cliente y las cifras de lo que coincide con los filtros. */
+export interface ResumenCliente {
+    id: number | null;
     nombre: string;
-    estado: string;
-    desde: string;
-    hasta: string;
+    correo: string | null;
+    telefono: string | null;
+    eventos: number;
+    cotizaciones: number;
+    proximoEvento: string | null; // YYYY-MM-DD
+}
+
+export interface Paginacion {
+    pagina: number;
+    porPagina: number;
+    total: number;
+    totalPaginas: number;
+}
+
+/** GET /api/consulta/clientes */
+export interface RespuestaDirectorio {
+    clientes: ResumenCliente[];
+    paginacion: Paginacion;
+    eventos: number;
+    cotizaciones: number;
+    registrados: number;
+}
+
+/** GET /api/consulta/clientes/:id */
+export interface PerfilCliente {
+    cliente: ClienteFicha;
+    eventos: number;
+    cotizaciones: number;
+}
+
+/** GET /api/consulta/clientes/:id/registros */
+export interface RespuestaRegistros {
+    registros: RegistroConsulta[];
+    paginacion: Paginacion;
 }
 
 export const ESTADO_LABEL: Record<EstadoCotizacion, string> = {
@@ -64,58 +98,117 @@ export function normalizarTexto(texto: string): string {
     return texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-/** Estado y fecha filtran eventos y cotizaciones; el nombre filtra clientes. */
-export function hayFiltrosDeRegistro(f: FiltrosConsulta): boolean {
-    return f.estado !== '' || f.desde !== '' || f.hasta !== '';
+// ---------- Directorio y perfil: estado de la vista en la URL ----------
+
+export const TAMANOS_DE_PAGINA = [10, 25, 50] as const;
+
+/** En la URL, el grupo de cotizaciones sin cliente se identifica así en vez de con un número. */
+export const ID_SIN_CLIENTE = 'sin-cliente';
+
+export const idDeCliente = (id: number | null): string => (id === null ? ID_SIN_CLIENTE : String(id));
+
+export const rutaPerfil = (id: number | null): string => `consulta-cliente.html?id=${encodeURIComponent(idDeCliente(id))}`;
+
+export interface VistaDirectorio {
+    nombre: string;
+    estado: string;
+    desde: string;
+    hasta: string;
+    pagina: number;
+    porPagina: number;
 }
 
-export function hayFiltros(f: FiltrosConsulta): boolean {
-    return hayFiltrosDeRegistro(f) || normalizarTexto(f.nombre) !== '';
+export const DIRECTORIO_INICIAL: VistaDirectorio = { nombre: '', estado: '', desde: '', hasta: '', pagina: 1, porPagina: 25 };
+
+export type TipoRegistro = 'eventos' | 'cotizaciones';
+export type OrdenRegistros = 'fecha_desc' | 'fecha_asc' | 'valor_desc' | 'valor_asc';
+
+export const ORDEN_LABEL: Record<OrdenRegistros, string> = {
+    fecha_desc: 'Fecha (más reciente primero)',
+    fecha_asc: 'Fecha (más antigua primero)',
+    valor_desc: 'Valor (mayor primero)',
+    valor_asc: 'Valor (menor primero)'
+};
+
+/**
+ * Estados que puede tener cada pestaña según derivarEstado (servidor): un evento está
+ * finalizado, con contrato enviado o programado; una cotización sin evento conserva el estado
+ * guardado en `quote` (recibida, en revisión, finalizada o cancelada).
+ */
+export const ESTADOS_POR_TIPO: Record<TipoRegistro, EstadoCotizacion[]> = {
+    eventos: ['finalizada', 'contrato_enviado', 'programada'],
+    cotizaciones: ['recibida', 'en_revision', 'finalizada', 'cancelada']
+};
+
+export interface VistaRegistros {
+    tipo: TipoRegistro;
+    buscar: string;
+    estado: string;
+    desde: string;
+    hasta: string;
+    orden: OrdenRegistros;
+    pagina: number;
+    porPagina: number;
 }
 
-function cumpleFiltros(r: RegistroConsulta, f: FiltrosConsulta): boolean {
-    if (f.estado && r.estado !== f.estado) return false;
-    // Sin fecha no se puede saber si cae dentro de un rango: con un rango activo se oculta.
-    if ((f.desde || f.hasta) && !r.fecha) return false;
-    if (f.desde && r.fecha! < f.desde) return false;
-    if (f.hasta && r.fecha! > f.hasta) return false;
-    return true;
+export const REGISTROS_INICIAL: VistaRegistros = {
+    tipo: 'eventos', buscar: '', estado: '', desde: '', hasta: '', orden: 'fecha_desc', pagina: 1, porPagina: 10
+};
+
+/** Una vista hecha solo de textos y números, que cabe en la URL. */
+type Plano<T> = { [K in keyof T]: string | number };
+
+/** Valores admitidos para cada campo de una vista; lo demás se reemplaza por el valor inicial. */
+const VALIDOS: Record<string, readonly (string | number)[]> = {
+    estado: Object.keys(ESTADO_LABEL),
+    porPagina: TAMANOS_DE_PAGINA,
+    tipo: ['eventos', 'cotizaciones'],
+    orden: Object.keys(ORDEN_LABEL)
+};
+
+/**
+ * Parámetros de búsqueda de una vista. Con `inicial`, omite lo que no cambió (URL corta y
+ * legible); sin él, incluye todo lo que tiene valor (petición a la API).
+ */
+export function aParametros<T extends Plano<T>>(vista: T, inicial?: T): URLSearchParams {
+    const parametros = new URLSearchParams();
+    for (const [clave, valor] of Object.entries(vista) as [string, string | number][]) {
+        const texto = String(valor).trim();
+        if (texto === '' || (inicial && valor === inicial[clave as keyof T])) continue;
+        parametros.set(clave, texto);
+    }
+    return parametros;
 }
 
 /**
- * Combina los filtros. Estado y fecha se exigen sobre un mismo registro: un cliente con un
- * evento programado en marzo no aparece buscando "programada" en abril por tener otro
- * evento en abril. Con esos filtros activos, cada cliente muestra solo lo que coincide y
- * desaparece si no le queda nada.
+ * Lee una vista de la URL. Cada campo toma el tipo de su valor inicial; lo que falta o no es
+ * válido (una página que no es un número, un estado inventado) se queda con el valor inicial.
  */
-export function filtrarClientes(clientes: ClienteConsulta[], f: FiltrosConsulta): ClienteConsulta[] {
-    const nombre = normalizarTexto(f.nombre);
-    const porRegistro = hayFiltrosDeRegistro(f);
-
-    return clientes.flatMap((cliente) => {
-        if (nombre && !normalizarTexto(cliente.nombre).includes(nombre)) return [];
-        if (!porRegistro) return [cliente];
-        const registros = cliente.registros.filter((r) => cumpleFiltros(r, f));
-        return registros.length > 0 ? [{ ...cliente, registros }] : [];
-    });
+export function deParametros<T extends Plano<T>>(parametros: URLSearchParams, inicial: T): T {
+    const vista: Record<string, string | number> = { ...inicial };
+    for (const [clave, porDefecto] of Object.entries(inicial) as [string, string | number][]) {
+        const texto = parametros.get(clave)?.trim();
+        if (!texto) continue;
+        const valor = typeof porDefecto === 'number' ? Number(texto) : texto;
+        if (typeof valor === 'number' && (!Number.isSafeInteger(valor) || valor < 1)) continue;
+        if (VALIDOS[clave] && !VALIDOS[clave]!.includes(valor)) continue;
+        if ((clave === 'desde' || clave === 'hasta') && !/^\d{4}-\d{2}-\d{2}$/.test(texto)) continue;
+        vista[clave] = valor;
+    }
+    return vista as T;
 }
 
-export function separarRegistros(cliente: ClienteConsulta): { eventos: RegistroConsulta[]; cotizaciones: RegistroConsulta[] } {
-    return {
-        eventos: cliente.registros.filter((r) => r.evento !== null),
-        cotizaciones: cliente.registros.filter((r) => r.evento === null)
-    };
+/** Nombre, búsqueda, estado y fechas filtran; el orden y la página no cuentan como filtros. */
+export function hayFiltros(vista: { nombre?: string; buscar?: string; estado: string; desde: string; hasta: string }): boolean {
+    return [vista.nombre ?? '', vista.buscar ?? '', vista.estado, vista.desde, vista.hasta].some((v) => v.trim() !== '');
 }
 
-export function contarResultados(clientes: ClienteConsulta[]): { clientes: number; eventos: number; cotizaciones: number } {
-    const registros = clientes.flatMap((c) => c.registros);
-    const eventos = registros.filter((r) => r.evento !== null).length;
-    return { clientes: clientes.length, eventos, cotizaciones: registros.length - eventos };
-}
-
-/** Primer evento de hoy en adelante; los registros ya llegan en orden cronológico. */
-export function proximoEvento(cliente: ClienteConsulta, hoy: string): RegistroConsulta | null {
-    return separarRegistros(cliente).eventos.find((r) => r.fecha !== null && r.fecha >= hoy) ?? null;
+/** "Mostrando 11–20 de 260 cotizaciones" para una página de resultados. */
+export function textoIntervalo(p: Paginacion, uno: string, varios: string): string {
+    if (p.total === 0) return `0 ${varios}`;
+    const desde = (p.pagina - 1) * p.porPagina + 1;
+    const hasta = Math.min(p.pagina * p.porPagina, p.total);
+    return `Mostrando ${desde}–${hasta} de ${plural(p.total, uno, varios)}`;
 }
 
 export type CuadreTotal = 'cuadra' | 'sin_servicios' | 'no_cuadra';
@@ -256,16 +349,6 @@ export function formatearFechaCorta(iso: string): string {
 /** Marca de tiempo (created_at, contrato_enviado_en...) en forma breve. */
 export function formatearMomento(iso: string): string {
     return new Date(iso).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\./g, '').replace(/ de /g, ' ');
-}
-
-/** Bloque de fecha de cada fila: el día grande y debajo mes y año. */
-export function partesDeFecha(iso: string | null): { dia: string; resto: string } {
-    if (!iso) return { dia: '—', resto: 'sin fecha' };
-    const d = deISO(iso);
-    return {
-        dia: String(d.getDate()),
-        resto: `${d.toLocaleDateString('es-CO', { month: 'short' }).replace('.', '')} ${d.getFullYear()}`
-    };
 }
 
 export function iniciales(nombre: string): string {

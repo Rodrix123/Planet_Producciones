@@ -9,6 +9,7 @@ apps/**/dist/
 apps/**/node_modules/
 apps/server/uploads/
 supabase/.temp/
+.claude/worktrees/
 # Archivos locales de la CLI de Supabase (identificador del proyecto y URL de la base): no se suben.
 **/supabase/.temp/
 

@@ -7,8 +7,9 @@ import './eventos.css';
 import { api } from './api';
 import { exigirSesion, rutaPanelPorRol, type SesionActual } from './shared/api';
 import { initPanelLayout } from './shared/layout';
-import { abrirAsignacionPersonal } from './asignacion-personal';
-import { hidratarBloquePersonal, htmlBloquePersonal } from './personal-evento';
+import { abrirPanelEvento } from './panel-evento';
+import { hidratarBloquePersonal, htmlBloqueHorarios, htmlComposicionPersonal, htmlPersonalPorEtapa } from './personal-evento';
+import type { ConsultaPersonal } from './shared/etapasPersonal';
 
 // Un evento tal como lo devuelve /api/eventos.
 interface Evento {
@@ -26,6 +27,7 @@ interface Evento {
     pagoInicial: boolean;
     firmado: boolean;
     contratoEnviadoEn: string | null;
+    actualizadoEn: string | null;
     personal: string[];
     transporte: string | null;
 }
@@ -98,7 +100,8 @@ function avisar(mensaje: string): void {
 function esc(texto: string): string {
     const d = document.createElement('div');
     d.textContent = texto;
-    return d.innerHTML;
+    // innerHTML no escapa las comillas: sin esto, un texto dentro de un atributo (title="…") lo cerraría.
+    return d.innerHTML.replace(/"/g, '&quot;');
 }
 
 function aISO(d: Date): string {
@@ -362,6 +365,24 @@ function bloque(titulo: string, contenido: string): string {
     return `<div class="detalle-bloque"><h3>${titulo}</h3>${contenido}</div>`;
 }
 
+// Dato de la franja de información general: ícono en un recuadro y, al lado, su título y contenido.
+function celdaInfo(icono: string, titulo: string, contenido: string): string {
+    return `
+        <div class="detalle-info-celda">
+            <span class="detalle-info-icono" aria-hidden="true"><i class="${icono}"></i></span>
+            ${bloque(titulo, contenido)}
+        </div>`;
+}
+
+// Tarjeta con título e ícono (detalles del evento, logística y contrato).
+function tarjeta(clase: string, id: string, icono: string, titulo: string, contenido: string): string {
+    return `
+        <section class="detalle-tarjeta ${clase}" aria-labelledby="${id}">
+            <h3 id="${id}"><i class="${icono}" aria-hidden="true"></i> ${titulo}</h3>
+            ${contenido}
+        </section>`;
+}
+
 // Etiqueta de sí/no (confirmado, pago inicial, firmado).
 function badge(activo: boolean, icono: string, texto: string): string {
     return `<span class="badge ${activo ? 'on' : ''}"><i class="fa-solid ${icono}"></i> ${texto}</span>`;
@@ -391,19 +412,30 @@ function htmlDetalle(e: Evento): string {
             </div>
             ${accionPersonal}
         </div>
-        <div class="detalle-grid">
-            ${bloque('Fecha y hora', `<p>${esc(e.fecha ? formatearFechaLarga(e.fecha) : 'Fecha por definir')}</p><p><small>${esc(horaTexto(e))}</small></p>`)}
-            ${bloque('Lugar', `<p>${esc(lugarTexto(e))}</p><p><small>${esc(e.direccion ?? 'Sin dirección')}</small></p>`)}
-            ${bloque('Cliente', cliente)}
-            ${bloque('Cotización', `
+        <div class="detalle-info">
+            ${celdaInfo('fa-regular fa-calendar', 'Fecha y hora', `<p>${esc(e.fecha ? formatearFechaLarga(e.fecha) : 'Fecha por definir')}</p><p><small>${esc(horaTexto(e))}</small></p>`)}
+            ${celdaInfo('fa-solid fa-location-dot', 'Lugar', `<p>${esc(lugarTexto(e))}</p><p><small>${esc(e.direccion ?? 'Sin dirección')}</small></p>`)}
+            ${celdaInfo('fa-regular fa-user', 'Cliente', cliente)}
+            ${celdaInfo('fa-solid fa-coins', 'Cotización', `
                 <p>Total: ${esc(formatearMoneda(e.total))}</p>
                 <p>Pagado: ${esc(formatearMoneda(e.totalPagado))}</p>
                 <p>Saldo: ${esc(formatearMoneda(saldo))}</p>`)}
-            ${bloque('Logística y contrato', `
+        </div>
+        <div class="detalle-fila detalle-fila-datos">
+            ${tarjeta('detalle-detalles', 'detallesEventoTitulo', 'fa-solid fa-circle-info', 'Detalles del evento', `
+                <ul class="detalle-lista">
+                    <li>Tipo: ${esc(nombreTipo(e))}</li>
+                    <li>Última actualización: ${esc(formatearFechaHora(e.actualizadoEn))}</li>
+                </ul>`)}
+            ${htmlBloqueHorarios()}
+        </div>
+        <div class="detalle-fila detalle-fila-logistica">
+            ${tarjeta('detalle-logistica', 'logisticaTitulo', 'fa-solid fa-truck', 'Logística y contrato', `
                 <p>Transporte: ${esc(e.transporte ?? '—')}</p>
                 <p>Contrato enviado: ${esc(formatearFechaHora(e.contratoEnviadoEn))}</p>`)}
-            ${htmlBloquePersonal(e)}
+            ${htmlComposicionPersonal(e)}
         </div>
+        ${htmlPersonalPorEtapa(e)}
         <div class="detalle-acciones">
             <button type="button" class="btn-secundario" data-elementos="${e.id}">
                 <i class="fa-solid fa-boxes-stacked"></i> Ver elementos
@@ -414,21 +446,50 @@ function htmlDetalle(e: Evento): string {
 const HTML_VACIO = `<div class="detalle-vacio"><i class="fa-regular fa-hand-pointer"></i>
     Selecciona un evento en la lista o en el calendario para ver su información.</div>`;
 
+// ---------- Plazo para asignar personal ----------
+// El servidor cierra la asignación cuando termina el evento, es decir, cuando acaba la actividad que
+// termina más tarde (sin hora de fin, al terminar el día del evento) y rechaza lo que llegue después. El
+// detalle lo refleja con la consulta del personal que ya hace: el botón se quita y en su lugar queda el
+// aviso, y si el plazo vence con el detalle abierto se quita en ese momento.
+let plazoTimer: number | undefined;
+// setTimeout no admite esperas de más de ~24,8 días: un plazo tan lejano se programa al volver a abrir el detalle.
+const ESPERA_MAXIMA_MS = 2 ** 31 - 1;
+
+/** Plazo vencido: el botón "Asignar personal" desaparece y en su lugar queda el aviso de que está cerrada. */
+function cerrarAsignacion(boton: HTMLButtonElement): void {
+    if (!boton.isConnected) return;
+    boton.insertAdjacentHTML('afterend', `
+        <p class="asignacion-cerrada" id="asignacionCerrada" role="status">
+            <i class="fa-solid fa-lock" aria-hidden="true"></i> La asignación de personal está cerrada para este evento
+        </p>`);
+    boton.remove();
+}
+
+function aplicarPlazoAsignacion(datos: ConsultaPersonal | null): void {
+    const boton = datos && detalleContenido.querySelector<HTMLButtonElement>(`[data-asignar-personal="${datos.evento.id}"]`);
+    const faltan = datos?.evento.asignacionCierraEnMs ?? null;
+    if (!boton || faltan === null) return;
+    window.clearTimeout(plazoTimer);
+    if (faltan === 0) cerrarAsignacion(boton);
+    else if (faltan <= ESPERA_MAXIMA_MS) plazoTimer = window.setTimeout(() => cerrarAsignacion(boton), faltan);
+}
+
 /** Cambia el contenido del detalle con un fade out / fade in. */
 function mostrarDetalle(id: number | null, inmediato = false): void {
     const evento = id === null ? undefined : eventos.find(e => e.id === id);
     const html = evento ? htmlDetalle(evento) : HTML_VACIO;
     window.clearTimeout(fadeTimer);
+    window.clearTimeout(plazoTimer); // el plazo pendiente era del evento que se deja de mostrar
     if (inmediato) {
         detalleContenido.innerHTML = html;
-        void hidratarBloquePersonal(detalleContenido);
+        void hidratarBloquePersonal(detalleContenido).then(aplicarPlazoAsignacion);
         return;
     }
     detalleContenido.classList.add('oculto');
     fadeTimer = window.setTimeout(() => {
         detalleContenido.innerHTML = html;
         detalleContenido.classList.remove('oculto');
-        void hidratarBloquePersonal(detalleContenido); // personal por etapa
+        void hidratarBloquePersonal(detalleContenido).then(aplicarPlazoAsignacion); // personal por etapa y plazo
     }, FADE_MS);
 }
 
@@ -614,13 +675,14 @@ async function recargarEventos(): Promise<void> {
 }
 
 /**
- * "Asignar personal" abre un panel que ocupa el lugar de la vista de eventos (filtros, lista,
- * calendario y detalle); al volver se muestran de nuevo y, si hubo cambios, se refrescan.
+ * "Asignar personal" abre el panel del evento (pestañas Horarios, Personal y Resumen), que ocupa el
+ * lugar de la vista de eventos (filtros, lista, calendario y detalle); al volver se muestran de nuevo
+ * y, si hubo cambios, se refrescan.
  */
 function abrirPanelPersonal(id: number): void {
     const vista = [document.querySelector<HTMLElement>('.eventos-filtros'), deck, detalle];
     vista.forEach(el => { if (el) el.hidden = true; });
-    abrirAsignacionPersonal(id, {
+    abrirPanelEvento(id, {
         avisar,
         alCerrar: async (huboCambios) => {
             vista.forEach(el => { if (el) el.hidden = false; });
@@ -634,8 +696,8 @@ function abrirPanelPersonal(id: number): void {
 
 // ---------- Eventos de la interfaz ----------
 detalleContenido.addEventListener('click', ev => {
-    const boton = (ev.target as HTMLElement).closest<HTMLElement>('[data-asignar-personal]');
-    if (boton) abrirPanelPersonal(Number(boton.dataset.asignarPersonal));
+    const boton = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-asignar-personal]');
+    if (boton && !boton.disabled) abrirPanelPersonal(Number(boton.dataset.asignarPersonal));
 });
 
 segmentos.forEach(s => s.addEventListener('click', () => {

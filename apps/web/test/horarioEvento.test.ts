@@ -1,0 +1,293 @@
+// Pruebas de la pestaña Horarios del panel del evento: cálculo de horarios (duración y eventos que
+// terminan al día siguiente), horario de cada actividad (estado, contador, cambios sin aplicar), qué
+// se guarda con "Guardar y continuar" y los horarios que guarda el evento. Son funciones puras: no necesitan navegador ni
+// servidor.
+//
+// Ejecutar:  npm run test --workspace apps/web
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+    a12Horas,
+    actividadesDistintas,
+    aHora,
+    aMinutos,
+    cambiarFin,
+    cambiarInicio,
+    contarAsignadas,
+    de12Horas,
+    duracion,
+    DURACION_MAXIMA,
+    estadoDeActividad,
+    evaluarGuardado,
+    fechaDeFin,
+    formatearDuracion,
+    formatearFechaMedia,
+    formatearHora12,
+    horarioRegistrado,
+    duracionDelTramo,
+    horariosDeEvento,
+    MENSAJE_SIN_ACTIVIDADES,
+    MENSAJE_TRAMO_MUY_LARGO,
+    mensajeSinAplicar,
+    mismoAsignado,
+    mismoParaTodas,
+    nombresDeActividades,
+    problemaDelHorario,
+    sumarDias,
+    terminaAlDiaSiguiente,
+    type Horario,
+    type HorariosPorActividad
+} from '../src/shared/horarioEvento';
+
+/** "21:00" -> minutos, para escribir los casos como se leen. */
+const m = (hora: string): number => {
+    const minutos = aMinutos(hora);
+    assert.notEqual(minutos, null, `hora mal escrita en la prueba: ${hora}`);
+    return minutos as number;
+};
+const h = (inicio: string | null, fin: string | null): Horario => ({ inicio: inicio === null ? null : m(inicio), fin: fin === null ? null : m(fin) });
+const horas = (x: Horario | null): [string | null, string | null] | null =>
+    x === null ? null : [x.inicio === null ? null : aHora(x.inicio), x.fin === null ? null : aHora(x.fin)];
+
+describe('horas: formato del servidor y de 12 horas', () => {
+    it('lee HH:MM y HH:MM:SS y rechaza lo que no es una hora', () => {
+        assert.equal(aMinutos('21:00'), 1260);
+        assert.equal(aMinutos('21:00:00'), 1260);
+        assert.equal(aMinutos('00:00'), 0);
+        assert.equal(aMinutos('23:59'), 1439);
+        for (const malo of ['24:00', '9:00', '21:60', '', 'abc', null, undefined]) assert.equal(aMinutos(malo), null, String(malo));
+    });
+
+    it('escribe HH:MM dando la vuelta al día', () => {
+        assert.equal(aHora(1260), '21:00');
+        assert.equal(aHora(0), '00:00');
+        assert.equal(aHora(1440 + 5), '00:05');
+        assert.equal(aHora(-5), '23:55');
+    });
+
+    it('convierte a 12 horas: medianoche es 12 a. m. y mediodía 12 p. m.', () => {
+        assert.deepEqual(a12Horas(0), { hora: 12, minuto: 0, periodo: 'am' });
+        assert.deepEqual(a12Horas(65), { hora: 1, minuto: 5, periodo: 'am' });
+        assert.deepEqual(a12Horas(720), { hora: 12, minuto: 0, periodo: 'pm' });
+        assert.deepEqual(a12Horas(1260), { hora: 9, minuto: 0, periodo: 'pm' });
+        assert.equal(formatearHora12(1260), '9:00 p. m.');
+        assert.equal(formatearHora12(0), '12:00 a. m.');
+        assert.equal(formatearHora12(725), '12:05 p. m.');
+    });
+
+    it('ida y vuelta entre 24 y 12 horas para todos los minutos del día', () => {
+        for (let minuto = 0; minuto < 1440; minuto += 1) assert.equal(de12Horas(a12Horas(minuto)), minuto);
+    });
+});
+
+describe('duración y eventos que terminan al día siguiente', () => {
+    it('9:00 p. m. a 1:00 a. m. dura 4 horas y termina al día siguiente (el ejemplo del diseño)', () => {
+        const horario = h('21:00', '01:00');
+        assert.equal(duracion(horario), 240);
+        assert.equal(formatearDuracion(240), '4 horas');
+        assert.equal(terminaAlDiaSiguiente(horario), true);
+        assert.equal(fechaDeFin('2026-11-29', horario), '2026-11-30');
+        assert.equal(formatearFechaMedia('2026-11-30'), '30 nov. 2026');
+    });
+
+    it('un horario dentro del mismo día termina en la fecha del evento', () => {
+        const horario = h('08:00', '12:30');
+        assert.equal(duracion(horario), 270);
+        assert.equal(terminaAlDiaSiguiente(horario), false);
+        assert.equal(fechaDeFin('2026-11-29', horario), '2026-11-29');
+    });
+
+    it('terminar a medianoche (00:00) es terminar al día siguiente', () => {
+        const horario = h('20:00', '00:00');
+        assert.equal(duracion(horario), 240);
+        assert.equal(fechaDeFin('2026-11-29', horario), '2026-11-30');
+    });
+
+    it('cambia bien de mes, de año y respeta los años bisiestos', () => {
+        const noche = h('22:00', '02:00');
+        assert.equal(fechaDeFin('2026-12-31', noche), '2027-01-01');
+        assert.equal(fechaDeFin('2026-11-30', noche), '2026-12-01');
+        assert.equal(fechaDeFin('2028-02-28', noche), '2028-02-29');
+        assert.equal(fechaDeFin('2027-02-28', noche), '2027-03-01');
+        assert.equal(sumarDias('2026-11-29', 1), '2026-11-30');
+    });
+
+    it('nunca hay duraciones negativas: inicio igual al fin no es un horario válido', () => {
+        assert.equal(duracion(h('21:00', '21:00')), null);
+        for (let inicio = 0; inicio < 1440; inicio += 7) {
+            for (let fin = 0; fin < 1440; fin += 11) {
+                const d = duracion({ inicio, fin });
+                if (inicio === fin) assert.equal(d, null);
+                else assert.ok(d !== null && d >= 1 && d <= DURACION_MAXIMA, `${inicio} -> ${fin}: ${d}`);
+            }
+        }
+    });
+
+    it('sin hora de inicio o de finalización no hay duración ni fecha de fin', () => {
+        assert.equal(duracion(h('21:00', null)), null);
+        assert.equal(duracion(h(null, '01:00')), null);
+        assert.equal(fechaDeFin('2026-11-29', h('21:00', null)), null);
+        assert.equal(terminaAlDiaSiguiente(h(null, '01:00')), false);
+    });
+});
+
+describe('cambiar la hora de inicio o de finalización', () => {
+    it('cambiar el inicio conserva la duración: el fin se mueve con él', () => {
+        assert.deepEqual(horas(cambiarInicio(h('21:00', '01:00'), m('22:30'))), ['22:30', '02:30']);
+        assert.deepEqual(horas(cambiarInicio(h('21:00', '01:00'), m('08:00'))), ['08:00', '12:00']);
+    });
+
+    it('sin duración válida, cambiar el inicio no inventa una hora de finalización', () => {
+        assert.deepEqual(horas(cambiarInicio(h('21:00', null), m('20:00'))), ['20:00', null]);
+        assert.deepEqual(horas(cambiarInicio(h('21:00', '21:00'), m('20:00'))), ['20:00', '21:00']);
+        assert.deepEqual(horas(cambiarInicio(h(null, '01:00'), m('21:00'))), ['21:00', '01:00']);
+    });
+
+    it('elegir un fin menor que el inicio lo pasa al día siguiente', () => {
+        const horario = cambiarFin(h('21:00', '23:00'), m('02:15'));
+        assert.equal(duracion(horario), 315);
+        assert.equal(fechaDeFin('2026-11-29', horario), '2026-11-30');
+        assert.equal(formatearDuracion(315), '5 h 15 min');
+    });
+});
+
+/** Horario de cada actividad, escrito como se lee: por({ carga: ['08:00', '14:00'] }, base). */
+const por = (cambios: Partial<Record<'carga' | 'organizacion' | 'desmonte', [string | null, string | null]>>, base: Horario): HorariosPorActividad => {
+    const horarios = mismoParaTodas(base);
+    for (const [etapa, [inicio, fin]] of Object.entries(cambios) as [keyof HorariosPorActividad, [string | null, string | null]][]) {
+        horarios[etapa] = h(inicio, fin);
+    }
+    return horarios;
+};
+
+describe('horario de cada actividad', () => {
+    it('el mismo horario para las tres actividades son copias: cambiar una no cambia las otras', () => {
+        const horarios = mismoParaTodas(h('21:00', '01:00'));
+        horarios.carga.fin = m('02:00');
+        assert.deepEqual(horas(horarios.desmonte), ['21:00', '01:00']);
+        assert.deepEqual(horas(horarios.organizacion), ['21:00', '01:00']);
+    });
+
+    it('una actividad está asignada con inicio y finalización distintos, aunque pase la medianoche', () => {
+        assert.equal(horarioRegistrado(h('21:00', '01:00')), true);
+        assert.equal(estadoDeActividad(h('08:08', '14:12')), 'asignado');
+        for (const incompleto of [h('21:00', null), h(null, '01:00'), h(null, null), h('21:00', '21:00')]) {
+            assert.equal(estadoDeActividad(incompleto), 'sin-asignar', JSON.stringify(incompleto));
+        }
+    });
+
+    it('el contador cuenta solo las actividades con horario completo', () => {
+        assert.equal(contarAsignadas(mismoParaTodas(h('21:00', '01:00'))), 3);
+        assert.equal(contarAsignadas(mismoParaTodas(h('21:00', null))), 0);
+        assert.equal(contarAsignadas(por({ carga: ['08:08', '14:12'] }, h('21:00', null))), 1);
+        assert.equal(contarAsignadas(por({ desmonte: [null, '17:30'] }, h('21:00', '01:00'))), 2);
+    });
+
+    it('las actividades con cambios se listan en su orden (Carga, Organización, Desmonte) y se nombran juntas', () => {
+        const base = mismoParaTodas(h('21:00', '01:00'));
+        const editado = por({ organizacion: ['20:00', '00:00'], carga: ['08:00', '12:00'] }, h('21:00', '01:00'));
+        assert.deepEqual(actividadesDistintas(editado, base), ['carga', 'organizacion']);
+        assert.deepEqual(actividadesDistintas(base, base), []);
+        assert.equal(nombresDeActividades(['organizacion', 'carga']), 'Carga y Organización');
+        assert.equal(nombresDeActividades(['organizacion', 'desmonte', 'carga']), 'Carga, Organización y Desmonte');
+    });
+
+    it('"Actualizar horario" pide lo que falta, junto a la hora que corresponde', () => {
+        assert.deepEqual(problemaDelHorario(h(null, '01:00')), { campo: 'inicio', mensaje: 'Elige la hora de inicio.' });
+        assert.deepEqual(problemaDelHorario(h('21:00', null)), { campo: 'fin', mensaje: 'Elige la hora de finalización.' });
+        assert.deepEqual(problemaDelHorario(h('21:00', '21:00')), { campo: 'fin', mensaje: 'Debe ser distinta de la hora de inicio.' });
+        assert.equal(problemaDelHorario(h('21:00', '01:00')), null);
+    });
+});
+
+describe('horarios que guarda el evento', () => {
+    const unHorario = (inicio: string, fin: string) => ({ inicio, fin });
+
+    it('lee el horario de cada actividad y sugiere la hora del evento a la que no tiene', () => {
+        const horarios = horariosDeEvento({
+            horaInicio: '08:00:00',
+            horarios: { carga: unHorario('08:00', '12:00'), organizacion: null, desmonte: unHorario('22:00', '01:00') }
+        });
+        assert.deepEqual(horas(horarios.carga), ['08:00', '12:00']);
+        assert.deepEqual(horas(horarios.organizacion), ['08:00', null]);
+        assert.deepEqual(horas(horarios.desmonte), ['22:00', '01:00']);
+        assert.equal(estadoDeActividad(horarios.organizacion), 'sin-asignar');
+    });
+
+    it('un evento sin horarios ni hora de inicio no sugiere nada', () => {
+        const horarios = horariosDeEvento({ horaInicio: null, horarios: { carga: null, organizacion: null, desmonte: null } });
+        assert.deepEqual(horas(horarios.carga), [null, null]);
+    });
+
+    it('dos actividades sin asignar son iguales aunque tengan horas sueltas distintas', () => {
+        assert.equal(mismoAsignado(h('08:00', null), h(null, null)), true);
+        assert.equal(mismoAsignado(h('08:00', '12:00'), h('08:00', '12:00')), true);
+        assert.equal(mismoAsignado(h('08:00', '12:00'), h('08:00', '13:00')), false);
+        assert.equal(mismoAsignado(h('08:00', '12:00'), h('08:00', null)), false);
+    });
+
+    it('el tramo va de la primera hora de inicio a la última de finalización, pasando la medianoche', () => {
+        assert.equal(duracionDelTramo(por({ carga: ['08:00', '12:00'], organizacion: [null, null], desmonte: ['22:00', '01:00'] }, h(null, null))), 17 * 60);
+        assert.equal(duracionDelTramo(mismoParaTodas(h(null, null))), null);
+    });
+});
+
+describe('"Guardar y continuar": qué se puede guardar', () => {
+    const guardado = mismoParaTodas(h('21:00', '01:00'));
+    const sinHorarios = mismoParaTodas(h('21:00', null));
+
+    it('sin tocar nada no hay nada que guardar', () => {
+        assert.deepEqual(evaluarGuardado(mismoParaTodas(h('21:00', '01:00')), guardado, []), { estado: 'sin-cambios' });
+        assert.deepEqual(evaluarGuardado(mismoParaTodas(h('21:00', null)), sinHorarios, []), { estado: 'sin-cambios' });
+    });
+
+    it('guarda el horario de cada actividad, distinto por actividad, con las sin asignar en null', () => {
+        const resultado = evaluarGuardado(por({ carga: ['08:00', '12:00'], desmonte: ['22:00', '01:00'] }, h('21:00', null)), sinHorarios, []);
+        assert.deepEqual(resultado, {
+            estado: 'listo',
+            horarios: { carga: { inicio: '08:00', fin: '12:00' }, organizacion: null, desmonte: { inicio: '22:00', fin: '01:00' } }
+        });
+    });
+
+    it('cambiar solo una actividad guarda también las otras como están', () => {
+        const resultado = evaluarGuardado(por({ organizacion: ['20:00', '00:00'] }, h('21:00', '01:00')), guardado, []);
+        assert.deepEqual(resultado, {
+            estado: 'listo',
+            horarios: { carga: { inicio: '21:00', fin: '01:00' }, organizacion: { inicio: '20:00', fin: '00:00' }, desmonte: { inicio: '21:00', fin: '01:00' } }
+        });
+    });
+
+    it('con cambios sin aplicar no guarda nada y dice en qué actividades están', () => {
+        const resultado = evaluarGuardado(mismoParaTodas(h('21:00', '02:00')), guardado, ['organizacion', 'carga']);
+        assert.deepEqual(resultado, { estado: 'invalido', mensaje: mensajeSinAplicar(['carga', 'organizacion']) });
+        assert.match(mensajeSinAplicar(['carga', 'organizacion']), /en Carga y Organización: pulsa «Actualizar horario»/);
+    });
+
+    it('no deja pasar 24 horas o más entre la primera hora de inicio y la última de finalización', () => {
+        // Carga 08:00 a 07:00 (día siguiente) y Desmonte desde las 06:00: el tramo dura 25 horas
+        const muyLargo = por({ carga: ['08:00', '07:00'], organizacion: [null, null], desmonte: ['06:00', '05:59'] }, h(null, null));
+        assert.deepEqual(evaluarGuardado(muyLargo, sinHorarios, []), { estado: 'invalido', mensaje: MENSAJE_TRAMO_MUY_LARGO });
+    });
+
+    it('si se vació todo el horario que había, pide al menos una actividad', () => {
+        assert.deepEqual(evaluarGuardado(mismoParaTodas(h(null, null)), guardado, []), { estado: 'invalido', mensaje: MENSAJE_SIN_ACTIVIDADES });
+    });
+});
+
+describe('formatos de la pantalla', () => {
+    it('duración en palabras', () => {
+        assert.equal(formatearDuracion(60), '1 hora');
+        assert.equal(formatearDuracion(45), '45 minutos');
+        assert.equal(formatearDuracion(1), '1 minuto');
+        assert.equal(formatearDuracion(270), '4 h 30 min');
+        assert.equal(formatearDuracion(duracion(h('08:08', '14:12')) as number), '6 h 4 min');
+        assert.equal(formatearDuracion(DURACION_MAXIMA), '23 h 59 min');
+    });
+
+    it('fecha sin día de la semana', () => {
+        assert.equal(formatearFechaMedia('2026-11-29'), '29 nov. 2026');
+        assert.equal(formatearFechaMedia('2027-01-01'), '1 ene. 2027');
+        assert.equal(formatearFechaMedia('2026-09-05'), '5 sept. 2026');
+    });
+});

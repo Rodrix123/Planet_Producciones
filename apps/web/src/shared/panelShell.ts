@@ -72,5 +72,6 @@ export function initPanelShellGlobal(): void {
 export function esc(texto: string): string {
     const d = document.createElement('div');
     d.textContent = texto;
-    return d.innerHTML.split('"').join('&quot;');
+    // innerHTML no escapa las comillas: sin esto, un texto dentro de un atributo (value="…") lo cerraría.
+    return d.innerHTML.replace(/"/g, '&quot;');
 }

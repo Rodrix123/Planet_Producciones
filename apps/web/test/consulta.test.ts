@@ -6,34 +6,33 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    DIRECTORIO_INICIAL,
+    ESTADO_LABEL,
+    ESTADOS_POR_TIPO,
+    REGISTROS_INICIAL,
+    aParametros,
     categoriasDeServicios,
-    contarResultados,
-    filtrarClientes,
+    deParametros,
     filtrarServicios,
     historialReciente,
+    idDeCliente,
     paginar,
     paginasVisibles,
     plural,
+    rutaPerfil,
+    textoIntervalo,
     type ServicioCotizado,
     formatearFechaCorta,
     formatearHora,
     hayFiltros,
-    hayFiltrosDeRegistro,
     iniciales,
     lugarTexto,
     normalizarTexto,
-    partesDeFecha,
-    proximoEvento,
     revisarTotal,
-    separarRegistros,
-    type ClienteConsulta,
     type EstadoCotizacion,
-    type FiltrosConsulta,
     type RegistroConsulta
 } from '../src/shared/consultaDatos';
 import { construirFilasExcel, formatearItemsParaMostrar } from '../src/shared/cotizacionExcel';
-
-const SIN_FILTROS: FiltrosConsulta = { nombre: '', estado: '', desde: '', hasta: '' };
 
 let siguienteId = 1;
 
@@ -64,163 +63,65 @@ function registro(estado: EstadoCotizacion, fecha: string | null, conEvento = tr
     };
 }
 
-function cliente(nombre: string, registros: RegistroConsulta[] = []): ClienteConsulta {
-    return { id: siguienteId++, nombre, correo: null, telefono: null, documento: null, registros };
-}
-
-const maria = cliente('María José Núñez', [
-    registro('programada', '2026-03-10'),
-    registro('contrato_enviado', '2026-04-20'),
-    registro('recibida', null, false)
-]);
-const pedro = cliente('Pedro Gómez', [registro('programada', '2026-04-20')]);
-const luisa = cliente('Luisa Rojas', [registro('en_revision', '2026-05-05', false)]);
-const sinNada = cliente('Andrés Sin Cotizaciones');
-const TODOS = [maria, pedro, luisa, sinNada];
-
-const nombres = (clientes: ClienteConsulta[]) => clientes.map((c) => c.nombre);
-
-describe('Búsqueda por nombre', () => {
-    it('sin filtros devuelve a todos, también a quien no tiene registros', () => {
-        assert.deepEqual(filtrarClientes(TODOS, SIN_FILTROS), TODOS);
+// Filtrar, ordenar y paginar los clientes y sus registros lo hace el servidor (sus pruebas están
+// en apps/server/test/consulta.test.ts). Aquí se prueba cómo la página guarda su vista en la URL.
+describe('Vista del directorio en la URL', () => {
+    it('sin cambios, la URL queda limpia', () => {
+        assert.equal(aParametros(DIRECTORIO_INICIAL, DIRECTORIO_INICIAL).toString(), '');
     });
 
-    it('encuentra por parte del nombre', () => {
-        assert.deepEqual(nombres(filtrarClientes(TODOS, { ...SIN_FILTROS, nombre: 'gómez' })), ['Pedro Gómez']);
+    it('guarda solo lo que cambió y lo recupera igual', () => {
+        const vista = { ...DIRECTORIO_INICIAL, nombre: 'María José', estado: 'programada', desde: '2026-04-01', pagina: 3 };
+        const parametros = aParametros(vista, DIRECTORIO_INICIAL);
+        assert.equal(parametros.toString(), 'nombre=Mar%C3%ADa+Jos%C3%A9&estado=programada&desde=2026-04-01&pagina=3');
+        assert.deepEqual(deParametros(parametros, DIRECTORIO_INICIAL), vista);
     });
 
-    it('no distingue mayúsculas, tildes ni eñes', () => {
-        for (const nombre of ['MARIA', 'maría', 'nunez', 'NÚÑEZ']) {
-            assert.deepEqual(nombres(filtrarClientes(TODOS, { ...SIN_FILTROS, nombre })), ['María José Núñez'], nombre);
-        }
+    it('para la API envía todo lo que tiene valor, también lo que no cambió', () => {
+        assert.equal(aParametros(DIRECTORIO_INICIAL).toString(), 'pagina=1&porPagina=25');
     });
 
-    it('ignora espacios de más', () => {
-        assert.deepEqual(nombres(filtrarClientes(TODOS, { ...SIN_FILTROS, nombre: '  maria   jose ' })), ['María José Núñez']);
+    it('ignora valores que no son válidos y se queda con los iniciales', () => {
+        const desdeUrl = new URLSearchParams('estado=borrada&pagina=-2&porPagina=7&desde=ayer&hasta=2026-12-31&nombre=%20Ana%20');
+        assert.deepEqual(deParametros(desdeUrl, DIRECTORIO_INICIAL), { ...DIRECTORIO_INICIAL, hasta: '2026-12-31', nombre: 'Ana' });
     });
 
-    it('conserva todos los registros del cliente encontrado', () => {
-        const [encontrado] = filtrarClientes(TODOS, { ...SIN_FILTROS, nombre: 'maria' });
-        assert.equal(encontrado?.registros.length, 3);
+    it('lee pestaña, orden y tamaño de página del perfil', () => {
+        const desdeUrl = new URLSearchParams('id=5&tipo=cotizaciones&orden=valor_asc&porPagina=50&buscar=boda');
+        assert.deepEqual(deParametros(desdeUrl, REGISTROS_INICIAL), {
+            ...REGISTROS_INICIAL, tipo: 'cotizaciones', orden: 'valor_asc', porPagina: 50, buscar: 'boda'
+        });
+        assert.equal(deParametros(new URLSearchParams('tipo=todos&orden=nombre'), REGISTROS_INICIAL).tipo, 'eventos');
     });
 
-    it('incluye clientes sin registros', () => {
-        assert.deepEqual(nombres(filtrarClientes(TODOS, { ...SIN_FILTROS, nombre: 'andres' })), ['Andrés Sin Cotizaciones']);
-    });
-
-    it('un nombre que no existe no devuelve nada', () => {
-        assert.deepEqual(filtrarClientes(TODOS, { ...SIN_FILTROS, nombre: 'zzz' }), []);
+    it('sabe cuándo hay filtros: el orden y la página no cuentan', () => {
+        assert.equal(hayFiltros(DIRECTORIO_INICIAL), false);
+        assert.equal(hayFiltros({ ...DIRECTORIO_INICIAL, nombre: '   ' }), false);
+        assert.equal(hayFiltros({ ...DIRECTORIO_INICIAL, hasta: '2026-01-01' }), true);
+        assert.equal(hayFiltros({ ...REGISTROS_INICIAL, orden: 'valor_desc', pagina: 4 }), false);
+        assert.equal(hayFiltros({ ...REGISTROS_INICIAL, buscar: 'PL-2026' }), true);
     });
 });
 
-describe('Filtro por estado', () => {
-    it('deja solo a los clientes con ese estado y solo esos registros', () => {
-        const resultado = filtrarClientes(TODOS, { ...SIN_FILTROS, estado: 'programada' });
-        assert.deepEqual(nombres(resultado), ['María José Núñez', 'Pedro Gómez']);
-        assert.equal(resultado[0]?.registros.length, 1);
-        assert.equal(resultado[0]?.registros[0]?.estado, 'programada');
+describe('Perfil y paginación', () => {
+    it('la ruta del perfil usa el id del cliente o "sin-cliente"', () => {
+        assert.equal(rutaPerfil(48), 'consulta-cliente.html?id=48');
+        assert.equal(rutaPerfil(null), 'consulta-cliente.html?id=sin-cliente');
+        assert.equal(idDeCliente(null), 'sin-cliente');
     });
 
-    it('oculta a quien no tiene registros', () => {
-        const resultado = nombres(filtrarClientes(TODOS, { ...SIN_FILTROS, estado: 'recibida' }));
-        assert.ok(!resultado.includes('Andrés Sin Cotizaciones'));
+    it('cada pestaña ofrece solo los estados reales que puede tener', () => {
+        const todos = [...ESTADOS_POR_TIPO.eventos, ...ESTADOS_POR_TIPO.cotizaciones];
+        assert.deepEqual(new Set(todos), new Set(Object.keys(ESTADO_LABEL)));
+        assert.ok(!ESTADOS_POR_TIPO.cotizaciones.includes('programada'));
+        assert.ok(!ESTADOS_POR_TIPO.eventos.includes('recibida'));
     });
 
-    it('un estado sin coincidencias no devuelve nada', () => {
-        assert.deepEqual(filtrarClientes(TODOS, { ...SIN_FILTROS, estado: 'cancelada' }), []);
-    });
-});
-
-describe('Filtro por fecha', () => {
-    it('una fecha exacta se busca poniendo el mismo día en inicio y final', () => {
-        const resultado = filtrarClientes(TODOS, { ...SIN_FILTROS, desde: '2026-04-20', hasta: '2026-04-20' });
-        assert.deepEqual(nombres(resultado), ['María José Núñez', 'Pedro Gómez']);
-        assert.equal(resultado[0]?.registros.length, 1);
-    });
-
-    it('solo inicio, inclusive', () => {
-        assert.deepEqual(nombres(filtrarClientes(TODOS, { ...SIN_FILTROS, desde: '2026-05-05' })), ['Luisa Rojas']);
-    });
-
-    it('solo final, inclusive', () => {
-        const resultado = filtrarClientes(TODOS, { ...SIN_FILTROS, hasta: '2026-03-10' });
-        assert.deepEqual(nombres(resultado), ['María José Núñez']);
-        assert.equal(resultado[0]?.registros.length, 1);
-    });
-
-    it('lo que no tiene fecha se oculta con un rango activo', () => {
-        const [encontrado] = filtrarClientes(TODOS, { ...SIN_FILTROS, nombre: 'maria', desde: '2020-01-01' });
-        assert.ok(encontrado?.registros.every((r) => r.fecha !== null));
-    });
-
-    it('un rango invertido no devuelve nada', () => {
-        assert.deepEqual(filtrarClientes(TODOS, { ...SIN_FILTROS, desde: '2026-12-31', hasta: '2026-01-01' }), []);
-    });
-});
-
-describe('Filtros combinados', () => {
-    it('nombre + estado', () => {
-        const resultado = filtrarClientes(TODOS, { ...SIN_FILTROS, nombre: 'pedro', estado: 'programada' });
-        assert.deepEqual(nombres(resultado), ['Pedro Gómez']);
-    });
-
-    it('nombre + fecha', () => {
-        const resultado = filtrarClientes(TODOS, { ...SIN_FILTROS, nombre: 'maria', desde: '2026-04-01', hasta: '2026-04-30' });
-        assert.deepEqual(resultado[0]?.registros.map((r) => r.fecha), ['2026-04-20']);
-    });
-
-    it('estado + fecha se exigen sobre el mismo registro', () => {
-        // María tiene "programada" en marzo y otro evento en abril: no es "programada en abril".
-        const resultado = filtrarClientes(TODOS, { ...SIN_FILTROS, estado: 'programada', desde: '2026-04-01', hasta: '2026-04-30' });
-        assert.deepEqual(nombres(resultado), ['Pedro Gómez']);
-    });
-
-    it('nombre + estado + fecha', () => {
-        const filtros = { nombre: 'nunez', estado: 'contrato_enviado', desde: '2026-04-01', hasta: '2026-04-30' };
-        const resultado = filtrarClientes(TODOS, filtros);
-        assert.equal(resultado.length, 1);
-        assert.equal(resultado[0]?.registros.length, 1);
-    });
-
-    it('si un filtro no coincide, la combinación queda vacía', () => {
-        assert.deepEqual(filtrarClientes(TODOS, { ...SIN_FILTROS, nombre: 'pedro', estado: 'recibida' }), []);
-    });
-
-    it('filtrar no altera los datos cargados', () => {
-        const antes = JSON.stringify(TODOS);
-        filtrarClientes(TODOS, { nombre: 'maria', estado: 'programada', desde: '2026-01-01', hasta: '2026-12-31' });
-        assert.equal(JSON.stringify(TODOS), antes);
-    });
-
-    it('limpiar la búsqueda vuelve al listado completo', () => {
-        assert.equal(hayFiltros(SIN_FILTROS), false);
-        assert.deepEqual(filtrarClientes(TODOS, SIN_FILTROS), TODOS);
-    });
-
-    it('sabe cuándo hay filtros activos y cuáles buscan registros', () => {
-        assert.equal(hayFiltros({ ...SIN_FILTROS, nombre: '   ' }), false);
-        assert.equal(hayFiltros({ ...SIN_FILTROS, nombre: 'ana' }), true);
-        assert.equal(hayFiltrosDeRegistro({ ...SIN_FILTROS, nombre: 'ana' }), false);
-        assert.equal(hayFiltrosDeRegistro({ ...SIN_FILTROS, hasta: '2026-01-01' }), true);
-    });
-});
-
-describe('Resumen por cliente', () => {
-    it('separa eventos de cotizaciones sin evento', () => {
-        const { eventos, cotizaciones } = separarRegistros(maria);
-        assert.equal(eventos.length, 2);
-        assert.equal(cotizaciones.length, 1);
-    });
-
-    it('cuenta los resultados', () => {
-        assert.deepEqual(contarResultados(TODOS), { clientes: 4, eventos: 3, cotizaciones: 2 });
-    });
-
-    it('el próximo evento es el primero de hoy en adelante, sin contar cotizaciones', () => {
-        assert.equal(proximoEvento(maria, '2026-04-01')?.fecha, '2026-04-20');
-        assert.equal(proximoEvento(maria, '2026-04-20')?.fecha, '2026-04-20');
-        assert.equal(proximoEvento(maria, '2026-04-21'), null);
-        assert.equal(proximoEvento(luisa, '2026-01-01'), null);
+    it('describe el intervalo mostrado', () => {
+        assert.equal(textoIntervalo({ pagina: 1, porPagina: 10, total: 3, totalPaginas: 1 }, 'evento', 'eventos'), 'Mostrando 1–3 de 3 eventos');
+        assert.equal(textoIntervalo({ pagina: 26, porPagina: 10, total: 260, totalPaginas: 26 }, 'cotización', 'cotizaciones'), 'Mostrando 251–260 de 260 cotizaciones');
+        assert.equal(textoIntervalo({ pagina: 1, porPagina: 10, total: 1, totalPaginas: 1 }, 'evento', 'eventos'), 'Mostrando 1–1 de 1 evento');
+        assert.equal(textoIntervalo({ pagina: 1, porPagina: 25, total: 0, totalPaginas: 1 }, 'cliente', 'clientes'), '0 clientes');
     });
 });
 
@@ -267,12 +168,8 @@ describe('Presentación', () => {
     });
 
     it('la fecha no se corre de día por la zona horaria', () => {
-        assert.equal(partesDeFecha('2026-12-01').dia, '1');
         assert.match(formatearFechaCorta('2026-12-31'), /^31 /);
-    });
-
-    it('un registro sin fecha lo dice', () => {
-        assert.deepEqual(partesDeFecha(null), { dia: '—', resto: 'sin fecha' });
+        assert.match(formatearFechaCorta('2026-12-01'), /^1 /);
     });
 
     it('iniciales del nombre', () => {

@@ -25,6 +25,17 @@
         "rule": "flat-type-hierarchy",
         "value": "*",
         "files": [
+          "apps/web/institucional/eliminacion-datos.html",
+          "apps/web/institucional/privacidad.html",
+          "apps/web/institucional/terminos.html"
+        ],
+        "createdAt": "2026-10-18T02:22:59.588Z",
+        "reason": "Agent: el detector solo lee el HTML y no ve institucional.css (lo importa main.ts con Vite), por eso informa todo a 16px; la escala real es h1 clamp(1.6rem,3.6vw,2.3rem), h2 1.4rem y h3 1.1rem sobre cuerpo de 0.98rem (h2 = 1.43x), verificada en Edge"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
           "apps/web/panel-admin.html"
         ],
         "createdAt": "2026-11-04T21:53:07.855Z",

@@ -11,6 +11,13 @@
 //   Supabase Auth solo con su celular, sin correo ni contraseña, y su perfil "trabajador").
 // - Fecha y hora de inicio salen del evento o, si faltan, de su cotización; la hora de fin es
 //   events.hora_fin, que la administradora define al asignar.
+// - Cada actividad (Carga, Organización y Desmonte) puede tener su propio horario: seis columnas de
+//   events (migración 20261130120000, guardarHorarios). Con alguna asignada, el evento va de la primera
+//   hora de inicio a la última de finalización de sus actividades (HORA_INICIO_SQL y HORA_FIN_SQL):
+//   con ese tramo se comprueban los choques, el plazo de asignación y la disponibilidad del personal.
+//   Sin ninguna, rige el horario de antes (events.hora_fin) y es el mismo para las tres.
+// - La asignación (y quitar personal) se cierra cuando termina el evento (la última actividad), en la
+//   hora de Colombia (reglas.ts, cierreDeAsignacion); después solo se puede consultar.
 //
 // Las consultas reciben la conexión por parámetro (ver conexion.ts) para poder probarlas con un
 // Postgres embebido sin tocar la base real.
@@ -18,10 +25,12 @@
 import { descifrar } from '@my-app/db/cifrado';
 import type { BaseDeDatos, Conexion } from './conexion';
 import {
+    cierreDeAsignacion,
     esHora,
     intervaloDe,
     motivoDelEvento,
     motivosDePersona,
+    msHastaElCierre,
     normalizarCelular,
     terminaAlDiaSiguiente,
     diasQueOcupa,
@@ -55,7 +64,8 @@ const falla = (estadoHttp: number, codigo: string, mensaje: string, detalles?: u
 /**
  * Etapas fijas del evento, en su orden (migración 0012). Una persona puede estar en varias; la lista
  * se guarda en event_staff.etapas siempre en este orden y sin repetir. NULL = asignada sin etapa.
- * Las etapas no tienen horario propio: los choques se calculan con el horario completo del evento.
+ * Cada etapa puede tener su horario (guardarHorarios), pero los choques se calculan con el tramo
+ * completo del evento, de la primera hora de inicio a la última de finalización.
  */
 export const ETAPAS = ['carga', 'organizacion', 'desmonte'] as const;
 export type Etapa = (typeof ETAPAS)[number];
@@ -85,16 +95,34 @@ export interface CuentasDePersonal {
 // Lo que recibe la pantalla
 // ---------------------------------------------------------------------------------------------
 
+/** Horario de una actividad: horas HH:MM; si el fin es menor o igual que el inicio, termina al día siguiente. */
+export interface HorarioActividadDto {
+    inicio: string;
+    fin: string;
+}
+
+/** Horario de cada actividad; null = sin asignar. */
+export type HorariosDto = Record<Etapa, HorarioActividadDto | null>;
+
 export interface EventoDto {
     id: number;
     nombre: string;
     fecha: string | null;
+    /** Primera hora de inicio de las actividades (o la hora del evento, si ninguna tiene horario propio). */
     horaInicio: string | null;
+    /** Última hora de finalización de las actividades (o events.hora_fin, si ninguna tiene horario propio). */
     horaFin: string | null;
+    horarios: HorariosDto;
     lugar: string | null;
     confirmado: boolean;
     asignable: boolean;
     motivo: { codigo: string; mensaje: string } | null;
+    /**
+     * Milisegundos que faltan para que se cierre la asignación de personal (cuando termina
+     * el evento; ver cierreDeAsignacion), medidos con el reloj del servidor. 0 si ya se cerró;
+     * null si el evento no tiene fecha. La pantalla lo usa para bloquear "Asignar personal" a tiempo.
+     */
+    asignacionCierraEnMs: number | null;
 }
 
 export interface AsignadoDto {
@@ -170,14 +198,28 @@ interface FilaEvento {
     fecha: string | null;
     hora_inicio: string | null;
     hora_fin: string | null;
+    /** Alguna actividad tiene horario propio (columnas de la migración 20261130120000). */
+    con_horarios: boolean;
+    carga_inicio: string | null;
+    carga_fin: string | null;
+    organizacion_inicio: string | null;
+    organizacion_fin: string | null;
+    desmonte_inicio: string | null;
+    desmonte_fin: string | null;
     nombre: string;
     lugar: string | null;
-    vigente: boolean;
+    /** Ahora en Colombia, en minutos desde la época como reglas.minutosDesdeEpoca (con fracción). */
+    ahora: number;
 }
 
 // La hora 00:00 de events es relleno de "finalizar cotización" cuando nadie indicó la hora: se toma la
 // de la cotización. Una medianoche real se conserva porque crearEvento la guarda en las dos tablas.
-const HORA_INICIO_SQL = `coalesce(nullif(e.hour, time '00:00'), q.hour)`;
+// Con horarios por actividad, el evento empieza con la primera actividad y termina con la última (en la
+// hora de Colombia); sin ellos, el horario de antes. least/greatest ignoran las actividades sin asignar.
+const HORA_INICIO_SQL = `coalesce((least(e.carga_inicio, e.organizacion_inicio, e.desmonte_inicio) at time zone 'America/Bogota')::time, nullif(e.hour, time '00:00'), q.hour)`;
+const HORA_FIN_SQL = `coalesce((greatest(e.carga_fin, e.organizacion_fin, e.desmonte_fin) at time zone 'America/Bogota')::time, e.hora_fin)`;
+const CON_HORARIOS_SQL = `(e.carga_inicio is not null or e.organizacion_inicio is not null or e.desmonte_inicio is not null)`;
+const HORA_DE_ACTIVIDAD_SQL = (columna: string): string => `to_char(e.${columna} at time zone 'America/Bogota', 'HH24:MI')`;
 const NOMBRE_EVENTO_SQL = `coalesce(nullif(btrim(e.event_type), ''), nullif(btrim(q.event_type), ''), 'Evento')`;
 
 async function leerEvento(c: Conexion, eventoId: number, bloquear = false): Promise<FilaEvento | null> {
@@ -187,10 +229,18 @@ async function leerEvento(c: Conexion, eventoId: number, bloquear = false): Prom
                 (q.estado = 'cancelada') as cancelado,
                 coalesce(e.date, q.date)::text as fecha,
                 to_char(${HORA_INICIO_SQL}, 'HH24:MI') as hora_inicio,
-                to_char(e.hora_fin, 'HH24:MI') as hora_fin,
+                to_char(${HORA_FIN_SQL}, 'HH24:MI') as hora_fin,
+                ${CON_HORARIOS_SQL} as con_horarios,
+                ${HORA_DE_ACTIVIDAD_SQL('carga_inicio')} as carga_inicio,
+                ${HORA_DE_ACTIVIDAD_SQL('carga_fin')} as carga_fin,
+                ${HORA_DE_ACTIVIDAD_SQL('organizacion_inicio')} as organizacion_inicio,
+                ${HORA_DE_ACTIVIDAD_SQL('organizacion_fin')} as organizacion_fin,
+                ${HORA_DE_ACTIVIDAD_SQL('desmonte_inicio')} as desmonte_inicio,
+                ${HORA_DE_ACTIVIDAD_SQL('desmonte_fin')} as desmonte_fin,
                 ${NOMBRE_EVENTO_SQL} as nombre,
                 nullif(concat_ws(' · ', coalesce(v.name, e.venue_nombre_manual, q.venue_nombre_manual), v.city), '') as lugar,
-                coalesce(coalesce(e.date, q.date) >= (now() at time zone 'America/Bogota')::date, false) as vigente
+                -- Hora de pared de Colombia: extract da los segundos "nominales" desde 1970, sin zona
+                extract(epoch from (now() at time zone 'America/Bogota'))::float8 / 60 as ahora
            from public.events e
            join public.quote q on q.id = e.quote_id
            left join public.venue v on v.id = coalesce(e.venue_id, q.venue_id)
@@ -377,7 +427,7 @@ async function compromisosDe(
                 ${NOMBRE_EVENTO_SQL} as nombre,
                 coalesce(e.date, q.date)::text as fecha,
                 to_char(case when cv.id is null then ${HORA_INICIO_SQL} else cv.hora_inicio end, 'HH24:MI') as hora_inicio,
-                to_char(case when cv.id is null then e.hora_fin else cv.hora_fin end, 'HH24:MI') as hora_fin
+                to_char(case when cv.id is null then ${HORA_FIN_SQL} else cv.hora_fin end, 'HH24:MI') as hora_fin
            from public.event_staff s
            join public.events e on e.id = s.event_id
            join public.quote q on q.id = e.quote_id
@@ -436,13 +486,31 @@ async function evaluarPerfiles(
     return motivos;
 }
 
+/**
+ * Horario de cada actividad. Con horarios propios, los de sus columnas (una actividad sin ellos queda
+ * sin asignar); sin ninguno, el horario del evento es el mismo para las tres (si tiene hora de fin).
+ */
+function horariosDe(fila: FilaEvento): HorariosDto {
+    const propio = (etapa: Etapa): HorarioActividadDto | null => {
+        const inicio = fila[`${etapa}_inicio`];
+        const fin = fila[`${etapa}_fin`];
+        return inicio && fin ? { inicio, fin } : null;
+    };
+    if (fila.con_horarios) return { carga: propio('carga'), organizacion: propio('organizacion'), desmonte: propio('desmonte') };
+    const compartido = esHora(fila.hora_inicio) && esHora(fila.hora_fin) && fila.hora_inicio !== fila.hora_fin
+        ? { inicio: fila.hora_inicio, fin: fila.hora_fin }
+        : null;
+    return { carga: compartido && { ...compartido }, organizacion: compartido && { ...compartido }, desmonte: compartido && { ...compartido } };
+}
+
 function aEventoDto(fila: FilaEvento): EventoDto {
     const motivo = motivoDelEvento({
         confirmado: fila.confirmado,
         cancelado: fila.cancelado,
         fecha: fila.fecha,
-        vigente: fila.vigente,
-        horaInicio: fila.hora_inicio
+        horaInicio: fila.hora_inicio,
+        horaFin: fila.hora_fin,
+        ahora: Number(fila.ahora)
     });
     return {
         id: Number(fila.id),
@@ -450,10 +518,12 @@ function aEventoDto(fila: FilaEvento): EventoDto {
         fecha: fila.fecha,
         horaInicio: fila.hora_inicio,
         horaFin: fila.hora_fin,
+        horarios: horariosDe(fila),
         lugar: fila.lugar,
         confirmado: fila.confirmado,
         asignable: motivo === null,
-        motivo
+        motivo,
+        asignacionCierraEnMs: msHastaElCierre(cierreDeAsignacion(fila.fecha, fila.hora_inicio, fila.hora_fin), Number(fila.ahora))
     };
 }
 
@@ -645,9 +715,11 @@ async function evaluarSolicitud(c: Conexion, eventoId: number, solicitud: Solici
     const fila = await eventoExistente(c, eventoId, bloquear);
     const evento = aEventoDto(fila);
     if (evento.motivo) throw falla(409, evento.motivo.codigo, evento.motivo.mensaje);
-    const intervalo = intervaloDelEvento(fila, solicitud.horaFin);
+    // Con horarios por actividad la hora de fin sale de ellos (guardarHorarios) y la de la solicitud no cuenta.
+    const horaFin = fila.con_horarios ? (fila.hora_fin as string) : solicitud.horaFin;
+    const intervalo = intervaloDelEvento(fila, horaFin);
     const fecha = fila.fecha as string; // motivoDelEvento ya descartó un evento sin fecha
-    const horaFinCambia = fila.hora_fin !== solicitud.horaFin;
+    const horaFinCambia = fila.hora_fin !== horaFin;
     if (solicitud.claves.length === 0 && !horaFinCambia) {
         throw falla(400, 'SIN_SELECCION', 'Selecciona al menos una persona para asignar.');
     }
@@ -927,4 +999,139 @@ export async function quitarAsignacion(
     });
 
     return { ...(await consultarPersonal(db, eventoId)), mensaje };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Horario de cada actividad (PUT)
+// ---------------------------------------------------------------------------------------------
+
+export type SolicitudHorarios = HorariosDto;
+
+const MINUTOS_EN_UN_DIA = 24 * 60;
+
+/** Lo que llega: { horarios: { carga: { inicio: "08:00", fin: "14:00" } | null, organizacion: ..., desmonte: ... } }. */
+export function validarSolicitudHorarios(cuerpo: unknown): SolicitudHorarios {
+    const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+    if (!esObjeto(cuerpo) || !esObjeto(cuerpo.horarios)) {
+        throw falla(400, 'SOLICITUD_INVALIDA', 'El cuerpo de la solicitud debe traer "horarios" con Carga, Organización y Desmonte.');
+    }
+    const horarios = {} as SolicitudHorarios;
+    for (const etapa of ETAPAS) {
+        const valor = cuerpo.horarios[etapa];
+        if (valor === undefined) throw falla(400, 'SOLICITUD_INVALIDA', `Falta el horario de ${ETIQUETA_ETAPA[etapa]} (puede ser null si no se asigna).`);
+        if (valor === null) {
+            horarios[etapa] = null;
+            continue;
+        }
+        if (!esObjeto(valor) || !esHora(valor.inicio) || !esHora(valor.fin)) {
+            throw falla(400, 'HORARIO_INVALIDO', `Las horas de ${ETIQUETA_ETAPA[etapa]} deben tener el formato HH:MM (por ejemplo 08:30).`);
+        }
+        if (valor.inicio === valor.fin) {
+            throw falla(400, 'HORARIO_INVALIDO', `La hora de finalización de ${ETIQUETA_ETAPA[etapa]} debe ser distinta de la de inicio.`);
+        }
+        horarios[etapa] = { inicio: valor.inicio, fin: valor.fin };
+    }
+    if (ETAPAS.every((e) => horarios[e] === null)) {
+        throw falla(400, 'SIN_HORARIOS', 'Asigna el horario de al menos una actividad.');
+    }
+    return horarios;
+}
+
+const aMinutosDelDia = (hora: string): number => {
+    const [h, m] = hora.split(':').map(Number);
+    return h * 60 + m;
+};
+
+const aHoraTexto = (minutos: number): string => {
+    const m = ((minutos % MINUTOS_EN_UN_DIA) + MINUTOS_EN_UN_DIA) % MINUTOS_EN_UN_DIA;
+    return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+};
+
+/** Una actividad en minutos desde las 00:00 del día del evento; el fin pasa de 1440 si termina al día siguiente. */
+function enMinutos(h: HorarioActividadDto): { desde: number; hasta: number } {
+    const desde = aMinutosDelDia(h.inicio);
+    return { desde, hasta: desde + ((aMinutosDelDia(h.fin) - desde + MINUTOS_EN_UN_DIA) % MINUTOS_EN_UN_DIA) };
+}
+
+/**
+ * Guarda el horario de cada actividad del evento (las seis columnas de events). Todas las actividades
+ * empiezan el día del evento y terminan ese día o el siguiente; entre la primera hora de inicio y la
+ * última de finalización no pueden pasar 24 horas. Como el horario del evento pasa a ser ese tramo,
+ * el personal ya asignado a mano debe seguir sin choques con otros eventos o con días no disponibles:
+ * si no, no se guarda nada y se explica el motivo de cada uno. events.hora_fin queda con la hora en
+ * que termina la última actividad, para lo que todavía lo lea.
+ */
+export async function guardarHorarios(
+    db: BaseDeDatos,
+    eventoId: number,
+    cuerpo: unknown
+): Promise<ConsultaPersonalDto & { mensaje: string }> {
+    const horarios = validarSolicitudHorarios(cuerpo);
+    const tramos = ETAPAS.map((e) => horarios[e]).filter((h): h is HorarioActividadDto => h !== null).map(enMinutos);
+    const desde = Math.min(...tramos.map((t) => t.desde));
+    const hasta = Math.max(...tramos.map((t) => t.hasta));
+    if (hasta - desde >= MINUTOS_EN_UN_DIA) {
+        throw falla(
+            409,
+            'HORARIO_MUY_LARGO',
+            'Entre la primera hora de inicio y la última de finalización de las actividades no pueden pasar 24 horas o más.'
+        );
+    }
+    const horaInicioNueva = aHoraTexto(desde);
+    const horaFinNueva = aHoraTexto(hasta);
+
+    await db.transaccion(async (c) => {
+        const fila = await eventoExistente(c, eventoId, true);
+        const evento = aEventoDto(fila);
+        if (evento.motivo) throw falla(409, evento.motivo.codigo, evento.motivo.mensaje);
+        const fecha = fila.fecha as string; // motivoDelEvento ya descartó un evento sin fecha
+
+        // El tramo cambia: el personal asignado a mano también debe seguir sin choques con él.
+        const actual = intervaloDe(fila.fecha, fila.hora_inicio, fila.hora_fin);
+        const nuevo = intervaloDe(fecha, horaInicioNueva, horaFinNueva);
+        const cambia = !actual || !nuevo || actual.desde !== nuevo.desde || actual.hasta !== nuevo.hasta;
+        if (cambia && nuevo) {
+            const manuales = (await filasDelEvento(c, eventoId)).filter((f) => !f.de_whatsapp && cuentaComoAsignado(f.estado_respuesta));
+            if (manuales.length > 0) {
+                const ids = manuales.map((f) => f.perfil_id);
+                await c.query('select id from public.profiles where id = any($1::uuid[]) order by id for update', [ids]);
+                const motivos = await evaluarPerfiles(c, eventoId, fecha, nuevo, ids);
+                const problemas: Problema[] = manuales
+                    .filter((f) => (motivos.get(f.perfil_id) ?? []).length > 0)
+                    .map((f) => ({
+                        clave: `p:${f.perfil_id}`,
+                        nombre: f.nombre,
+                        codigo: 'CAMBIO_HORARIO',
+                        mensaje: `Con el nuevo horario tendría un choque: ${(motivos.get(f.perfil_id) ?? []).map((m) => m.mensaje).join(' ')}`
+                    }));
+                if (problemas.length > 0) throw errorDeProblemas(problemas);
+            }
+        }
+
+        // Minutos desde las 00:00 del día del evento; la base los suma a la fecha y los pasa a hora de Colombia.
+        const tramo = (e: Etapa): [number | null, number | null] => {
+            const h = horarios[e];
+            if (!h) return [null, null];
+            const t = enMinutos(h);
+            return [t.desde, t.hasta];
+        };
+        const [cargaDesde, cargaHasta] = tramo('carga');
+        const [organizacionDesde, organizacionHasta] = tramo('organizacion');
+        const [desmonteDesde, desmonteHasta] = tramo('desmonte');
+        await c.query(
+            `update public.events
+                set carga_inicio        = ($2::date::timestamp + $3::int * interval '1 minute') at time zone 'America/Bogota',
+                    carga_fin           = ($2::date::timestamp + $4::int * interval '1 minute') at time zone 'America/Bogota',
+                    organizacion_inicio = ($2::date::timestamp + $5::int * interval '1 minute') at time zone 'America/Bogota',
+                    organizacion_fin    = ($2::date::timestamp + $6::int * interval '1 minute') at time zone 'America/Bogota',
+                    desmonte_inicio     = ($2::date::timestamp + $7::int * interval '1 minute') at time zone 'America/Bogota',
+                    desmonte_fin        = ($2::date::timestamp + $8::int * interval '1 minute') at time zone 'America/Bogota',
+                    hora_fin            = $9::time,
+                    updated_at          = now()
+              where id = $1`,
+            [eventoId, fecha, cargaDesde, cargaHasta, organizacionDesde, organizacionHasta, desmonteDesde, desmonteHasta, horaFinNueva]
+        );
+    });
+
+    return { ...(await consultarPersonal(db, eventoId)), mensaje: 'Se guardaron los horarios del evento.' };
 }

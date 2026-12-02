@@ -23,11 +23,15 @@ process.env.CLAVE_CIFRADO_DATOS ??= Buffer.alloc(32, 7).toString('base64');
 
 import type { BaseDeDatos } from '../src/asignaciones/conexion';
 import type { CuentasDePersonal } from '../src/asignaciones/servicio';
+import { aplicar, rutaDesdeCero } from './helpers/instalacionPersonal';
 import {
+    cierreDeAsignacion,
     diasQueOcupa,
     intervaloDe,
+    minutosDesdeEpoca,
     motivoDelEvento,
     motivosDePersona,
+    msHastaElCierre,
     normalizarCelular,
     seSolapan
 } from '../src/asignaciones/reglas';
@@ -38,12 +42,14 @@ const RAIZ_REPO = path.resolve(__dirname, '..', '..', '..');
 const SQL_ESQUEMA = fs.readFileSync(path.join(__dirname, 'fixtures', 'esquema_asignacion.sql'), 'utf8');
 const SQL_MIGRACION = fs.readFileSync(path.join(RAIZ_REPO, 'supabase', 'migrations', '0011_asignacion_personal.sql'), 'utf8');
 const SQL_ETAPAS = fs.readFileSync(path.join(RAIZ_REPO, 'supabase', 'migrations', '0012_etapas_personal.sql'), 'utf8');
+const SQL_HORARIOS = fs.readFileSync(path.join(RAIZ_REPO, 'packages', 'db', 'supabase', 'migrations', '20261130120000_horarios_por_actividad_en_eventos.sql'), 'utf8');
 
 /** Esquema real + migraciones de la historia de usuario 2 (0011 y 0012). */
 async function migrar(pg: PGlite): Promise<void> {
     await pg.exec(SQL_ESQUEMA);
     await pg.exec(SQL_MIGRACION);
     await pg.exec(SQL_ETAPAS);
+    await pg.exec(SQL_HORARIOS);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -113,7 +119,10 @@ function cuentasSimuladas(pg: PGlite): CuentasDePrueba {
 // Una cuenta vigente por rol.
 const IDS: Record<string, string> = {
     administrador: '00000000-0000-4000-8000-000000000001',
-    secretaria: '00000000-0000-4000-8000-000000000002'
+    secretaria: '00000000-0000-4000-8000-000000000002',
+    jefe_logistica: '00000000-0000-4000-8000-000000000003',
+    trabajador: '00000000-0000-4000-8000-000000000004',
+    desarrollador: '00000000-0000-4000-8000-000000000005'
 };
 configurarCuentas(async (id) => {
     const rol = Object.keys(IDS).find((r) => IDS[r] === id);
@@ -265,13 +274,69 @@ describe('Reglas de horario', () => {
     });
 
     it('el evento debe estar confirmado, vigente, sin cancelar y con fecha y hora', () => {
-        const base = { confirmado: true, cancelado: false, fecha: '2026-11-20', vigente: true, horaInicio: '18:00' };
+        const base = { confirmado: true, cancelado: false, fecha: '2026-11-20', horaInicio: '18:00', horaFin: null, ahora: minutosDesdeEpoca('2026-11-15', '10:00') };
         assert.equal(motivoDelEvento(base), null);
         assert.equal(motivoDelEvento({ ...base, confirmado: false })?.codigo, 'EVENTO_NO_CONFIRMADO');
         assert.equal(motivoDelEvento({ ...base, cancelado: true })?.codigo, 'EVENTO_CANCELADO');
         assert.equal(motivoDelEvento({ ...base, fecha: null })?.codigo, 'EVENTO_SIN_FECHA');
-        assert.equal(motivoDelEvento({ ...base, vigente: false })?.codigo, 'EVENTO_PASADO');
+        assert.equal(motivoDelEvento({ ...base, ahora: minutosDesdeEpoca('2026-11-21', '00:00') })?.codigo, 'EVENTO_PASADO');
         assert.equal(motivoDelEvento({ ...base, horaInicio: null })?.codigo, 'EVENTO_SIN_HORA');
+    });
+
+    describe('cierre de la asignación: cuando termina el evento (la última actividad)', () => {
+        // El ejemplo de la historia de usuario: termina el 12 de noviembre a las 8:00 p. m.
+        const evento = { confirmado: true, cancelado: false, fecha: '2026-11-12', horaInicio: '18:00', horaFin: '20:00' };
+        const en = (fecha: string, hora: string, segundos = 0) => minutosDesdeEpoca(fecha, hora) + segundos / 60;
+        const motivoEn = (ahora: number, datos: Partial<typeof evento> = {}) => motivoDelEvento({ ...evento, ...datos, ahora })?.codigo ?? null;
+
+        it('permite asignar antes y durante el evento, hasta el último segundo', () => {
+            assert.equal(motivoEn(en('2026-11-10', '09:00')), null); // futuro
+            assert.equal(motivoEn(en('2026-11-12', '19:00')), null); // en curso
+            assert.equal(motivoEn(en('2026-11-12', '19:59')), null);
+            assert.equal(motivoEn(en('2026-11-12', '19:59', 59)), null); // 1 segundo antes del fin
+        });
+
+        it('bloquea desde la hora exacta en que termina y después, con un mensaje que lo explica', () => {
+            assert.equal(motivoEn(en('2026-11-12', '20:00')), 'EVENTO_PASADO');
+            assert.equal(motivoEn(en('2026-11-13', '00:30')), 'EVENTO_PASADO');
+            assert.equal(motivoEn(en('2026-11-14', '10:00')), 'EVENTO_PASADO');
+            assert.equal(motivoDelEvento({ ...evento, ahora: en('2026-11-12', '20:00') })?.mensaje,
+                'La asignación de personal está cerrada para este evento: ya terminó.');
+        });
+
+        it('usa el fin real: un evento que pasa la medianoche cierra a su fin al día siguiente', () => {
+            const trasnocho = { horaInicio: '22:00', horaFin: '03:00' }; // termina el 13 a las 3:00 a. m.
+            assert.equal(cierreDeAsignacion('2026-11-12', '22:00', '03:00'), en('2026-11-13', '03:00'));
+            assert.equal(motivoEn(en('2026-11-13', '01:00'), trasnocho), null); // en curso al día siguiente
+            assert.equal(motivoEn(en('2026-11-13', '02:59'), trasnocho), null);
+            assert.equal(motivoEn(en('2026-11-13', '03:00'), trasnocho), 'EVENTO_PASADO');
+        });
+
+        it('no se basa solo en la fecha: un evento de la madrugada se cierra el mismo día', () => {
+            const madrugada = { horaInicio: '05:00', horaFin: '07:00' };
+            assert.equal(motivoEn(en('2026-11-12', '06:59'), madrugada), null);
+            assert.equal(motivoEn(en('2026-11-12', '07:00'), madrugada), 'EVENTO_PASADO');
+        });
+
+        it('sin hora de fin no supone una duración: se puede asignar mientras dure el día del evento', () => {
+            for (const datos of [{ horaFin: null }, { horaFin: '18:00' } /* igual al inicio: duración desconocida */]) {
+                assert.equal(motivoEn(en('2026-11-12', '23:59', 59), datos), null);
+                assert.equal(motivoEn(en('2026-11-13', '00:00'), datos), 'EVENTO_PASADO');
+            }
+            assert.equal(motivoDelEvento({ ...evento, horaFin: null, ahora: en('2026-11-13', '00:00') })?.mensaje,
+                'La asignación de personal está cerrada para este evento: su fecha ya pasó.');
+            assert.equal(cierreDeAsignacion(null, '18:00', '20:00'), null);
+        });
+
+        it('calcula cuánto falta para el cierre (0 si ya pasó, null sin fecha)', () => {
+            const cierre = cierreDeAsignacion('2026-11-12', '18:00', '20:00');
+            assert.equal(msHastaElCierre(cierre, en('2026-11-12', '19:00')), 60 * 60 * 1000);
+            const unSegundo = msHastaElCierre(cierre, en('2026-11-12', '19:59', 59)) as number;
+            assert.ok(unSegundo >= 1000 && unSegundo <= 1001, String(unSegundo)); // los segundos son una fracción: ±1 ms
+            assert.equal(msHastaElCierre(cierre, en('2026-11-12', '20:00')), 0);
+            assert.equal(msHastaElCierre(cierre, en('2026-11-13', '08:00')), 0);
+            assert.equal(msHastaElCierre(null, en('2026-11-12', '19:00')), null);
+        });
     });
 
     it('detecta choques, horarios incompletos el mismo día y días no disponibles', () => {
@@ -719,6 +784,93 @@ describe('API de asignación de personal', () => {
     });
 });
 
+describe('API: la asignación se cierra cuando termina el evento', () => {
+    let e: Entorno;
+    const ev: Record<string, number> = {};
+    const perfil: Record<string, string> = {};
+    const HORA_MS = 60 * 60 * 1000;
+
+    /**
+     * Evento confirmado cuyo inicio y fin están a esas horas de este momento (negativas = en el pasado),
+     * en la hora de Colombia. Si el fin cae al día siguiente, la hora de fin queda menor que la de inicio.
+     */
+    async function eventoRelativo(pg: PGlite, nombre: string, inicioHoras: number, finHoras: number): Promise<number> {
+        const { id } = await uno<{ id: number }>(
+            pg,
+            `with t as (select now() at time zone 'America/Bogota' + make_interval(hours => $2::int) as inicio,
+                               now() at time zone 'America/Bogota' + make_interval(hours => $3::int) as fin),
+                  q as (insert into quote (estado, event_type, date, hour, venue_nombre_manual)
+                        select 'finalizada', $1, inicio::date, inicio::time, 'Salón de pruebas' from t
+                        returning id)
+             insert into events (quote_id, confirmed, date, hour, hora_fin)
+             select q.id, true, t.inicio::date, t.inicio::time, t.fin::time from q, t
+             returning id`,
+            [nombre, inicioHoras, finHoras]
+        );
+        return Number(id);
+    }
+
+    const pedirEvento = async (id: number) => (await e.pedir('GET', `/api/eventos/${id}/personal?vista=asignados`)).json;
+
+    before(async () => {
+        const pg = await PGlite.create();
+        await migrar(pg);
+        ev.futuro = await eventoRelativo(pg, 'Futuro', 48, 50);
+        ev.enCurso = await eventoRelativo(pg, 'En curso', -1, 2);
+        ev.terminado = await eventoRelativo(pg, 'Terminó hace 1 hora', -3, -1);
+        perfil.ana = await crearCuenta(pg, 'Ana Torres', 'trabajador', '573000000003');
+        perfil.bruno = await crearCuenta(pg, 'Bruno Díaz', 'trabajador', '573000000004');
+        // Bruno trabajó en el desmonte del evento que ya terminó
+        await pg.query(`insert into event_staff (event_id, profile_id, etapas) values ($1, $2, '{desmonte}')`, [ev.terminado, perfil.bruno]);
+        e = await levantar(pg);
+    });
+
+    after(async () => {
+        await e.cerrar();
+        await e.pg.close();
+    });
+
+    it('permite asignar a un evento futuro y a uno en curso', async () => {
+        const esperado: [number, number][] = [[ev.futuro, 50 * HORA_MS], [ev.enCurso, 2 * HORA_MS]];
+        for (const [id, falta] of esperado) {
+            const { evento } = await pedirEvento(id);
+            assert.equal(evento.asignable, true, evento.nombre);
+            assert.equal(evento.motivo, null);
+            // Las horas se guardan sin segundos: el cierre puede llegar hasta un minuto antes
+            assert.ok(evento.asignacionCierraEnMs > falta - 2 * 60_000 && evento.asignacionCierraEnMs <= falta, `${evento.nombre}: ${evento.asignacionCierraEnMs}`);
+            const r = await e.pedir('POST', `/api/eventos/${id}/personal`, { horaFin: evento.horaFin, etapa: 'organizacion', personal: [`p:${perfil.ana}`] });
+            assert.equal(r.status, 200, `${evento.nombre}: ${JSON.stringify(r.json)}`);
+        }
+    });
+
+    it('una vez terminado no deja asignar ni quitar por la API, y el evento se sigue consultando', async () => {
+        const consulta = await pedirEvento(ev.terminado);
+        assert.equal(consulta.evento.asignable, false);
+        assert.equal(consulta.evento.motivo.codigo, 'EVENTO_PASADO');
+        assert.equal(consulta.evento.motivo.mensaje, 'La asignación de personal está cerrada para este evento: ya terminó.');
+        assert.equal(consulta.evento.asignacionCierraEnMs, 0);
+        assert.deepEqual(consulta.asignados.map((a: { nombre: string; etapas: string[] }) => [a.nombre, a.etapas]), [['Bruno Díaz', ['desmonte']]]);
+        assert.equal((await e.pedir('GET', `/api/eventos/${ev.terminado}/personal`)).status, 200);
+
+        const antes = await e.pg.query('select profile_id::text, etapas from event_staff where event_id = $1', [ev.terminado]);
+        const horaFin = consulta.evento.horaFin;
+        const intentos: [string, string, unknown?][] = [
+            ['POST', `/api/eventos/${ev.terminado}/personal`, { horaFin, etapa: 'organizacion', personal: [`p:${perfil.ana}`] }],
+            ['POST', `/api/eventos/${ev.terminado}/personal`, { horaFin: horaFin === '23:00' ? '23:30' : '23:00', personal: [] }], // solo la hora de fin
+            ['DELETE', `/api/eventos/${ev.terminado}/personal/${perfil.bruno}`],
+            ['DELETE', `/api/eventos/${ev.terminado}/personal/${perfil.bruno}?etapa=desmonte`]
+        ];
+        for (const [metodo, ruta, cuerpo] of intentos) {
+            const r = await e.pedir(metodo, ruta, cuerpo);
+            assert.equal(r.status, 409, `${metodo} ${ruta}: ${JSON.stringify(r.json)}`);
+            assert.equal(r.json.codigo, 'EVENTO_PASADO');
+        }
+        const despues = await e.pg.query('select profile_id::text, etapas from event_staff where event_id = $1', [ev.terminado]);
+        assert.deepEqual(despues.rows, antes.rows);
+        assert.equal((await pedirEvento(ev.terminado)).evento.horaFin, horaFin);
+    });
+});
+
 describe('Persistencia y base sin migrar', () => {
     it('las asignaciones siguen ahí después de cerrar y reabrir la base', async () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asignacion-'));
@@ -784,5 +936,184 @@ describe('Menú de eventos (listarEventos)', () => {
         } as unknown as Parameters<typeof listarEventos>[0];
         const { eventos } = await listarEventos(supabaseFalso);
         assert.deepEqual(eventos[0].personal, ['Carlos Confirmado', 'Zoe Manual']);
+    });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Regresiones de la consolidación de la base (docs/base-de-datos/modulo-personal.md): el módulo
+// funciona sobre una base instalada con la ruta documentada (los archivos reales de las
+// migraciones, incluidas la 0013 y la 0014), no sobre una réplica escrita a mano.
+// ---------------------------------------------------------------------------------------------
+
+describe('Regresiones sobre una base instalada con la ruta documentada', () => {
+    let e: Entorno;
+    const ev: Record<string, number> = {};
+    const empleado: Record<string, string> = {};
+
+    /** Evento confirmado con fecha y horas propias (en la ruta documentada events.date y events.hour son obligatorias). */
+    async function crearEventoInstalado(pg: PGlite, nombre: string, dias: number, hora: string, horaFin: string): Promise<number> {
+        const { id: quoteId } = await uno<{ id: number }>(pg,
+            `insert into quote (estado, event_type, date, hour) values ('finalizada', $1, (now() at time zone 'America/Bogota')::date + $2::int, $3::time) returning id`,
+            [nombre, dias, hora]);
+        const { id } = await uno<{ id: number }>(pg,
+            `insert into events (quote_id, confirmed, event_type, date, hour, hora_fin)
+             values ($1, true, $2, (now() at time zone 'America/Bogota')::date + $3::int, $4::time, $5::time) returning id`,
+            [quoteId, nombre, dias, hora, horaFin]);
+        return Number(id);
+    }
+
+    const cuentaDe = (telefono: string) =>
+        uno<{ id: string; correo: string | null; rol: string | null }>(e.pg,
+            `select u.id::text as id, p.correo, r.name as rol
+               from auth.users u left join profiles p on p.id = u.id left join role r on r.id = p.role_id
+              where u.phone = $1`, [telefono]);
+    const cuantas = (telefono: string) =>
+        Promise.all([
+            contar(e.pg, `select 1 from auth.users where phone = $1`, [telefono]),
+            contar(e.pg, `select 1 from profiles p join auth.users u on u.id = p.id where u.phone = $1`, [telefono])
+        ]);
+    const etapasDe = async (eventoId: number, telefono: string) =>
+        (await e.pg.query<{ etapas: string[] }>(
+            `select s.etapas from event_staff s join auth.users u on u.id = s.profile_id where s.event_id = $1 and u.phone = $2`,
+            [eventoId, telefono])).rows.map((f) => f.etapas);
+
+    before(async () => {
+        const pg = await PGlite.create();
+        await aplicar(pg, rutaDesdeCero());
+        await pg.exec(`insert into role (name) values ('administrador'), ('secretaria'), ('jefe_logistica')`);
+        empleado.lucia = await crearEmpleado(pg, 'Lucía Luna', 'freelance_fijo', '3000000201');
+        empleado.mario = await crearEmpleado(pg, 'Mario Mora', 'con_contrato', '3000000202');
+        empleado.nora = await crearEmpleado(pg, 'Nora Núñez', 'freelance_no_fijo', '3000000203');
+        empleado.pablo = await crearEmpleado(pg, 'Pablo Paz', 'con_contrato', '3000000204');
+        ev.gala = await crearEventoInstalado(pg, 'Gala', 8, '19:00', '23:00');
+        ev.trasnocho = await crearEventoInstalado(pg, 'Trasnocho', 9, '22:00', '03:00'); // termina el día 10
+        ev.madrugada = await crearEventoInstalado(pg, 'Madrugada', 10, '01:00', '04:00');
+        e = await levantar(pg);
+    });
+
+    after(async () => {
+        await e.cerrar();
+        await e.pg.close();
+    });
+
+    it('asigna a una persona de la nómina sin correo: cuenta solo con celular y perfil "trabajador"', async () => {
+        const r = await e.pedir('POST', `/api/eventos/${ev.gala}/personal`, { horaFin: '23:00', etapa: 'carga', personal: [`e:${empleado.lucia}`] });
+        assert.equal(r.status, 200, JSON.stringify(r.json));
+        assert.equal(r.json.cuentasCreadas, 1);
+        const cuenta = await cuentaDe('573000000201');
+        assert.equal(cuenta.correo, null);
+        assert.equal(cuenta.rol, 'trabajador');
+        assert.deepEqual(await etapasDe(ev.gala, '573000000201'), [['carga']]);
+    });
+
+    it('reintento tras un fallo de Supabase Auth: no deja cuentas ni perfiles a medias', async () => {
+        e.cuentas.fallar = true;
+        try {
+            const r = await e.pedir('POST', `/api/eventos/${ev.gala}/personal`, { horaFin: '23:00', etapa: 'organizacion', personal: [`e:${empleado.mario}`] });
+            assert.equal(r.status, 502);
+            assert.deepEqual(await cuantas('573000000202'), [0, 0]);
+        } finally {
+            e.cuentas.fallar = false;
+        }
+        const r = await e.pedir('POST', `/api/eventos/${ev.gala}/personal`, { horaFin: '23:00', etapa: 'organizacion', personal: [`e:${empleado.mario}`] });
+        assert.equal(r.status, 200, JSON.stringify(r.json));
+        assert.deepEqual(await cuantas('573000000202'), [1, 1]);
+    });
+
+    it('reintento cuando falló el perfil y la cuenta no se pudo deshacer: reutiliza esa cuenta sin duplicarla', async () => {
+        await e.pg.exec(`create function falla_perfil_prueba() returns trigger language plpgsql
+                             as $$ begin raise exception 'fallo simulado al guardar el perfil'; end $$;
+                         create trigger falla_perfil_prueba before insert on profiles for each row execute function falla_perfil_prueba();`);
+        const eliminarUsuario = e.cuentas.eliminarUsuario;
+        e.cuentas.eliminarUsuario = async () => { throw new Error('Supabase no responde'); };
+        try {
+            const r = await e.pedir('POST', `/api/eventos/${ev.gala}/personal`, { horaFin: '23:00', etapa: 'desmonte', personal: [`e:${empleado.nora}`] });
+            assert.equal(r.status, 500);
+            assert.deepEqual(await cuantas('573000000203'), [1, 0]); // quedó la cuenta de Auth, sin perfil
+        } finally {
+            e.cuentas.eliminarUsuario = eliminarUsuario;
+            await e.pg.exec(`drop trigger falla_perfil_prueba on profiles; drop function falla_perfil_prueba();`);
+        }
+        const huerfana = (await cuentaDe('573000000203')).id;
+        const llamadas = e.cuentas.llamadas;
+        const r = await e.pedir('POST', `/api/eventos/${ev.gala}/personal`, { horaFin: '23:00', etapa: 'desmonte', personal: [`e:${empleado.nora}`] });
+        assert.equal(r.status, 200, JSON.stringify(r.json));
+        assert.equal(e.cuentas.llamadas, llamadas, 'no debía pedir otra cuenta a Supabase');
+        assert.deepEqual(await cuantas('573000000203'), [1, 1]);
+        assert.equal((await cuentaDe('573000000203')).id, huerfana);
+    });
+
+    it('dos solicitudes simultáneas para la misma persona sin cuenta: una cuenta, un perfil y las dos etapas', async () => {
+        e.cuentas.llamadas = 0;
+        e.cuentas.reunir = 2;
+        let a: Respuesta;
+        let b: Respuesta;
+        try {
+            [a, b] = await Promise.all([
+                e.pedir('POST', `/api/eventos/${ev.gala}/personal`, { horaFin: '23:00', etapa: 'carga', personal: [`e:${empleado.pablo}`] }),
+                e.pedir('POST', `/api/eventos/${ev.gala}/personal`, { horaFin: '23:00', etapa: 'organizacion', personal: [`e:${empleado.pablo}`] })
+            ]);
+        } finally {
+            e.cuentas.reunir = 0;
+        }
+        assert.equal(e.cuentas.llamadas, 2, 'las dos solicitudes debían pasar juntas la validación previa');
+        assert.deepEqual([a.status, b.status], [200, 200], `${JSON.stringify(a.json)} ${JSON.stringify(b.json)}`);
+        assert.deepEqual(await cuantas('573000000204'), [1, 1]);
+        assert.deepEqual(await etapasDe(ev.gala, '573000000204'), [['carga', 'organizacion']]);
+    });
+
+    it('cruza la medianoche y varias etapas: detecta el choque con un evento de la madrugada siguiente', async () => {
+        const mario = (await cuentaDe('573000000202')).id;
+        const madrugada = await e.pedir('POST', `/api/eventos/${ev.madrugada}/personal`, { horaFin: '04:00', etapa: 'carga', personal: [`p:${mario}`] });
+        assert.equal(madrugada.status, 200, JSON.stringify(madrugada.json));
+
+        const choque = await e.pedir('POST', `/api/eventos/${ev.trasnocho}/personal`, { horaFin: '03:00', etapa: 'desmonte', personal: [`p:${mario}`] });
+        assert.equal(choque.status, 409);
+        assert.equal(choque.json.codigo, 'PERSONAL_NO_DISPONIBLE');
+
+        const lucia = (await cuentaDe('573000000201')).id;
+        for (const etapa of ['carga', 'desmonte']) {
+            const r = await e.pedir('POST', `/api/eventos/${ev.trasnocho}/personal`, { horaFin: '03:00', etapa, personal: [`p:${lucia}`] });
+            assert.equal(r.status, 200, JSON.stringify(r.json));
+            assert.equal(r.json.terminaAlDiaSiguiente, true);
+        }
+        assert.deepEqual(await etapasDe(ev.trasnocho, '573000000201'), [['carga', 'desmonte']]);
+    });
+
+    // Sin sesión, o con la de una cuenta sin acceso al panel (trabajador, desarrollador), 401; con la de
+    // otra cuenta del panel (secretaria, jefe de logística), 403. Ver requireAuth y ROLES_DEL_PANEL.
+    it('solo la administradora: sin sesión o sin acceso al panel 401 y con otro rol del panel 403, en todas las rutas', async () => {
+        const antes = await contar(e.pg, 'select 1 from event_staff');
+        const lucia = (await cuentaDe('573000000201')).id;
+        const rutas: [string, string, unknown][] = [
+            ['GET', `/api/eventos/${ev.gala}/personal`, undefined],
+            ['POST', `/api/eventos/${ev.gala}/personal`, { horaFin: '23:00', etapa: 'desmonte', personal: [`p:${lucia}`] }],
+            ['DELETE', `/api/eventos/${ev.gala}/personal/${lucia}`, undefined]
+        ];
+        for (const [metodo, ruta, cuerpo] of rutas) {
+            assert.equal((await e.pedir(metodo, ruta, cuerpo, null)).status, 401, `${metodo} sin sesión`);
+            for (const rol of ['secretaria', 'jefe_logistica']) {
+                assert.equal((await e.pedir(metodo, ruta, cuerpo, cookieDe(rol))).status, 403, `${metodo} como ${rol}`);
+            }
+            for (const rol of ['trabajador', 'desarrollador']) {
+                assert.equal((await e.pedir(metodo, ruta, cuerpo, cookieDe(rol))).status, 401, `${metodo} como ${rol}`);
+            }
+        }
+        assert.equal(await contar(e.pg, 'select 1 from event_staff'), antes);
+    });
+
+    it('no depende de WhatsApp, Meta ni n8n: ni en el código ni en la base', async () => {
+        const carpeta = path.join(__dirname, '..', 'src', 'asignaciones');
+        for (const archivo of fs.readdirSync(carpeta).filter((a) => a.endsWith('.ts'))) {
+            const codigo = fs.readFileSync(path.join(carpeta, archivo), 'utf8');
+            for (const [, modulo] of codigo.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
+                assert.doesNotMatch(modulo, /whatsapp|meta|n8n|convocatorias/i, `${archivo} importa ${modulo}`);
+            }
+            assert.doesNotMatch(codigo, /graph\.facebook\.com|process\.env/, `${archivo} no debe llamar a servicios externos ni leer variables de entorno`);
+        }
+        // Todas las asignaciones de este bloque se hicieron sin ninguna convocatoria ni mensaje
+        assert.equal(await contar(e.pg, 'select 1 from convocatorias'), 0);
+        assert.equal(await contar(e.pg, 'select 1 from mensajes_whatsapp_entrantes'), 0);
+        assert.ok((await contar(e.pg, 'select 1 from event_staff')) >= 5);
     });
 });

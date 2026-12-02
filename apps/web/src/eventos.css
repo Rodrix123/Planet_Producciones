@@ -720,10 +720,87 @@
     border-color: rgba(52, 211, 153, 0.35);
 }
 
-.detalle-grid {
+/* Franja de información general: fecha, lugar, cliente y cotización, cada uno con su ícono. */
+.detalle-info {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
-    gap: 1.25rem 2rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+    gap: 1rem 0;
+    padding: 0.9rem 0;
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+}
+
+.detalle-info-celda {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.8rem;
+    min-width: 0;
+    padding: 0 1.1rem;
+}
+
+.detalle-info-icono {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 2.6rem;
+    height: 2.6rem;
+    font-size: 1.1rem;
+    color: var(--orange-main);
+    background: rgba(229, 96, 26, 0.12);
+    border-radius: 12px;
+}
+
+.detalle-info-celda .detalle-bloque {
+    min-width: 0;
+}
+
+/* Filas de tarjetas: una debajo de otra y, con ancho, la primera más angosta que la segunda. */
+.detalle-fila {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.9rem;
+    margin-top: 0.9rem;
+}
+
+.detalle-tarjeta {
+    min-width: 0;
+    padding: 0.85rem 1.1rem 0.95rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+}
+
+.detalle-tarjeta > h3 {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin-bottom: 0.55rem;
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: var(--text-light);
+}
+
+.detalle-tarjeta > h3 i {
+    color: var(--orange-main);
+}
+
+.detalle-tarjeta p {
+    padding: 0.2rem 0;
+    font-size: 0.9rem;
+    word-break: break-word;
+}
+
+.detalle-lista {
+    margin: 0;
+    padding-left: 1.2rem;
+    font-size: 0.9rem;
+    line-height: 1.7;
+}
+
+/* Marco de la tabla de horarios del Resumen y del detalle: si no cabe, se desplaza de lado. */
+.tabla-hor-marco {
+    max-width: 100%;
+    overflow-x: auto;
 }
 
 .detalle-bloque h3 {
@@ -909,7 +986,7 @@
     border: none;
     border-radius: 12px;
     cursor: pointer;
-    transition: filter 0.15s;
+    transition: filter 0.15s, color 0.15s, background-color 0.15s;
 }
 
 .btn-asignar-personal:hover {
@@ -919,6 +996,25 @@
 .btn-asignar-personal:focus-visible {
     outline: 2px solid var(--text-light);
     outline-offset: 2px;
+}
+
+/* Plazo vencido (termina la última actividad del evento): sin botón, solo este aviso a la derecha
+   del encabezado (eventos.ts, cerrarAsignacion). */
+.asignacion-cerrada {
+    display: flex;
+    flex-basis: 100%;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+    text-align: right;
+    color: var(--text-muted);
+}
+
+.asignacion-cerrada i {
+    font-size: 1.1rem;
 }
 
 /* El detalle es un contenedor: la composición y las tarjetas se acomodan a su ancho real. */
@@ -954,7 +1050,6 @@
 /* ----- Composición del personal: a la derecha de "Logística y contrato" ----- */
 .detalle-composicion {
     container: composicion / inline-size;
-    grid-column: 1 / -1;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1108,7 +1203,7 @@
 
 /* ----- Personal por etapa: a todo el ancho del detalle ----- */
 .detalle-personal {
-    grid-column: 1 / -1;
+    margin-top: 1.1rem;
 }
 
 .detalle-personal h3 .personal-total {
@@ -1286,11 +1381,18 @@
     }
 }
 
-@container detalle (min-width: 1056px) {
-    .detalle-composicion {
-        grid-column: 2 / -1;
+@container detalle (min-width: 900px) {
+    .detalle-fila-datos,
+    .detalle-fila-logistica {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
     }
 
+    .detalle-info-celda + .detalle-info-celda {
+        border-left: 1px solid var(--border-color);
+    }
+}
+
+@container detalle (min-width: 1056px) {
     .personal-etapas {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
@@ -1307,8 +1409,9 @@
     --asig-superficie: var(--bg-card);
     --asig-superficie-alta: var(--bg-dark);
     --asig-control: var(--bg-input);
-    --asig-fila: var(--bg-input);
-    --asig-fila-hover: #e3e6dc;
+    --asig-campo: var(--bg-card);
+    --asig-fila: #f1f2ec;
+    --asig-fila-hover: #e6e8df;
     --asig-borde: var(--border-color);
     --asig-borde-fuerte: #c4c9ba;
     --asig-tenue: var(--text-muted);
@@ -1322,6 +1425,531 @@
 
 .asig-panel[hidden] {
     display: none;
+}
+
+/* ----- Pestañas del panel del evento (src/panel-evento.ts): Horarios, Personal y Resumen ----- */
+.asig-pestanas {
+    display: flex;
+    gap: 0.35rem;
+    border-bottom: 1px solid var(--asig-borde);
+}
+
+.asig-pestana {
+    flex-shrink: 0;
+    margin-bottom: -1px;
+    padding: 0.6rem 1.15rem;
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text-light);
+    background: transparent;
+    border: none;
+    border-radius: 10px 10px 0 0;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+
+.asig-pestana:hover {
+    background: var(--asig-fila-hover);
+}
+
+.asig-pestana:focus-visible {
+    outline: 2px solid var(--orange-main);
+    outline-offset: -2px;
+}
+
+/* Subrayado naranja de la pestaña elegida (sombra interior: no choca con las esquinas redondeadas). */
+.asig-pestana[aria-selected="true"] {
+    color: var(--orange-text);
+    background: var(--asig-naranja-suave);
+    box-shadow: inset 0 -3px 0 var(--orange-main);
+}
+
+/* Cada pestaña apila su encabezado y su contenido como lo hacía el panel antes de tener pestañas. */
+.asig-vista {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    min-width: 0;
+}
+
+.asig-vista[hidden] {
+    display: none;
+}
+
+/* Título de la pestaña Personal ("Asignar personal"), con el mismo peso que el de Horarios. */
+.asig-titulo-pagina {
+    padding: 0.15rem 0.2rem 0;
+    font-size: 1.6rem;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    color: var(--text-light);
+}
+
+.asig-titulo-pagina:focus {
+    outline: none;
+}
+
+/* Pie de la pestaña Personal: la misma barra de acciones que Horarios, siempre abajo. */
+.asig-pie-pagina {
+    flex-shrink: 0;
+}
+
+/* Las barras inferiores de Personal y Resumen se comportan como la de Horarios: quedan fijas abajo
+   mientras se desplaza la página y tapan el contenido que pasa por detrás (con espacio; en celular la
+   barra apilada taparía demasiado). */
+@media (min-width: 800px) {
+    .asig-pie-pagina,
+    .res-pie {
+        position: sticky;
+        bottom: 0.75rem;
+        z-index: 4;
+    }
+}
+
+/* ----- Pestaña Resumen (src/resumen-evento.ts): plan operativo y una tarjeta por actividad ----- */
+/* La pestaña se acomoda a su propio ancho (contenedor "resumen"), no al de la ventana. */
+#vistaResumen {
+    container: resumen / inline-size;
+    gap: 1rem;
+}
+
+/* Barra del plan operativo: título, indicadores y accesos a editar, en una sola línea compacta. */
+.res-plan {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.7rem 1rem;
+    padding: 0.8rem 1.1rem;
+    background: var(--asig-superficie);
+    border: 1px solid var(--hor-borde-suave, var(--asig-borde));
+    border-radius: 16px;
+    box-shadow: var(--hor-sombra, none);
+}
+
+.res-plan-titulo {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.res-plan-icono,
+.res-act-icono {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    color: var(--orange-main);
+    background: var(--asig-naranja-suave);
+    border-radius: 12px;
+}
+
+.res-plan-icono {
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.25rem;
+}
+
+.res-plan h3 {
+    font-size: 1.35rem;
+    font-weight: 800;
+}
+
+.res-plan-datos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* Indicador: cuántas actividades, cuántas personas y, si hay, cuántas asignaciones se cruzan. */
+.res-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 1rem;
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--text-light);
+    background: var(--asig-control);
+    border: 1px solid var(--asig-borde);
+    border-radius: 999px;
+}
+
+.res-plan-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin-left: auto;
+}
+
+/* "Editar horarios" / "Editar personal": enlace subrayado en naranja con un lápiz. */
+.res-editar {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.2rem 0.3rem;
+    font: inherit;
+    font-size: 0.95rem;
+    color: var(--orange-text);
+    background: none;
+    border: none;
+    border-radius: 6px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.res-editar:hover {
+    color: var(--text-light);
+}
+
+.res-editar:focus-visible {
+    outline: 2px solid var(--orange-main);
+    outline-offset: 2px;
+}
+
+.res-editar i {
+    font-size: 1rem;
+}
+
+/* Las tres actividades en columnas del mismo ancho y, por fila, de la misma altura. */
+.res-actividades {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.res-act {
+    container: actividad / inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    min-width: 0;
+    padding: 1rem 1.1rem 1.1rem;
+    background: var(--asig-superficie);
+    border: 1px solid var(--hor-borde-suave, var(--asig-borde));
+    border-radius: 16px;
+    box-shadow: var(--hor-sombra, none);
+}
+
+.res-act-sin-etapa {
+    border-style: dashed;
+}
+
+.res-act-cabeza {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.res-act-icono {
+    width: 3rem;
+    height: 3rem;
+    font-size: 1.4rem;
+}
+
+.res-act-cabeza h3 {
+    flex: 1;
+    min-width: 0;
+    font-size: 1.4rem;
+    font-weight: 800;
+    overflow-wrap: anywhere;
+}
+
+.res-act-conteo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.35rem 0.85rem;
+    font-size: 0.88rem;
+    font-weight: 700;
+    white-space: nowrap;
+    color: var(--text-light);
+    background: var(--asig-control);
+    border: 1px solid var(--asig-borde);
+    border-radius: 999px;
+}
+
+.res-act-bloque {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    min-width: 0;
+}
+
+/* Barra de sección ("Horario", "Personal asignado") en naranja suave. */
+.res-act-subtitulo {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.45rem 0.75rem;
+    font-size: 1rem;
+    font-weight: 700;
+    background: var(--hor-calido-fuerte, #fdeadb);
+    border-radius: 10px;
+}
+
+.res-act-subtitulo i {
+    color: var(--orange-main);
+}
+
+/* Inicio, Fin y Duración: tres bloques compactos; la duración, resaltada. */
+.res-act-horario {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 0.5rem;
+    margin: 0;
+}
+
+.res-act-dato {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--asig-borde);
+    border-radius: 10px;
+}
+
+.res-act-dato dt {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.85rem;
+    color: var(--text-light);
+}
+
+.res-act-dato dt i {
+    color: var(--asig-tenue);
+}
+
+.res-act-dato dd {
+    margin: 0;
+    font-size: 1.05rem;
+    text-align: center;
+    color: var(--text-light);
+}
+
+.res-act-dia {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--orange-text);
+}
+
+.res-act-dato-duracion {
+    background: var(--hor-calido-fuerte, #fdeadb);
+    border-color: transparent;
+}
+
+.res-act-dato-duracion dt,
+.res-act-dato-duracion dt i {
+    font-weight: 700;
+    color: var(--orange-text);
+}
+
+.res-act-dato-duracion dd {
+    font-size: 1.15rem;
+    font-weight: 800;
+}
+
+.res-act-vacio,
+.res-act-nota {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--asig-tenue);
+}
+
+.res-act-vacio {
+    padding: 0.5rem 0.7rem;
+    background: var(--asig-fila);
+    border-radius: 8px;
+}
+
+.res-act-nota {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+/* Personal: una fila neutra por persona, con su nombre completo. */
+.res-act-personas {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.res-act-personas li {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.95rem;
+    background: var(--asig-fila);
+    border-radius: 8px;
+    overflow-wrap: anywhere;
+}
+
+.res-act-personas li > i {
+    flex-shrink: 0;
+    color: var(--asig-tenue);
+}
+
+/* Tabla de horarios del detalle del evento (src/personal-evento.ts). */
+.detalle-horarios-tabla {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.95rem;
+}
+
+.detalle-horarios-tabla th,
+.detalle-horarios-tabla td {
+    padding: 0.55rem 0.8rem;
+    text-align: left;
+    vertical-align: middle;
+}
+
+.detalle-horarios-tabla thead th {
+    font-weight: 700;
+    white-space: nowrap;
+    background: var(--hor-calido-fuerte, #fdeadb);
+}
+
+.detalle-horarios-tabla thead th:first-child {
+    border-radius: 10px 0 0 10px;
+}
+
+.detalle-horarios-tabla thead th:last-child {
+    border-radius: 0 10px 10px 0;
+}
+
+.detalle-horarios-tabla tbody th,
+.detalle-horarios-tabla tbody td {
+    font-weight: 400;
+    color: var(--text-light);
+    border-bottom: 1px solid var(--asig-borde);
+}
+
+.detalle-horarios-tabla tbody tr:last-child > * {
+    border-bottom: none;
+}
+
+.tabla-hor-actividad {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-weight: 700;
+}
+
+.tabla-hor-actividad i {
+    width: 1.5rem;
+    font-size: 1.15rem;
+    text-align: center;
+    color: var(--orange-main);
+}
+
+.tabla-hor-dia {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--orange-text);
+}
+
+/* Según el ancho de la pestaña: tabletas, dos columnas; celulares, una. */
+@container resumen (max-width: 1040px) {
+    .res-actividades {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* Con holgura, las acciones van en la misma línea que los indicadores, separadas por una línea fina. */
+@container resumen (min-width: 1300px) {
+    .res-plan-acciones {
+        padding-left: 1.1rem;
+        border-left: 1px solid var(--asig-borde);
+    }
+}
+
+@container resumen (max-width: 640px) {
+    .res-actividades {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* En una tarjeta angosta los tres bloques del horario ya no caben en una fila: pasan a una columna. */
+@container actividad (max-width: 330px) {
+    .res-act-horario {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* Tarjeta justa de ancho: el nombre y el contador bajan un punto para no pisarse. */
+@container actividad (max-width: 420px) {
+    .res-act-cabeza {
+        gap: 0.6rem;
+    }
+
+    .res-act-icono {
+        width: 2.6rem;
+        height: 2.6rem;
+        font-size: 1.2rem;
+    }
+
+    .res-act-cabeza h3 {
+        font-size: 1.2rem;
+    }
+
+    .res-act-conteo {
+        padding: 0.3rem 0.65rem;
+        font-size: 0.82rem;
+    }
+}
+
+/* Pie: datos del evento y "Volver al evento". */
+.res-pie {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.1rem;
+    padding: 0.8rem 1.1rem;
+    background: linear-gradient(90deg, var(--hor-calido, #fff4ec), var(--asig-superficie) 70%);
+    border: 1px solid var(--hor-borde-suave, var(--asig-borde));
+    border-radius: 18px;
+    box-shadow: 0 10px 30px rgba(28, 20, 16, 0.08);
+}
+
+.res-pie-icono {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 2.9rem;
+    height: 2.9rem;
+    font-size: 1.3rem;
+    color: var(--orange-main);
+    background: var(--asig-naranja-suave);
+    border-radius: 12px;
+}
+
+.res-pie-datos {
+    flex: 1 1 16rem;
+    min-width: 0;
+}
+
+.res-pie-datos h3 {
+    font-size: 1.1rem;
+    font-weight: 800;
+}
+
+.res-pie-datos p {
+    margin-top: 0.1rem;
+    font-size: 0.92rem;
+    color: var(--asig-tenue);
 }
 
 /* Con el panel abierto, el contenido usa todo el ancho: sin el tope de 1400 px que style.css pone
@@ -1351,6 +1979,62 @@
     border-radius: 3px;
 }
 
+/* Ruta "Eventos / Horarios" del título con la pestaña Horarios abierta (#panelRuta, panel-evento.ts). */
+.panel-ruta {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    /* El título separa sus partes 0.75rem: así "/" queda a la misma distancia de las dos palabras. */
+    margin-left: -0.3rem;
+    font-weight: 400;
+}
+
+.panel-ruta[hidden] {
+    display: none;
+}
+
+.panel-ruta-sep {
+    color: var(--text-muted);
+}
+
+/* Fecha y lugar del evento abierto, a la derecha del título (#panelEventoDatos, panel-evento.ts). */
+.panel-evento-datos {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 1.1rem;
+    margin-left: auto;
+    font-size: 1.05rem;
+    color: var(--text-light);
+}
+
+.panel-evento-datos[hidden] {
+    display: none;
+}
+
+.panel-evento-datos span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.panel-evento-datos i {
+    font-size: 1.15rem;
+    color: var(--text-light);
+}
+
+.panel-evento-sep {
+    width: 1px;
+    height: 1.4rem;
+    background: var(--asig-borde-fuerte, var(--border-color));
+}
+
+/* En pantallas angostas, "/ Horarios" baja de línea en vez de salirse. */
+.panel-topbar h1:has(> .panel-ruta:not([hidden])) {
+    flex-wrap: wrap;
+    row-gap: 0.15rem;
+}
+
 /* Con el panel abierto, el aviso flotante sale arriba para no tapar el botón de asignar. */
 .panel-main:has(> .asig-panel:not([hidden])) ~ .toast {
     top: 1.25rem;
@@ -1359,110 +2043,6 @@
 
 #asigAviso:empty {
     display: none;
-}
-
-/* ----- Encabezado ----- */
-.asig-barra {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem 1.15rem;
-    padding: 0.75rem 1.25rem;
-    background:
-        radial-gradient(120% 160% at 100% 50%, rgba(229, 96, 26, 0.12), transparent 55%),
-        var(--asig-superficie);
-    border: 1px solid var(--asig-borde);
-    border-radius: 16px;
-    box-shadow: 0 8px 24px rgba(28, 20, 16, 0.06);
-}
-
-.asig-volver {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 0.6rem 1rem;
-    font: inherit;
-    font-size: 0.88rem;
-    font-weight: 600;
-    color: var(--text-light);
-    background: var(--asig-superficie-alta);
-    border: 1px solid var(--asig-borde-fuerte);
-    border-radius: 12px;
-    cursor: pointer;
-    transition: border-color 0.15s, background 0.15s;
-}
-
-.asig-volver:hover,
-.asig-volver:focus-visible {
-    border-color: var(--orange-main);
-    background: var(--asig-fila-hover);
-}
-
-.asig-divisor-v {
-    flex-shrink: 0;
-    align-self: center;
-    width: 1px;
-    height: 2.3rem;
-    background: var(--asig-borde-fuerte);
-}
-
-.asig-barra-icono {
-    display: grid;
-    flex-shrink: 0;
-    place-items: center;
-    width: 2.7rem;
-    height: 2.7rem;
-    font-size: 1.25rem;
-    color: var(--orange-main);
-    background: var(--asig-naranja-suave);
-    border: 1px solid rgba(229, 96, 26, 0.35);
-    border-radius: 12px;
-}
-
-.asig-titulos {
-    flex: 1;
-    min-width: 220px;
-}
-
-.asig-titulos h2 {
-    font-size: 1.3rem;
-    font-weight: 700;
-    line-height: 1.2;
-}
-
-.asig-titulos h2:focus {
-    outline: none;
-}
-
-.asig-sub {
-    margin-top: 0.2rem;
-    font-size: 0.86rem;
-    color: var(--asig-tenue);
-}
-
-.asig-estado-evento {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.45rem 1rem;
-    font-size: 0.9rem;
-    font-weight: 700;
-    color: var(--asig-tenue);
-    border: 1px solid var(--asig-borde-fuerte);
-    border-radius: 999px;
-}
-
-.asig-estado-evento.confirmado {
-    color: var(--asig-verde);
-    background: rgba(52, 211, 153, 0.1);
-    border-color: rgba(52, 211, 153, 0.45);
-}
-
-.asig-estado-evento.confirmado i {
-    font-size: 1.05rem;
 }
 
 /* ----- Cuerpo en dos columnas: Personal (57 %) y Personal del evento (43 %) ----- */
@@ -1512,12 +2092,12 @@
     display: flex;
     align-items: center;
     gap: 0.7rem;
-    font-size: 1.35rem;
+    font-size: 1.45rem;
     font-weight: 700;
 }
 
 .asig-col-head h3 i {
-    font-size: 1.2rem;
+    font-size: 1.25rem;
     color: var(--orange-main);
 }
 
@@ -1525,23 +2105,58 @@
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.4rem 0.85rem;
-    font-size: 0.82rem;
+    padding: 0.45rem 1.1rem;
+    font-size: 0.9rem;
+    font-weight: 600;
     color: var(--text-light);
     background: var(--asig-control);
     border: 1px solid var(--asig-borde-fuerte);
-    border-radius: 10px;
+    border-radius: 999px;
 }
 
 .asig-pastilla i {
-    color: var(--asig-tenue);
+    color: var(--text-light);
 }
 
 .asig-pastilla-fuerte {
-    padding: 0.4rem 1rem;
-    font-size: 0.88rem;
+    padding: 0.45rem 1.1rem;
+    font-size: 0.9rem;
     font-weight: 700;
-    border-radius: 999px;
+}
+
+/* "17 disponibles · 21 en total": "17 disponibles" alterna mostrar solo a quienes se pueden asignar. */
+.asig-conteo.activa {
+    border-color: var(--orange-main);
+    background: var(--asig-naranja-suave);
+}
+
+.asig-conteo-filtro {
+    padding: 0.05rem 0.2rem;
+    margin: -0.05rem -0.2rem;
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    text-decoration: underline transparent;
+    text-underline-offset: 3px;
+    transition: color 0.15s, text-decoration-color 0.15s;
+}
+
+.asig-conteo-filtro:hover,
+.asig-conteo-filtro:focus-visible {
+    text-decoration-color: currentColor;
+    outline: none;
+}
+
+.asig-conteo-filtro:focus-visible {
+    box-shadow: 0 0 0 2px var(--orange-main);
+}
+
+.asig-conteo-filtro[aria-pressed="true"] {
+    font-weight: 700;
+    color: var(--orange-text);
 }
 
 /* ----- Controles de la lista ----- */
@@ -1559,165 +2174,82 @@
     container: personal / inline-size;
 }
 
-/* Hora, "Inicio" y contrato en una sola línea; el contrato al extremo derecho. */
-.asig-controles {
-    display: grid;
-    grid-template-columns: minmax(10rem, 16.5rem) auto minmax(12.5rem, 22rem);
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.7rem 1rem;
-}
-
-/* Caja con ícono, rótulo pequeño y valor grande (hora de finalización, tipo de contrato) */
-.asig-caja {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 0.8rem;
-    min-height: 3.3rem;
-    padding: 0.35rem 0.65rem 0.35rem 1rem;
-    background: var(--asig-control);
-    border: 1px solid var(--asig-borde-fuerte);
-    border-radius: 12px;
-    transition: border-color 0.15s;
-}
-
-.asig-caja:focus-within {
-    border-color: var(--orange-main);
-}
-
-.asig-caja.activa {
-    border-color: rgba(229, 96, 26, 0.6);
-}
-
-.asig-hora {
-    min-width: 0;
-    cursor: text;
-}
-
-.asig-contrato {
-    min-width: 0;
-}
-
-.asig-caja-icono {
-    flex-shrink: 0;
-    font-size: 1.1rem;
-    color: var(--asig-tenue);
-}
-
-.asig-caja-campo {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-width: 0;
-}
-
-.asig-caja-campo label {
-    margin: 0;
-    font-size: 0.72rem;
-    color: var(--asig-tenue);
-}
-
-.asig-caja-campo input[type="time"],
-.asig-caja-campo select {
-    width: 100%;
-    padding: 0;
-    font: inherit;
-    font-size: 1.02rem;
-    font-weight: 700;
-    color: var(--text-light);
-    color-scheme: dark;
-    background: transparent;
-    border: none;
-    border-radius: 0;
-    outline: none;
-}
-
-/* Sin la flecha general (shared/base.css): esta caja tiene su propio botón para abrir la lista. */
-.asig-caja-campo select:not([multiple]) {
-    padding-right: 2rem;
-    appearance: none;
-    background-image: none;
-    cursor: pointer;
-}
-
-.asig-caja-campo select option {
-    font-weight: 500;
-    color: var(--text-light);
-    background: var(--bg-card);
-}
-
-/* La flecha abre el selector; el ícono del navegador sobra. */
-.asig-caja-campo input[type="time"]::-webkit-calendar-picker-indicator {
-    display: none;
-}
-
-.asig-caja-abrir {
-    display: grid;
-    flex-shrink: 0;
-    place-items: center;
-    width: 2rem;
-    height: 2rem;
-    color: var(--asig-tenue);
-    background: transparent;
-    border: none;
-    border-radius: 8px;
-    cursor: pointer;
-}
-
-.asig-caja-abrir:hover,
-.asig-caja-abrir:focus-visible {
-    color: var(--orange-main);
-    background: var(--asig-fila-hover);
-    outline: none;
-}
-
-.asig-caja-flecha {
-    position: absolute;
-    right: 1rem;
-    color: var(--asig-tenue);
-    pointer-events: none;
-}
-
-.asig-inicio {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-    font-size: 0.95rem;
-    white-space: nowrap;
-    color: var(--asig-tenue);
-}
-
-.asig-hora-nota {
-    font-size: 0.78rem;
-}
-
-.asig-hora-nota:empty {
-    display: none;
-}
-
-.asig-hora-nota.dia-siguiente {
-    align-self: flex-start;
-    padding: 0.15rem 0.6rem;
-    font-weight: 600;
-    color: var(--asig-azul);
-    background: rgba(43, 84, 184, 0.08);
-    border: 1px solid rgba(43, 84, 184, 0.3);
-    border-radius: 999px;
-}
-
+/* "Asignar a:" y sus casillas Todos, Carga, Organización y Desmonte en una cápsula. "Todos" (las tres
+   funciones) arranca marcado; elegir una función deja solo esa. */
 .asig-destino {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 0.6rem 1rem;
+    gap: 0.6rem 1.1rem;
 }
 
 .asig-destino-nombre {
-    font-size: 0.98rem;
+    flex-shrink: 0;
+    font-size: 1.05rem;
     font-weight: 700;
 }
 
+.asig-funciones {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    padding: 0.3rem;
+    background: rgba(229, 96, 26, 0.04);
+    border: 1px solid #e8e1d8;
+    border-radius: 999px;
+}
+
+.asig-funcion {
+    position: relative;
+    display: inline-flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    height: 2.75rem;
+    margin: 0;
+    padding: 0 1.3rem;
+    font-size: 1.02rem;
+    font-weight: 500;
+    white-space: nowrap;
+    color: var(--text-light);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+
+/* Separador fino entre opciones; se oculta junto a la opción marcada. */
+.asig-funcion + .asig-funcion::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 25%;
+    height: 50%;
+    width: 1px;
+    background: #e2dbd2;
+}
+
+.asig-funcion:has(input:checked)::before,
+.asig-funcion:has(input:checked) + .asig-funcion::before {
+    display: none;
+}
+
+.asig-funcion:hover {
+    background: var(--asig-fila-hover);
+}
+
+.asig-funcion:has(input:checked) {
+    font-weight: 700;
+    color: var(--orange-text);
+    background: #fde3d2;
+}
+
+.asig-funcion .asig-check {
+    width: 1.35rem;
+    height: 1.35rem;
+}
+
+/* Naranja sólido con texto tinta, como los demás botones activos de la paleta clara (contraste AA).
+   Lo usa el selector Extender / Quitar de la pestaña Horarios. */
 .asig-segmentos {
     display: inline-flex;
     gap: 0.25rem;
@@ -1759,7 +2291,6 @@
     outline-offset: 2px;
 }
 
-/* Naranja sólido con texto tinta, como los demás botones activos de la paleta clara (contraste AA). */
 .asig-segmento[aria-pressed="true"] {
     color: var(--ink);
     background: var(--orange-main);
@@ -1770,27 +2301,33 @@
     color: var(--ink);
 }
 
+/* Buscador, tipo de contrato y "Seleccionar visibles" en una fila. */
 .asig-filtros {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.65rem;
+}
+
+.asig-buscar,
+.asig-contrato select,
+.asig-sel-visibles {
+    height: 2.9rem;
+    background: var(--asig-campo);
+    border: 1px solid var(--asig-borde-fuerte);
+    border-radius: 12px;
+    transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .asig-buscar {
     display: flex;
-    flex: 1 1 10rem;
+    flex: 1 1 14rem;
     align-items: center;
-    gap: 0.7rem;
-    height: 2.65rem;
+    gap: 0.75rem;
+    min-width: 0;
     margin: 0;
     padding: 0 1rem;
-    font-size: 1rem;
-    color: var(--asig-tenue);
-    background: var(--asig-control);
-    border: 1px solid var(--asig-borde-fuerte);
-    border-radius: 12px;
-    transition: border-color 0.15s;
+    font-size: 1.05rem;
+    color: var(--text-light);
 }
 
 .asig-buscar:focus-within {
@@ -1801,7 +2338,7 @@
     flex: 1;
     min-width: 0;
     font: inherit;
-    font-size: 0.93rem;
+    font-size: 0.95rem;
     color: var(--text-light);
     background: transparent;
     border: none;
@@ -1812,150 +2349,74 @@
     color: var(--asig-tenue);
 }
 
-/* Desplegable "Mostrar" (src/shared/desplegable.ts): Todos, Disponibles o Ya en [etapa]. La lista
-   se abre encima de las filas, sin desplazarlas. */
-.desplegable {
+.asig-contrato {
     position: relative;
-    flex: 0 1 13.5rem;
-    min-width: 11rem;
+    flex: 0 0 auto;
+    min-width: 0;
 }
 
-.desplegable-boton {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
+.asig-contrato select {
     width: 100%;
-    height: 2.65rem;
-    padding: 0 1rem;
+    padding: 0 2.6rem 0 1rem;
     font: inherit;
-    font-size: 0.93rem;
+    font-size: 0.95rem;
     font-weight: 700;
     color: var(--text-light);
-    background: var(--asig-control);
-    border: 1px solid var(--asig-borde-fuerte);
-    border-radius: 12px;
+    appearance: none;
     cursor: pointer;
-    transition: border-color 0.15s, box-shadow 0.15s;
+    outline: none;
 }
 
-.desplegable-boton:hover {
+/* Sin la flecha general de shared/base.css: esta caja tiene su propio ícono. El selector es más
+   específico que el de base.css a propósito (Vite puede enlazar ese archivo después). */
+.asig-contrato select:not([multiple]):not([size]) {
+    padding-right: 2.6rem;
+    background-image: none;
+}
+
+.asig-contrato select:hover {
     border-color: var(--asig-tenue);
 }
 
-/* Con un filtro distinto de "Todos" el borde queda naranja suave; abierto o con foco, naranja pleno. */
-.desplegable.cambiado .desplegable-boton {
+.asig-contrato select:focus-visible {
+    border-color: var(--orange-main);
+    box-shadow: 0 0 0 1px var(--orange-main);
+}
+
+.asig-contrato.activa select {
     border-color: rgba(229, 96, 26, 0.6);
 }
 
-.desplegable.abierto .desplegable-boton,
-.desplegable-boton:focus-visible {
-    border-color: var(--orange-main);
-    box-shadow: 0 0 0 1px var(--orange-main);
-    outline: none;
-}
-
-.desplegable-valor {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.desplegable-flecha {
-    flex-shrink: 0;
-    font-size: 0.85rem;
-    color: var(--asig-tenue);
-    transition: transform 0.15s;
-}
-
-.desplegable.abierto .desplegable-flecha {
+.asig-contrato select option {
+    font-weight: 500;
     color: var(--text-light);
-    transform: rotate(180deg);
+    background: var(--bg-card);
 }
 
-.desplegable-opciones {
+.asig-contrato i {
     position: absolute;
-    top: calc(100% + 0.35rem);
-    left: 0;
-    z-index: 30;
-    min-width: 100%;
-    margin: 0;
-    padding: 0.35rem;
-    list-style: none;
-    background: var(--asig-superficie);
-    border: 1px solid var(--asig-borde-fuerte);
-    border-radius: 12px;
-    box-shadow: 0 16px 36px rgba(28, 20, 16, 0.16);
-}
-
-.desplegable-opciones[hidden] {
-    display: none;
-}
-
-.desplegable-opciones:focus {
-    outline: none;
-}
-
-.desplegable-opcion {
-    display: flex;
-    align-items: center;
-    gap: 0.7rem;
-    padding: 0.55rem 0.75rem;
-    font-size: 0.9rem;
-    white-space: nowrap;
+    top: 50%;
+    right: 1rem;
+    font-size: 0.85rem;
     color: var(--text-light);
-    border-radius: 8px;
-    cursor: pointer;
-}
-
-.desplegable-opcion:hover,
-.desplegable-opcion.resaltada {
-    background: var(--asig-fila-hover);
-}
-
-.desplegable-opciones:focus-visible .desplegable-opcion.resaltada {
-    outline: 1px solid var(--asig-borde-fuerte);
-}
-
-.desplegable-opcion[aria-selected="true"] {
-    font-weight: 700;
-    background: rgba(229, 96, 26, 0.14);
-}
-
-.desplegable-icono {
-    display: grid;
-    flex-shrink: 0;
-    place-items: center;
-    width: 1.1rem;
-    color: var(--asig-tenue);
-}
-
-.desplegable-opcion[aria-selected="true"] .desplegable-icono {
-    color: var(--text-light);
-}
-
-.desplegable-icono .asig-icono-disponible {
-    font-size: 0.55rem;
-    color: var(--asig-verde);
+    pointer-events: none;
+    transform: translateY(-50%);
 }
 
 .asig-sel-visibles {
     display: inline-flex;
+    flex: 0 0 auto;
     align-items: center;
+    justify-content: center;
     gap: 0.6rem;
-    height: 2.65rem;
     margin: 0;
-    padding: 0 1.05rem;
+    padding: 0 1rem;
     font: inherit;
-    font-size: 0.88rem;
+    font-size: 0.92rem;
     font-weight: 600;
     white-space: nowrap;
     color: var(--text-light);
-    background: var(--asig-control);
-    border: 1px solid var(--asig-borde-fuerte);
-    border-radius: 12px;
     cursor: pointer;
-    transition: border-color 0.15s;
 }
 
 .asig-sel-visibles:hover {
@@ -1963,8 +2424,8 @@
 }
 
 .asig-sel-visibles .asig-check {
-    width: 1.2rem;
-    height: 1.2rem;
+    width: 1.3rem;
+    height: 1.3rem;
 }
 
 .asig-sel-visibles:has(input:checked) {
@@ -1978,68 +2439,76 @@
 
 .asig-instruccion {
     display: flex;
-    flex-wrap: wrap;
     align-items: baseline;
-    gap: 0.25rem 0.5rem;
+    gap: 0.5rem;
     margin: 0;
-    padding-top: 0.75rem;
-    font-size: 0.8rem;
-    color: var(--asig-tenue);
-    border-top: 1px solid var(--asig-borde);
-}
-
-.asig-instruccion strong {
-    font-weight: 600;
+    font-size: 0.86rem;
     color: var(--text-light);
 }
 
-/* Columna Personal mediana: el buscador a todo el ancho y debajo, repartidos, el desplegable y
-   "Seleccionar visibles" (en una sola fila el buscador quedaría muy corto). */
-@container personal (max-width: 600px) {
+.asig-instruccion i {
+    flex-shrink: 0;
+}
+
+/* Columna Personal mediana: "Asignar a:" queda encima de sus casillas, que ocupan el ancho. */
+@container personal (max-width: 700px) {
+    .asig-destino {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .asig-funcion {
+        padding: 0 0.75rem;
+    }
+}
+
+/* El buscador a todo el ancho y debajo, repartidos, el contrato y "Seleccionar visibles". */
+@container personal (max-width: 640px) {
+    .asig-filtros {
+        flex-wrap: wrap;
+    }
+
     .asig-buscar {
         flex-basis: 100%;
     }
 
-    .desplegable,
+    .asig-contrato,
     .asig-sel-visibles {
         flex: 1 1 10rem;
-        min-width: 0;
     }
 
-    .asig-sel-visibles {
-        justify-content: center;
-    }
-}
-
-/* Columna Personal angosta: la instrucción se queda en una línea y los controles se reparten. */
-@container personal (max-width: 640px) {
     .asig-instruccion-extra {
         display: none;
     }
+}
 
-    /* Sin íconos en las cajas, para que la hora y "Todos los contratos" quepan enteros. */
-    .asig-caja .asig-caja-icono {
+/* Las cuatro opciones más juntas para que quepan en una fila. */
+@container personal (max-width: 560px) {
+    .asig-funcion {
+        gap: 0.45rem;
+        padding: 0 0.5rem;
+        font-size: 0.95rem;
+    }
+}
+
+/* Columna angosta (celular): las cuatro opciones en dos filas de dos. */
+@container personal (max-width: 470px) {
+    .asig-funciones {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.25rem;
+        border-radius: 16px;
+    }
+
+    .asig-funcion {
+        height: 2.6rem;
+        padding: 0 0.5rem;
+        font-size: 0.95rem;
+        border-radius: 12px;
+    }
+
+    .asig-funcion + .asig-funcion::before {
         display: none;
-    }
-
-    .asig-caja {
-        padding-left: 0.85rem;
-    }
-}
-
-@container personal (max-width: 520px) {
-    .asig-controles {
-        grid-template-columns: minmax(0, 1fr) auto;
-    }
-
-    .asig-contrato {
-        grid-column: 1 / -1;
-    }
-}
-
-@container personal (max-width: 380px) {
-    .asig-controles {
-        grid-template-columns: minmax(0, 1fr);
     }
 }
 
@@ -2048,7 +2517,7 @@
 .asig-etapa-lista {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: 0.5rem;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -2065,13 +2534,13 @@
     display: flex;
     align-items: center;
     gap: var(--asig-fila-gap);
-    min-height: 3.6rem;
+    min-height: 4.1rem;
     margin: 0;
-    padding: 0.5rem 1rem;
+    padding: 0.55rem 1rem 0.55rem 1.1rem;
     font-size: 0.9rem;
     color: var(--text-light);
     background: var(--asig-fila);
-    border: 1px solid var(--asig-borde);
+    border: 1px solid transparent;
     border-radius: 12px;
 }
 
@@ -2099,7 +2568,7 @@
 
 .asig-opcion.bloqueada:hover {
     background: var(--asig-fila);
-    border-color: var(--asig-borde);
+    border-color: transparent;
 }
 
 /* Quien no se puede elegir se ve más discreto, pero su nombre, contrato y estado siguen legibles. */
@@ -2118,7 +2587,7 @@
     width: 1.5rem;
     height: 1.5rem;
     margin: 0;
-    background: transparent;
+    background: var(--bg-card);
     border: 1.5px solid #80867a;
     border-radius: 6px;
     appearance: none;
@@ -2180,7 +2649,7 @@
 
 /* Los nombres largos pasan a la línea siguiente por palabras, sin cortarse a la mitad. */
 .asig-persona strong {
-    font-size: 0.98rem;
+    font-size: 1.02rem;
     font-weight: 700;
     line-height: 1.3;
     overflow-wrap: break-word;
@@ -2314,6 +2783,35 @@
     }
 }
 
+/* Columna de celular: sin avatar, para que el nombre tenga espacio, y etiquetas más compactas. */
+@container personal (max-width: 360px) {
+    .asig-fila .asig-avatar {
+        display: none;
+    }
+
+    .asig-fila-etiquetas {
+        gap: 0.4rem;
+    }
+
+    .asig-contrato-tag,
+    .asig-estado {
+        gap: 0.35rem;
+        padding: 0.25rem 0.6rem;
+        font-size: 0.78rem;
+    }
+}
+
+/* El encabezado de "Personal del evento" se achica si la columna es angosta. */
+.asig-col-etapas {
+    container: etapas / inline-size;
+}
+
+@container etapas (max-width: 420px) {
+    .asig-col-etapas .asig-col-head h3 {
+        font-size: 1.2rem;
+    }
+}
+
 .asig-punto {
     width: 0.45rem;
     height: 0.45rem;
@@ -2387,9 +2885,9 @@
     display: flex;
     align-items: center;
     gap: 0.75rem 1rem;
-    padding: 0.6rem 0.7rem 0.6rem 1rem;
-    background: var(--asig-control);
-    border: 1px solid var(--asig-borde-fuerte);
+    padding: 0.65rem 0.7rem 0.65rem 1.2rem;
+    background: var(--asig-fila);
+    border: 1px solid var(--asig-borde);
     border-radius: 14px;
 }
 
@@ -2408,11 +2906,11 @@
 }
 
 .asig-seleccion.vacia .asig-seleccion-numero {
-    color: var(--asig-tenue);
+    color: var(--text-light);
 }
 
 .asig-seleccion-texto {
-    font-size: 0.85rem;
+    font-size: 0.95rem;
     line-height: 1.2;
 }
 
@@ -2480,16 +2978,19 @@
     color: var(--asig-tenue);
 }
 
+/* Texto blanco como en el diseño: a 18,7 px en negrita cuenta como texto grande (contraste AA 3:1). */
 .asig-btn-asignar {
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.7rem;
     margin-left: auto;
-    padding: 0.85rem 1.6rem;
-    font-size: 1.02rem;
+    padding: 0.8rem 1.75rem;
+    font-size: 1.17rem;
+    color: #fff;
     white-space: nowrap;
-    box-shadow: 0 8px 22px rgba(229, 96, 26, 0.28);
+    border-radius: 10px;
+    box-shadow: 0 8px 22px rgba(229, 96, 26, 0.3);
 }
 
 .asig-btn-asignar:disabled {
@@ -2501,39 +3002,49 @@
     line-height: 1.45;
 }
 
-/* ----- Personal del evento por etapa (compacto para ver a más personas) ----- */
+/* ----- Personal del evento por función (Carga, Organización, Desmonte) ----- */
 .asig-etapas {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
 }
 
+/* Cada función en su tarjeta: nombre, cuántos hay y su horario arriba; la lista (o el estado vacío)
+   debajo. Las funciones marcadas en "Asignar a" se resaltan en naranja: ahí llegará la selección. */
 .asig-etapa {
-    padding: 0.8rem 1rem;
+    container: funcion / inline-size;
+    padding: 0.8rem 1rem 0.85rem;
     background: var(--asig-superficie-alta);
     border: 1px solid var(--asig-borde);
-    border-radius: 14px;
+    border-radius: 16px;
     transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
 }
 
 .asig-etapa.destino {
-    background: linear-gradient(90deg, rgba(229, 96, 26, 0.2), rgba(229, 96, 26, 0.05) 70%), var(--asig-superficie-alta);
+    background: #fdf2ea;
     border-color: var(--orange-main);
-    box-shadow: 0 0 0 1px rgba(229, 96, 26, 0.35), 0 10px 28px rgba(229, 96, 26, 0.12);
+    box-shadow: 0 0 0 1px rgba(229, 96, 26, 0.25), 0 10px 26px rgba(229, 96, 26, 0.1);
 }
 
 .asig-etapa-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.7rem;
-    margin-bottom: 0.55rem;
+    gap: 0.4rem 1rem;
+    margin-bottom: 0.6rem;
+}
+
+.asig-etapa-nombre {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
 }
 
 .asig-etapa-icono {
-    width: 1.5rem;
-    font-size: 1.25rem;
+    width: 1.6rem;
+    font-size: 1.3rem;
     text-align: center;
-    color: var(--asig-tenue);
+    color: var(--text-light);
 }
 
 .asig-etapa.destino .asig-etapa-icono {
@@ -2541,90 +3052,121 @@
 }
 
 .asig-etapa-head h4 {
-    font-size: 1.08rem;
+    font-size: 1.15rem;
     font-weight: 700;
 }
 
 .asig-etapa-conteo {
-    font-size: 1.02rem;
+    font-size: 1.15rem;
     font-weight: 700;
     color: var(--asig-azul);
 }
 
-.asig-etapa-elegir {
-    margin-left: auto;
-    padding: 0.4rem 0.95rem;
-    font: inherit;
-    font-size: 0.85rem;
-    font-weight: 600;
+/* Horario de la función, separado del nombre por una línea vertical. */
+.asig-etapa-horario {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.2rem 0.6rem;
+    margin: 0 0 0 auto;
+    padding-left: 1rem;
+    font-size: 0.88rem;
     color: var(--text-light);
-    background: transparent;
-    border: 1px solid var(--asig-borde-fuerte);
-    border-radius: 999px;
-    cursor: pointer;
-    transition: border-color 0.15s, color 0.15s, background 0.15s;
+    border-left: 1px solid var(--asig-borde-fuerte);
 }
 
-.asig-etapa-elegir:hover,
-.asig-etapa-elegir:focus-visible {
-    border-color: var(--orange-main);
-    outline: none;
+.asig-etapa-rotulo {
+    font-weight: 700;
 }
 
-.asig-etapa-elegir[aria-pressed="true"] {
-    color: var(--orange-main);
-    background: rgba(229, 96, 26, 0.1);
-    border-color: var(--orange-main);
+.asig-etapa-sep {
+    color: var(--asig-tenue);
+}
+
+/* Tarjeta angosta: el horario baja debajo del nombre, sin la línea vertical. */
+@container funcion (max-width: 520px) {
+    .asig-etapa-horario {
+        flex-basis: 100%;
+        margin-left: 0;
+        padding-left: 0;
+        border-left: none;
+    }
+}
+
+/* Más angosta todavía: inicio y fin en dos líneas, sin el punto que los separa. */
+@container funcion (max-width: 360px) {
+    .asig-etapa-horario {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .asig-etapa-sep {
+        display: none;
+    }
 }
 
 .asig-etapa-vacia {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 0.85rem;
-    padding: 0.6rem 1rem;
-    font-size: 0.9rem;
-    color: var(--asig-tenue);
-    border: 1px dashed var(--asig-borde-fuerte);
-    border-radius: 10px;
+    gap: 0.55rem;
+    padding: 1.15rem 1rem 1.25rem;
+    font-size: 0.95rem;
+    text-align: center;
+    color: var(--text-light);
+    background: var(--bg-card);
+    border: 1px solid var(--asig-borde);
+    border-radius: 12px;
 }
 
 .asig-etapa-vacia i {
-    font-size: 1.05rem;
+    font-size: 1.7rem;
+    color: var(--asig-tenue);
+}
+
+.asig-etapa-vacia p {
+    margin: 0;
 }
 
 .asig-ayuda {
     margin: -0.2rem 0 0.6rem;
 }
 
+/* Personas de la función en una lista con separadores finos. */
 .asig-etapa-lista {
-    gap: 0.35rem;
+    gap: 0;
+    background: var(--bg-card);
+    border: 1px solid var(--asig-borde);
+    border-radius: 12px;
 }
 
 .asig-etapa-persona {
     display: flex;
     align-items: center;
-    gap: 0.7rem;
-    padding: 0.4rem 0.6rem 0.4rem 0.5rem;
+    gap: 0.8rem;
+    min-height: 2.4rem;
+    padding: 0.25rem 0.55rem 0.25rem 0.7rem;
     font-size: 0.9rem;
-    background: var(--asig-control);
-    border: 1px solid var(--asig-borde);
-    border-radius: 10px;
+}
+
+.asig-etapa-persona + .asig-etapa-persona {
+    border-top: 1px solid var(--asig-borde);
 }
 
 .asig-avatar-icono {
     display: grid;
     flex-shrink: 0;
     place-items: center;
-    width: 1.8rem;
-    height: 1.8rem;
-    font-size: 0.8rem;
+    width: 1.6rem;
+    height: 1.6rem;
+    font-size: 0.75rem;
     color: var(--asig-tenue);
     border: 1px solid var(--asig-borde-fuerte);
     border-radius: 50%;
 }
 
 .asig-etapa-persona .asig-persona strong {
-    font-size: 0.92rem;
+    font-size: 0.93rem;
 }
 
 .asig-etapa-persona .fa-whatsapp {
@@ -2640,8 +3182,8 @@
     margin-left: auto;
     font-size: 0.8rem;
     color: var(--text-light);
-    background: transparent;
-    border: 1.5px solid #9aa08f;
+    background: var(--bg-card);
+    border: 1.5px solid var(--ink-soft);
     border-radius: 50%;
     cursor: pointer;
     transition: color 0.15s, border-color 0.15s;
@@ -2757,16 +3299,18 @@
 /* ----- Escritorio con altura suficiente: la página ocupa justo la ventana y cada lista se
    desplaza por dentro, sin alturas fijas (se adapta al zoom y a la resolución). Con menos de
    800 px de alto (zoom alto o portátil de 768 px) la lista quedaría con dos o tres filas, así que
-   ahí la página se desplaza, la lista tiene un tope alto y el pie queda fijo abajo. ----- */
+   ahí la página se desplaza, la lista tiene un tope alto y el pie queda fijo abajo. Solo con la
+   pestaña Personal abierta: Horarios y Resumen se desplazan con la página. ----- */
 @media (min-width: 1001px) and (min-height: 800px) {
-    .panel-main:has(> .asig-panel:not([hidden])) {
+    .panel-main:has(> .asig-panel:not([hidden]) > .asig-vista-personal:not([hidden])) {
         display: flex;
         flex-direction: column;
         height: 100vh;
         height: 100dvh;
     }
 
-    .asig-panel {
+    .asig-panel,
+    .asig-vista-personal {
         flex: 1;
         min-height: 0;
     }
@@ -2812,26 +3356,21 @@
         padding: 1rem 2rem 1rem 1rem;
     }
 
-    .asig-barra,
     .asig-col {
         padding: 1rem;
     }
 
-    .asig-barra .asig-divisor-v,
-    .asig-barra-icono {
-        display: none;
-    }
-
-    .asig-estado-evento {
-        padding: 0.4rem 0.85rem;
-        font-size: 0.85rem;
+    /* Las tres pestañas a lo ancho, del mismo tamaño. */
+    .asig-pestana {
+        flex: 1;
+        padding: 0.6rem 0.5rem;
     }
 
     .asig-col-head h3 {
         font-size: 1.2rem;
     }
 
-    /* La etapa de destino: tres botones iguales a todo el ancho, sin íconos. */
+    /* Selector de segmentos (Extender / Quitar en Horarios): botones iguales a todo el ancho, sin íconos. */
     .asig-segmentos {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2879,5 +3418,10 @@
     .btn-asignar-personal {
         width: 100%;
         justify-content: center;
+    }
+
+    .asignacion-cerrada {
+        justify-content: center;
+        text-align: center;
     }
 }

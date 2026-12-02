@@ -7,6 +7,8 @@
 //                                                           asigna a una etapa (todo o nada) y guarda la hora fin
 //   DELETE /api/eventos/:eventoId/personal/:perfilId[?etapa=carga]
 //                                                           quita a alguien del evento o solo de una etapa
+//   PUT    /api/eventos/:eventoId/horarios                  { horarios: { carga|organizacion|desmonte: { inicio, fin } | null } }
+//                                                           guarda el horario de cada actividad (crearHorariosRouter)
 //
 // Errores: { status: 'error', codigo, message, detalles? } con 400 (solicitud mal formada),
 // 401/403 (sin sesión / sin rol), 404 (no existe), 409 (las reglas no lo permiten), 502 (Supabase no
@@ -18,7 +20,7 @@ import { asyncHandler } from '../asyncHandler';
 import { requireAuth, requireRole } from '../auth';
 import { limitePanel } from '../limitador';
 import type { BaseDeDatos } from './conexion';
-import { asignarPersonal, consultarPersonal, ErrorAsignacion, quitarAsignacion, type CuentasDePersonal } from './servicio';
+import { asignarPersonal, consultarPersonal, ErrorAsignacion, guardarHorarios, quitarAsignacion, type CuentasDePersonal } from './servicio';
 
 function leerEventoId(req: Request): number {
     const texto = String(req.params.eventoId ?? '');
@@ -55,7 +57,7 @@ function manejarErrores(err: unknown, _req: Request, res: Response, next: NextFu
         res.status(503).json({
             status: 'error',
             codigo: 'FALTA_MIGRACION',
-            message: 'La base de datos aún no tiene lo necesario para asignar personal: aplica las migraciones 0011_asignacion_personal.sql y 0012_etapas_personal.sql (carpeta supabase/migrations).'
+            message: 'La base de datos aún no tiene lo necesario para asignar personal: aplica las migraciones 0011_asignacion_personal.sql, 0012_etapas_personal.sql y 20261130120000_horarios_por_actividad_en_eventos.sql (carpeta supabase/migrations).'
         });
         return;
     }
@@ -78,6 +80,19 @@ export function crearAsignacionesRouter(db: BaseDeDatos, cuentas: CuentasDePerso
 
     router.delete('/:perfilId', asyncHandler(async (req, res) => {
         res.json({ status: 'ok', ...(await quitarAsignacion(db, leerEventoId(req), String(req.params.perfilId), req.query.etapa)) });
+    }));
+
+    router.use(manejarErrores);
+    return router;
+}
+
+/** Horario de cada actividad del evento (solo la administradora). Se monta en /api/eventos/:eventoId/horarios. */
+export function crearHorariosRouter(db: BaseDeDatos): Router {
+    const router = Router({ mergeParams: true });
+    router.use(limitePanel, requireAuth, requireRole('administrador'));
+
+    router.put('/', asyncHandler(async (req, res) => {
+        res.json({ status: 'ok', ...(await guardarHorarios(db, leerEventoId(req), req.body)) });
     }));
 
     router.use(manejarErrores);

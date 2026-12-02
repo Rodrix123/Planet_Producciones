@@ -1,0 +1,938 @@
+/* ---------- Pestaña Horarios del panel del evento (src/horarios-evento.ts) ----------
+   Fondo claro con detalles en naranja: tarjetas con borde naranja fino y sombra suave, y las
+   acciones principales en degradado naranja con texto blanco. El texto blanco va en tamaño grande
+   (1.17rem en negrita) para cumplir el contraste AA de texto grande (≥ 3:1) sobre el degradado;
+   con texto pequeño (celular) el degradado es más oscuro (≥ 4.5:1). Usa los tonos del panel
+   (variables --asig-* de eventos.css). Se acomoda al ancho de la pestaña, no al de la ventana. */
+
+/* Las variables y los botones también los usan las pestañas Personal y Resumen: por eso van en el panel. */
+.asig-panel {
+    --hor-borde: rgba(229, 96, 26, 0.3);
+    --hor-borde-suave: rgba(229, 96, 26, 0.16);
+    --hor-calido: #fff4ec;
+    --hor-calido-fuerte: #fdeadb;
+    --hor-degradado: linear-gradient(180deg, #ee6a20 0%, #d4500d 100%);
+    --hor-degradado-hover: linear-gradient(180deg, #e2611a 0%, #c2490b 100%);
+    --hor-degradado-oscuro: linear-gradient(180deg, #c2490b 0%, #a63e08 100%);
+    --hor-sombra: 0 10px 30px rgba(28, 20, 16, 0.06), 0 1px 2px rgba(28, 20, 16, 0.04);
+    --hor-verde-suave: #e3f3e8;
+}
+
+#vistaHorarios {
+    container: horarios / inline-size;
+    gap: 0.8rem;
+}
+
+/* Texto solo para lectores de pantalla. */
+.hor-oculto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.hor-nw {
+    white-space: nowrap;
+}
+
+#horAviso:empty {
+    display: none;
+}
+
+/* ----- Encabezado: título, subtítulo y contador de actividades asignadas ----- */
+.hor-encabezado {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    padding: 0.1rem 0.2rem 0;
+}
+
+.hor-titulos {
+    min-width: 0;
+}
+
+.hor-titulos h2 {
+    font-size: 1.5rem;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    color: var(--text-light);
+}
+
+.hor-titulos h2:focus {
+    outline: none;
+}
+
+.hor-subtitulo {
+    margin-top: 0.2rem;
+    font-size: 0.92rem;
+    color: var(--asig-tenue);
+}
+
+.hor-contador {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.1rem;
+    padding: 0.4rem 0.95rem;
+    font-size: 0.92rem;
+    font-weight: 700;
+    white-space: nowrap;
+    color: var(--asig-tenue);
+    background: var(--asig-control);
+    border-radius: 999px;
+}
+
+.hor-contador[hidden] {
+    display: none;
+}
+
+.hor-contador i {
+    font-size: 1.05rem;
+}
+
+.hor-contador.todas {
+    color: var(--asig-verde);
+    background: var(--hor-verde-suave);
+}
+
+.hor-contador.algunas {
+    color: var(--orange-text);
+    background: var(--asig-naranja-suave);
+}
+
+.hor-contenido {
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+}
+
+/* ----- Tarjetas ----- */
+.hor-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    background: var(--asig-superficie);
+    border: 1px solid var(--hor-borde);
+    border-radius: 18px;
+    box-shadow: var(--hor-sombra);
+}
+
+.hor-card-error {
+    gap: 1rem;
+    padding: 1.25rem 1.4rem;
+}
+
+/* Franja cálida de la cabecera, con un trazo diagonal decorativo a la derecha. */
+.hor-card-cabeza {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 0.65rem 1.25rem;
+    background:
+        linear-gradient(115deg, transparent 80%, rgba(229, 96, 26, 0.06) 80%, rgba(229, 96, 26, 0.06) 88%, transparent 88%),
+        linear-gradient(180deg, #fff0e4 0%, rgba(255, 244, 236, 0.35) 100%);
+}
+
+/* ----- Pestañas de actividad: Carga, Organización y Desmonte ----- */
+.hor-actividades {
+    display: inline-flex;
+    max-width: 100%;
+    padding: 0.3rem;
+    background: var(--asig-superficie);
+    border: 1px solid var(--hor-borde-suave);
+    border-radius: 16px;
+    box-shadow: 0 6px 16px rgba(28, 20, 16, 0.07);
+}
+
+.hor-actividad {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    min-width: 9rem;
+    height: 2.55rem;
+    padding: 0 1.3rem;
+    font: inherit;
+    font-size: 1.02rem;
+    font-weight: 700;
+    white-space: nowrap;
+    color: var(--text-light);
+    background: transparent;
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.hor-actividad i {
+    font-size: 1.1rem;
+    color: var(--orange-main);
+}
+
+/* Línea fina entre dos pestañas sin elegir. */
+.hor-actividad + .hor-actividad::before {
+    content: '';
+    position: absolute;
+    top: 28%;
+    bottom: 28%;
+    left: 0;
+    width: 1px;
+    background: var(--asig-borde-fuerte);
+}
+
+.hor-actividad[aria-selected="true"]::before,
+.hor-actividad[aria-selected="true"] + .hor-actividad::before {
+    display: none;
+}
+
+.hor-actividad:hover:not([aria-selected="true"]) {
+    background: var(--asig-naranja-suave);
+}
+
+.hor-actividad:focus-visible {
+    outline: 2px solid var(--orange-main);
+    outline-offset: 2px;
+}
+
+.hor-actividad[aria-selected="true"] {
+    color: #fff;
+    background: var(--hor-degradado);
+    box-shadow: 0 6px 16px rgba(229, 96, 26, 0.32);
+    text-shadow: 0 1px 1px rgba(120, 40, 0, 0.25);
+}
+
+.hor-actividad[aria-selected="true"] i {
+    color: #fff;
+}
+
+.hor-actividad[aria-selected="true"]:focus-visible {
+    outline-color: var(--text-light);
+}
+
+/* Punto de "cambios sin aplicar". */
+.hor-actividad-punto {
+    flex-shrink: 0;
+    width: 0.5rem;
+    height: 0.5rem;
+    background: var(--orange-main);
+    border-radius: 50%;
+}
+
+.hor-actividad-punto[hidden] {
+    display: none;
+}
+
+.hor-actividad[aria-selected="true"] .hor-actividad-punto {
+    background: #fff;
+}
+
+/* ----- Inicio y Finalización, separados por una línea vertical ----- */
+.hor-formulario {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    column-gap: 2.25rem;
+    padding: 0.9rem 1.25rem 0;
+}
+
+.hor-divisor-v {
+    width: 1px;
+    background: var(--asig-borde);
+}
+
+.hor-columna {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.hor-columna-cabeza {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3rem 1.1rem;
+    margin-bottom: 0.55rem;
+}
+
+.hor-columna-titulo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: var(--text-light);
+}
+
+.hor-columna-titulo i {
+    font-size: 1.2rem;
+}
+
+.hor-icono-inicio {
+    color: var(--asig-verde);
+}
+
+.hor-icono-fin {
+    color: var(--orange-main);
+}
+
+.hor-columna-fecha {
+    font-size: 0.88rem;
+    color: var(--asig-tenue);
+}
+
+.hor-columna-fecha.dia-siguiente {
+    font-weight: 700;
+    color: var(--orange-text);
+}
+
+.hor-controles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding-left: 1.7rem;
+}
+
+.hor-dos-puntos {
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.hor-select {
+    position: relative;
+    display: inline-flex;
+}
+
+.hor-select select {
+    height: 2.5rem;
+    min-width: 4.8rem;
+    padding: 0 2.2rem 0 1rem;
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-light);
+    background: var(--asig-superficie);
+    border: 1px solid var(--asig-borde-fuerte);
+    border-radius: 12px;
+    box-shadow: 0 2px 6px rgba(28, 20, 16, 0.05);
+    appearance: none;
+    cursor: pointer;
+    transition: border-color 0.15s;
+}
+
+/* Sin la flecha general de shared/base.css: este selector tiene su propio ícono. El selector es más
+   específico que el de base.css a propósito (Vite puede enlazar ese archivo después). */
+.hor-select select:not([multiple]):not([size]) {
+    padding-right: 2.2rem;
+    background-image: none;
+}
+
+.hor-select-periodo {
+    margin-left: 0.6rem;
+}
+
+.hor-select-periodo select {
+    min-width: 5.6rem;
+}
+
+.hor-select i {
+    position: absolute;
+    top: 50%;
+    right: 0.95rem;
+    font-size: 0.8rem;
+    color: var(--text-light);
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+.hor-select select:hover:not(:disabled) {
+    border-color: var(--orange-main);
+}
+
+.hor-select select:focus-visible {
+    outline: 2px solid var(--orange-main);
+    outline-offset: 2px;
+}
+
+/* Solo lectura (evento sin confirmar o con el plazo vencido): se lee, pero no se elige. */
+.hor-select select:disabled {
+    background: var(--asig-control);
+    box-shadow: none;
+    cursor: default;
+}
+
+.hor-select:has(select:disabled) i {
+    opacity: 0.4;
+}
+
+/* Aviso de validación bajo la hora (vacío = no ocupa espacio). */
+.hor-ayuda {
+    margin-top: 0.5rem;
+    padding-left: 2rem;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--danger);
+}
+
+.hor-ayuda:empty {
+    display: none;
+}
+
+/* ----- Barra Desde / Hasta con la acción de la actividad ----- */
+.hor-barra {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 1.2rem;
+    margin: 0.75rem 1.25rem 1rem;
+    padding: 0.5rem 0.6rem 0.5rem 0.8rem;
+    background: var(--hor-calido);
+    border-radius: 16px;
+}
+
+.hor-barra-icono {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 2.6rem;
+    height: 2.6rem;
+    font-size: 1.25rem;
+    color: var(--orange-main);
+    background: rgba(229, 96, 26, 0.12);
+    border-radius: 12px;
+}
+
+.hor-barra-divisor {
+    flex-shrink: 0;
+    width: 1px;
+    height: 2rem;
+    background: rgba(229, 96, 26, 0.22);
+}
+
+.hor-barra-dato {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.2rem 0.6rem;
+    font-size: 0.98rem;
+    color: var(--text-light);
+}
+
+.hor-barra-dato strong {
+    font-weight: 800;
+}
+
+.hor-barra-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    margin-left: auto;
+}
+
+/* ----- Botones ----- */
+.hor-btn-primario,
+.hor-btn-sec {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    height: 2.7rem;
+    padding: 0 1.4rem;
+    font: inherit;
+    font-size: 1.17rem;
+    font-weight: 700;
+    white-space: nowrap;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+}
+
+.hor-btn-primario {
+    color: #fff;
+    background: var(--hor-degradado);
+    border: none;
+    box-shadow: 0 8px 18px rgba(229, 96, 26, 0.3);
+    text-shadow: 0 1px 1px rgba(120, 40, 0, 0.25);
+}
+
+.hor-btn-primario:hover:not(:disabled) {
+    background: var(--hor-degradado-hover);
+}
+
+.hor-btn-primario:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+.hor-btn-primario:focus-visible {
+    outline: 2px solid var(--text-light);
+    outline-offset: 3px;
+}
+
+.hor-btn-primario:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+    box-shadow: none;
+}
+
+.hor-btn-sec {
+    color: var(--text-light);
+    background: var(--asig-superficie);
+    border: 1px solid var(--asig-borde-fuerte);
+    box-shadow: 0 2px 8px rgba(28, 20, 16, 0.06);
+}
+
+.hor-btn-sec:hover:not(:disabled) {
+    background: var(--hor-calido);
+    border-color: var(--orange-main);
+}
+
+.hor-btn-sec:focus-visible {
+    outline: 2px solid var(--orange-main);
+    outline-offset: 2px;
+}
+
+.hor-btn-sec:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.hor-btn-cancelar {
+    min-width: 9.5rem;
+}
+
+/* ----- Horarios asignados ----- */
+.hor-asignados .hor-card-cabeza {
+    padding: 0.6rem 1.25rem;
+}
+
+.hor-card-icono {
+    font-size: 1.2rem;
+    color: var(--orange-main);
+}
+
+.hor-asignados h3 {
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: var(--text-light);
+}
+
+.hor-tabla-marco {
+    padding: 0 1.25rem 0.5rem;
+}
+
+.hor-tabla {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.93rem;
+}
+
+.hor-tabla th,
+.hor-tabla td {
+    padding: 0.5rem 0.9rem;
+    text-align: left;
+    vertical-align: middle;
+}
+
+.hor-tabla thead th {
+    font-weight: 700;
+    white-space: nowrap;
+    background: var(--hor-calido-fuerte);
+}
+
+.hor-tabla thead th:first-child {
+    border-radius: 10px 0 0 10px;
+}
+
+.hor-tabla thead th:last-child {
+    border-radius: 0 10px 10px 0;
+}
+
+.hor-tabla thead th:nth-child(1) { width: 21%; }
+.hor-tabla thead th:nth-child(2),
+.hor-tabla thead th:nth-child(3) { width: 23%; }
+.hor-tabla thead th:nth-child(4) { width: 14%; }
+
+.hor-tabla tbody th,
+.hor-tabla tbody td {
+    font-weight: 400;
+    color: var(--text-light);
+    border-bottom: 1px solid var(--asig-borde);
+}
+
+.hor-tabla tbody tr:last-child > * {
+    border-bottom: none;
+}
+
+.hor-tabla-actividad {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.7rem;
+    font-weight: 700;
+}
+
+.hor-tabla-actividad i {
+    width: 1.6rem;
+    font-size: 1.2rem;
+    text-align: center;
+    color: var(--orange-main);
+}
+
+.hor-estado-actividad {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.3rem 0.85rem;
+    font-size: 0.88rem;
+    font-weight: 700;
+    white-space: nowrap;
+    color: var(--asig-tenue);
+    background: var(--asig-control);
+    border-radius: 999px;
+}
+
+.hor-estado-actividad i {
+    font-size: 1rem;
+}
+
+.hor-estado-actividad.asignado {
+    color: var(--asig-verde);
+    background: var(--hor-verde-suave);
+}
+
+/* ----- Barra inferior de acciones ----- */
+.hor-pie {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem 1.25rem;
+    padding: 0.6rem 0.9rem 0.6rem 1.25rem;
+    background: var(--asig-superficie);
+    border: 1px solid var(--asig-borde);
+    border-radius: 18px;
+    box-shadow: 0 10px 30px rgba(28, 20, 16, 0.08);
+}
+
+.hor-pie-estado {
+    display: flex;
+    flex: 1 1 18rem;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+    font-size: 0.88rem;
+    line-height: 1.4;
+}
+
+.hor-estado {
+    color: var(--asig-tenue);
+}
+
+.hor-estado.listo i {
+    color: var(--asig-verde);
+}
+
+.hor-estado.pendiente {
+    color: var(--orange-text);
+}
+
+.hor-error[hidden] {
+    display: none;
+}
+
+.hor-pie-botones {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.85rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hor-actividad,
+    .hor-select select,
+    .hor-btn-primario,
+    .hor-btn-sec {
+        transition: none;
+    }
+}
+
+/* Con espacio, las acciones quedan siempre a la vista al desplazarse (en celular la barra apilada
+   taparía demasiado). */
+@container horarios (min-width: 641px) {
+    .hor-pie {
+        position: sticky;
+        bottom: 0.75rem;
+        z-index: 4;
+    }
+}
+
+/* ----- Según el ancho de la pestaña (van al final: si no, las reglas base las anulan) ----- */
+@container horarios (max-width: 1100px) {
+    .hor-actividad {
+        min-width: 0;
+        padding: 0 1.25rem;
+    }
+
+    .hor-formulario {
+        column-gap: 1.5rem;
+    }
+}
+
+/* Columnas angostas: los controles ya no se sangran bajo el título. */
+@container horarios (max-width: 900px) {
+    .hor-controles,
+    .hor-ayuda {
+        padding-left: 0;
+    }
+}
+
+/* La tabla pasa a una tarjeta por actividad: nombre y estado arriba, horas debajo con su nombre. */
+@container horarios (max-width: 820px) {
+    .hor-tabla,
+    .hor-tabla tbody,
+    .hor-tabla tbody th,
+    .hor-tabla tbody td {
+        display: block;
+    }
+
+    .hor-tabla thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+    }
+
+    /* Nombre y estado en la primera línea (si no caben, el estado baja); las horas debajo. */
+    .hor-tabla tbody tr {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.45rem 1rem;
+        padding: 0.9rem 0;
+        border-bottom: 1px solid var(--asig-borde);
+    }
+
+    .hor-tabla tbody tr:last-child {
+        border-bottom: none;
+    }
+
+    .hor-tabla tbody th,
+    .hor-tabla tbody td {
+        padding: 0;
+        border-bottom: none;
+    }
+
+    .hor-celda-estado {
+        order: 1;
+    }
+
+    /* Con dos clases, para ganarle a ".hor-tabla tbody td" (bloque y sin relleno). */
+    .hor-tabla .hor-celda-dato {
+        display: grid;
+        flex: 1 1 100%;
+        order: 2;
+        grid-template-columns: 6.6rem minmax(0, 1fr);
+        gap: 0 0.5rem;
+        padding-left: 2.8rem;
+        font-size: 0.95rem;
+    }
+
+    .hor-celda-dato::before {
+        content: attr(data-etiqueta) ':';
+        font-weight: 700;
+        color: var(--asig-tenue);
+    }
+}
+
+@container horarios (max-width: 420px) {
+    .hor-tabla .hor-celda-dato {
+        grid-template-columns: 6rem minmax(0, 1fr);
+        padding-left: 0;
+    }
+}
+
+/* Inicio y Finalización una debajo de otra; la línea divisoria pasa a ser horizontal. */
+@container horarios (max-width: 720px) {
+    .hor-formulario {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 1.1rem 1.1rem 0.2rem;
+    }
+
+    .hor-divisor-v {
+        height: 1px;
+        margin: 1rem 0;
+    }
+
+    .hor-card-cabeza,
+    .hor-asignados .hor-card-cabeza {
+        padding: 0.85rem 1.1rem;
+    }
+
+    .hor-barra {
+        margin: 1rem 1.1rem 1.1rem;
+    }
+
+    .hor-tabla-marco {
+        padding: 0 1.1rem 0.4rem;
+    }
+}
+
+/* Celular: pestañas a lo ancho, barra apilada y un botón por fila. */
+@container horarios (max-width: 640px) {
+    .hor-titulos h2 {
+        font-size: 1.45rem;
+    }
+
+    .hor-subtitulo {
+        font-size: 0.95rem;
+    }
+
+    .hor-card-cabeza,
+    .hor-asignados .hor-card-cabeza {
+        padding: 0.75rem;
+    }
+
+    .hor-actividades {
+        display: flex;
+        width: 100%;
+        padding: 0.25rem;
+    }
+
+    .hor-actividad {
+        flex: 1 1 0;
+        flex-direction: column;
+        gap: 0.25rem;
+        min-width: 0;
+        height: auto;
+        min-height: 3.6rem;
+        padding: 0.45rem 0.15rem;
+        font-size: 0.8rem;
+    }
+
+    .hor-actividad i {
+        font-size: 1.15rem;
+    }
+
+    /* Texto blanco pequeño: degradado más oscuro para el contraste AA (≥ 4.5:1). */
+    .hor-actividad[aria-selected="true"] {
+        background: var(--hor-degradado-oscuro);
+    }
+
+    .hor-actividad-punto {
+        position: absolute;
+        top: 0.4rem;
+        right: 0.45rem;
+    }
+
+    .hor-select select {
+        min-width: 4.6rem;
+        padding: 0 2.1rem 0 0.95rem;
+    }
+
+    .hor-select select:not([multiple]):not([size]) {
+        padding-right: 2.1rem;
+    }
+
+    .hor-select-periodo {
+        margin-left: 0.2rem;
+    }
+
+    .hor-select-periodo select {
+        min-width: 5.6rem;
+    }
+
+    /* Barra: el reloj a la izquierda, Desde y Hasta uno debajo del otro, y las acciones abajo. */
+    .hor-barra {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 0.35rem 0.9rem;
+    }
+
+    .hor-barra-divisor {
+        display: none;
+    }
+
+    .hor-barra-icono {
+        grid-row: 1 / span 2;
+        width: 2.6rem;
+        height: 2.6rem;
+        font-size: 1.2rem;
+    }
+
+    .hor-barra-dato {
+        font-size: 1rem;
+    }
+
+    .hor-barra-acciones {
+        grid-column: 1 / -1;
+        justify-content: flex-end;
+        margin: 0.4rem 0 0;
+    }
+
+    /* Si el texto no cabe, el botón crece en alto en vez de recortarlo. */
+    .hor-btn-primario,
+    .hor-btn-sec {
+        height: auto;
+        min-height: 3.15rem;
+        padding: 0.45rem 1rem;
+        line-height: 1.2;
+        text-align: center;
+        white-space: normal;
+    }
+
+    .hor-pie {
+        padding: 0.9rem 1rem;
+    }
+}
+
+/* Celular: un botón por fila, con la acción principal primero. */
+@container horarios (max-width: 480px) {
+    .hor-barra-acciones,
+    .hor-pie-botones {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        width: 100%;
+    }
+
+    .hor-btn-guardar {
+        order: -1;
+    }
+}
+
+/* Celulares: "Organización" ya no cabe con holgura en un tercio del ancho (con otras fuentes del
+   sistema sería aún más ancho), así que las pestañas se apilan, una por fila. */
+@container horarios (max-width: 330px) {
+    .hor-actividades {
+        flex-direction: column;
+    }
+
+    .hor-actividad {
+        flex: 0 0 auto;
+        flex-direction: row;
+        justify-content: flex-start;
+        gap: 0.6rem;
+        min-height: 2.75rem;
+        padding: 0 0.9rem;
+        font-size: 0.92rem;
+    }
+
+    .hor-actividad + .hor-actividad::before {
+        display: none;
+    }
+
+    .hor-actividad-punto {
+        position: static;
+    }
+}
