@@ -1,28 +1,27 @@
 // Pruebas del directorio de clientes (GET /api/consulta/clientes, /clientes/:id,
 // /clientes/:id/registros y /clientes/:id/registros/:cotizacionId).
 //
-// Montan la ruta real sobre un Postgres embebido (PGlite) con las columnas reales de Supabase
-// (test/fixtures/esquema_consulta.sql). No necesitan Docker, internet ni credenciales, y nunca
-// tocan la base real.
+// Montan la ruta real sobre un Postgres embebido (PGlite) instalado con las migraciones reales del
+// proyecto (test/helpers/instalacionProyecto.ts). No necesitan Docker, internet ni credenciales, y
+// nunca tocan la base real.
 //
 // Ejecutar:  npm run test --workspace apps/server
 
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
-import path from 'node:path';
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { cifrar, estaCifrado } from '@my-app/db/cifrado';
 import type { ClienteFicha, Paginacion, RegistroConsulta, ResumenCliente } from '../src/routes/consulta.routes';
+import { aplicar } from './helpers/instalacionPersonal';
+import { rutaProyectoDesdeCero } from './helpers/instalacionProyecto';
 
 // Clave de prueba para guardar teléfonos y documentos cifrados, como en la base real.
 process.env.CLAVE_CIFRADO_DATOS ??= Buffer.alloc(32, 7).toString('base64');
 
-const SQL_ESQUEMA = fs.readFileSync(path.join(__dirname, 'fixtures', 'esquema_consulta.sql'), 'utf8');
 const TABLAS = ['users', 'venue', 'transportation', 'quote', 'events'];
 
 interface RespuestaDirectorio {
@@ -132,7 +131,7 @@ before(async () => {
     })}`;
 
     db = await PGlite.create();
-    await db.exec(SQL_ESQUEMA);
+    await aplicar(db, rutaProyectoDesdeCero());
 
     const app = express();
     const { protegerCsrf, tokenCsrf } = await import('../src/csrf');

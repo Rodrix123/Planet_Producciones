@@ -1,7 +1,7 @@
 // Pruebas de la asignación de personal a eventos confirmados (historia de usuario 2).
 //
-// Levantan las rutas reales (src/asignaciones/rutas.ts) sobre un Postgres embebido (PGlite) con el
-// esquema real (test/fixtures/esquema_asignacion.sql) más la migración 0011, y simulan Supabase Auth.
+// Levantan las rutas reales (src/asignaciones/rutas.ts) sobre un Postgres embebido (PGlite) instalado
+// con las migraciones reales del proyecto (test/helpers/instalacionProyecto.ts), y simulan Supabase Auth.
 // No necesitan internet ni credenciales y nunca tocan la base real. Nombres y celulares son ficticios.
 //
 // Ejecutar:  npm run test --workspace apps/server
@@ -24,6 +24,7 @@ process.env.CLAVE_CIFRADO_DATOS ??= Buffer.alloc(32, 7).toString('base64');
 import type { BaseDeDatos } from '../src/asignaciones/conexion';
 import type { CuentasDePersonal } from '../src/asignaciones/servicio';
 import { aplicar, rutaDesdeCero } from './helpers/instalacionPersonal';
+import { rutaProyectoAntesDe, rutaProyectoDesdeCero } from './helpers/instalacionProyecto';
 import {
     cierreDeAsignacion,
     diasQueOcupa,
@@ -39,17 +40,22 @@ import { configurarCuentas } from '../src/cuentaSesion';
 import { cifrar } from '@my-app/db/cifrado';
 
 const RAIZ_REPO = path.resolve(__dirname, '..', '..', '..');
-const SQL_ESQUEMA = fs.readFileSync(path.join(__dirname, 'fixtures', 'esquema_asignacion.sql'), 'utf8');
 const SQL_MIGRACION = fs.readFileSync(path.join(RAIZ_REPO, 'supabase', 'migrations', '0011_asignacion_personal.sql'), 'utf8');
 const SQL_ETAPAS = fs.readFileSync(path.join(RAIZ_REPO, 'supabase', 'migrations', '0012_etapas_personal.sql'), 'utf8');
-const SQL_HORARIOS = fs.readFileSync(path.join(RAIZ_REPO, 'packages', 'db', 'supabase', 'migrations', '20261130110000_horarios_por_actividad_en_eventos.sql'), 'utf8');
 
-/** Esquema real + migraciones de la historia de usuario 2 (0011 y 0012). */
+/**
+ * La base completa del proyecto, instalada con las migraciones reales (test/helpers/instalacionProyecto.ts),
+ * con los roles del panel que existen en Supabase (son datos: ninguna migración los crea; la 0011 crea "trabajador").
+ */
 async function migrar(pg: PGlite): Promise<void> {
-    await pg.exec(SQL_ESQUEMA);
-    await pg.exec(SQL_MIGRACION);
-    await pg.exec(SQL_ETAPAS);
-    await pg.exec(SQL_HORARIOS);
+    await aplicar(pg, rutaProyectoDesdeCero());
+    await pg.exec(`insert into public.role (name, description) values
+        ('administrador', 'Administradora'), ('secretaria', 'Secretaria'), ('jefe_logistica', 'Jefe de logística')`);
+}
+
+/** La base como la de Supabase antes de la migración `archivo`, para probar esa migración. */
+async function antesDe(pg: PGlite, archivo: string): Promise<void> {
+    await aplicar(pg, rutaProyectoAntesDe(archivo));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -366,7 +372,7 @@ describe('Reglas de horario', () => {
 describe('Migración 0011', () => {
     it('agrega el rol trabajador y events.hora_fin, y se puede ejecutar dos veces', async () => {
         const pg = await PGlite.create();
-        await pg.exec(SQL_ESQUEMA);
+        await antesDe(pg, '0011_asignacion_personal.sql');
         await pg.exec(SQL_MIGRACION);
         await pg.exec(SQL_MIGRACION);
         assert.equal(await contar(pg, `select 1 from role where name = 'trabajador'`), 1);
@@ -378,7 +384,7 @@ describe('Migración 0011', () => {
 
     it('se detiene sin cambiar nada si event_staff no tiene las columnas de WhatsApp (0010)', async () => {
         const pg = await PGlite.create();
-        await pg.exec(SQL_ESQUEMA);
+        await antesDe(pg, '0011_asignacion_personal.sql');
         await pg.exec('alter table event_staff drop column estado_respuesta cascade');
         await assert.rejects(pg.exec(SQL_MIGRACION), /Aplica primero la migración 0010/);
         assert.equal(await contar(pg, `select 1 from role where name = 'trabajador'`), 0);
@@ -389,8 +395,7 @@ describe('Migración 0011', () => {
 describe('Migración 0012 (etapas)', () => {
     it('agrega event_staff.etapas sin tocar las asignaciones existentes y se puede ejecutar dos veces', async () => {
         const pg = await PGlite.create();
-        await pg.exec(SQL_ESQUEMA);
-        await pg.exec(SQL_MIGRACION);
+        await antesDe(pg, '0012_etapas_personal.sql'); // ya incluye la 0011
         const evento = await crearEvento(pg, { nombre: 'Boda', dias: 5, hora: '18:00', horaFin: '23:00' });
         const perfilId = await crearCuenta(pg, 'Ana Torres', 'trabajador', '573000000003');
         await pg.query('insert into event_staff (event_id, profile_id) values ($1, $2)', [evento, perfilId]);
@@ -467,18 +472,20 @@ describe('API de asignación de personal', () => {
 
         // WhatsApp: Diego confirmó Feria WhatsApp de 10:00 a 14:00 (su horario sale de la convocatoria)
         const conv = await uno<{ id: string }>(pg,
-            `insert into convocatorias (event_id, hora_inicio, hora_fin, estado) values ($1, '10:00', '14:00', 'ENVIADA') returning id::text as id`,
+            // Enviada: la 0010 exige que tenga la hora en que empezó el envío.
+            `insert into convocatorias (event_id, hora_inicio, hora_fin, estado, envio_iniciado_en) values ($1, '10:00', '14:00', 'ENVIADA', now()) returning id::text as id`,
             [ev.feriaWhatsapp]);
-        await pg.query(`insert into event_staff (event_id, profile_id, convocatoria_id, estado_respuesta, estado_envio, respondido_en)
-                        values ($1, $2, $3, 'CONFIRMADO', 'ENVIADO', now())`, [ev.feriaWhatsapp, perfil.diego, conv.id]);
+        // Enviado: la 0010 exige el id del mensaje de WhatsApp y la hora del envío.
+        await pg.query(`insert into event_staff (event_id, profile_id, convocatoria_id, estado_respuesta, estado_envio, respondido_en, wa_message_id, enviado_en)
+                        values ($1, $2, $3, 'CONFIRMADO', 'ENVIADO', now(), 'wamid.prueba-1', now())`, [ev.feriaWhatsapp, perfil.diego, conv.id]);
         // En la Gala: Elena no ha respondido, Fabio rechazó y Diego confirmó
         const convGala = await uno<{ id: string }>(pg,
-            `insert into convocatorias (event_id, hora_inicio, hora_fin, estado) values ($1, '18:00', '22:00', 'ENVIADA') returning id::text as id`,
+            `insert into convocatorias (event_id, hora_inicio, hora_fin, estado, envio_iniciado_en) values ($1, '18:00', '22:00', 'ENVIADA', now()) returning id::text as id`,
             [ev.gala]);
-        await pg.query(`insert into event_staff (event_id, profile_id, convocatoria_id, estado_respuesta, estado_envio, respondido_en) values
-                        ($1, $2, $5, 'PENDIENTE', 'ENVIADO', null),
-                        ($1, $3, $5, 'RECHAZADO', 'ENVIADO', now()),
-                        ($1, $4, $5, 'CONFIRMADO', 'ENVIADO', now())`,
+        await pg.query(`insert into event_staff (event_id, profile_id, convocatoria_id, estado_respuesta, estado_envio, respondido_en, wa_message_id, enviado_en) values
+                        ($1, $2, $5, 'PENDIENTE', 'ENVIADO', null, 'wamid.prueba-2', now()),
+                        ($1, $3, $5, 'RECHAZADO', 'ENVIADO', now(), 'wamid.prueba-3', now()),
+                        ($1, $4, $5, 'CONFIRMADO', 'ENVIADO', now(), 'wamid.prueba-4', now())`,
             [ev.gala, perfil.elena, perfil.fabio, perfil.diego, convGala.id]);
 
         // Jaime marcó como no disponible el día de la Boda
@@ -899,7 +906,7 @@ describe('Persistencia y base sin migrar', () => {
 
     it('sin la migración 0011 responde 503 con instrucciones en vez de un error genérico', async () => {
         const pg = await PGlite.create();
-        await pg.exec(SQL_ESQUEMA);
+        await antesDe(pg, '0011_asignacion_personal.sql');
         const id = await (async () => {
             const { id: q } = await uno<{ id: number }>(pg, `insert into quote (event_type, date, hour) values ('Boda', (now() at time zone 'America/Bogota')::date + 3, '18:00') returning id`);
             return Number((await uno<{ id: number }>(pg, `insert into events (quote_id, confirmed) values ($1, true) returning id`, [q])).id);
