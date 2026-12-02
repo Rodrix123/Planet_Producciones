@@ -21,7 +21,8 @@ import {
     esquemaDe,
     rutaProyectoDesdeCero,
     rutaProyectoHasta,
-    rutaProyectoSupabaseActual
+    rutaProyectoSupabaseActual,
+    rutaProyectoSupabaseAntesDeLaFase1
 } from './helpers/instalacionProyecto';
 
 const HASTA_LA_RECONCILIACION = () => rutaProyectoHasta('20261202120000_reconciliar_esquema_con_supabase.sql');
@@ -68,9 +69,9 @@ describe('Instalación de la base completa del proyecto', () => {
         assert.equal(await valor(pg, `select count(*)::int from cron.job where command ilike '%event_quote_verification%'`), 1);
     });
 
-    it('una base nueva queda igual a la de Supabase después de aplicarle la Fase 1', async () => {
+    it('una base nueva queda igual a la de Supabase de hoy, que ya tiene la Fase 1', async () => {
         const nueva = await esquemaDe(await base(rutaProyectoDesdeCero()));
-        const supabase = await esquemaDe(await base([...rutaProyectoSupabaseActual(), migracion(FASE_1)]));
+        const supabase = await esquemaDe(await base(rutaProyectoSupabaseActual()));
 
         assert.deepEqual(nueva, supabase);
     });
@@ -130,7 +131,7 @@ describe('Instalación de la base completa del proyecto', () => {
 
 describe('Fase 1 de la limpieza (20261202130000)', () => {
     it('en una base como la de Supabase elimina las 10 tablas y la vista, retira las columnas de profiles y agrega las restricciones', async () => {
-        const pg = await base(rutaProyectoSupabaseActual());
+        const pg = await base(rutaProyectoSupabaseAntesDeLaFase1());
         assert.equal(await cuantasExisten(pg, ELIMINADAS), 11);
 
         await aplicar(pg, [migracion(FASE_1)]);
@@ -146,7 +147,7 @@ describe('Fase 1 de la limpieza (20261202130000)', () => {
     });
 
     it('si components tiene filas, se detiene sin cambiar nada hasta que se confirme su archivo en CSV', async () => {
-        const pg = await base(rutaProyectoSupabaseActual());
+        const pg = await base(rutaProyectoSupabaseAntesDeLaFase1());
         await pg.exec(`insert into public.components (name, price) values ('Consola con efectos', 0)`);
         const antes = await esquemaDe(pg);
 
@@ -169,7 +170,7 @@ describe('Fase 1 de la limpieza (20261202130000)', () => {
             insert into public."PriceVariants" (id_variant, quantity, price) values (1, 1, 3800000), (1, 1, 4000000)`, /precios repetidos/]
     ] as const) {
         it(`se detiene sin cambiar nada si ${caso}`, async () => {
-            const pg = await base(rutaProyectoSupabaseActual());
+            const pg = await base(rutaProyectoSupabaseAntesDeLaFase1());
             await pg.exec(datos);
             const antes = await esquemaDe(pg);
 
@@ -189,7 +190,7 @@ describe('Fase 1 de la limpieza (20261202130000)', () => {
     });
 
     it('la reversa deja la base de Supabase como estaba antes de la Fase 1', async () => {
-        const pg = await base(rutaProyectoSupabaseActual());
+        const pg = await base(rutaProyectoSupabaseAntesDeLaFase1());
         const antes = await esquemaDe(pg);
 
         await aplicar(pg, [migracion(FASE_1), migracion(REVERSA_FASE_1)]);

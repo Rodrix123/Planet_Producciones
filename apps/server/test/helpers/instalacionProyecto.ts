@@ -140,9 +140,17 @@ export const CAMBIOS_DESDE_EL_PANEL: Paso = {
     `
 };
 
-/** Una base como la de Supabase hoy: la misma ruta, sin la reconciliación, con los cambios del panel. */
-export function rutaProyectoSupabaseActual(): Paso[] {
+/**
+ * Una base como la de Supabase antes de la Fase 1 (hasta el 2026-12-02): la misma ruta, sin la
+ * reconciliación, con los cambios del panel. Sirve para probar la Fase 1 tal como la encontró.
+ */
+export function rutaProyectoSupabaseAntesDeLaFase1(): Paso[] {
     return [SUPABASE, PG_CRON, ...RUTA.map((f) => sinExtensionPgCron(migracion(f))), CAMBIOS_DESDE_EL_PANEL];
+}
+
+/** Una base como la de Supabase hoy: la Fase 1 se aplicó el 2026-12-02 (verificado). */
+export function rutaProyectoSupabaseActual(): Paso[] {
+    return [...rutaProyectoSupabaseAntesDeLaFase1(), migracion(FASE_1)];
 }
 
 /** Todo lo que define el esquema public, en un formato que se puede comparar entre dos bases. */
