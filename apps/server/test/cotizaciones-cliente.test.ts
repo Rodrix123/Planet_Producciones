@@ -1,9 +1,9 @@
 // Pruebas de integración de las cotizaciones y de los datos del cliente.
 //
 // Levantan el servidor real (rutas de cotizaciones, contratos y logística) sobre un Postgres
-// embebido (PGlite) con el mismo esquema, restricciones y triggers que producción
-// (test/fixtures/esquema_cotizaciones.sql) y aplican la migración nueva tal cual. Nunca tocan
-// la base real ni mandan correos.
+// embebido (PGlite) instalado con las migraciones reales del proyecto, con las mismas
+// restricciones y triggers que producción, y prueban la migración 20261101120000 tal cual sobre
+// la base anterior a ella. Nunca tocan la base real ni mandan correos.
 //
 // Caso que motivó estas pruebas: dos personas distintas cotizaron con el mismo correo y, al
 // guardar la segunda, las cotizaciones de las dos pasaron a mostrar el nombre de la última.
@@ -12,10 +12,13 @@
 
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
+import type { PGlite } from '@electric-sql/pglite';
 import { descifrar, estaCifrado } from '@my-app/db/cifrado';
+import { aplicar } from './helpers/instalacionPersonal';
+import { rutaProyectoAntesDe } from './helpers/instalacionProyecto';
 import {
     api, contar, cotizar, crearBase, ctx, detenerServidor, ESPEJOS, iniciarServidor, MANIZALES, MESA, pedido, PISO_3X3, PISO_5X5,
-    reiniciarDatos, SEDE, SQL_CATALOGO, SQL_ESQUEMA, SQL_MIGRACION, SQL_REVERSA
+    reiniciarDatos, SEDE, SQL_CATALOGO, SQL_MIGRACION, SQL_REVERSA
 } from './helpers/servidor';
 
 before(iniciarServidor);
@@ -496,8 +499,10 @@ describe('otras pantallas', () => {
 
 describe('migración 20261101120000', () => {
     async function baseAntigua(): Promise<PGlite> {
+        // La base como la de Supabase antes de esta migración (migraciones reales anteriores a ella
+        // más los cambios hechos desde el panel).
         const antigua = await crearBase();
-        await antigua.exec(SQL_ESQUEMA);
+        await aplicar(antigua, rutaProyectoAntesDe('20261101120000_datos_del_cliente_en_cotizacion.sql'));
         await antigua.exec(SQL_CATALOGO);
         // Estado real de producción antes del arreglo: un cliente (angela) con tres cotizaciones
         // que en realidad eran de personas distintas, más otro cliente aparte.

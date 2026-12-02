@@ -24,7 +24,8 @@ beforeEach(reiniciarDatos);
 const carpetaFirmados = () => path.join(ctx.carpetaSubidas, 'contratos-firmados');
 const archivosFirmados = () => fs.readdirSync(carpetaFirmados());
 const estado = async (id: number, token = ctx.tokenAdmin) => (await api('GET', `/api/cotizaciones/${id}`, undefined, token)).json.estado;
-const historial = async (id: number) => (await ctx.db.query('SELECT tipo, estado_antes, estado_despues, profile_nombre FROM quote_historial WHERE quote_id = $1 ORDER BY id', [id])).rows as any[];
+// En orden de creación, como lo lee el servidor (GET /:id/historial). El id es un UUID aleatorio, no sirve para ordenar.
+const historial = async (id: number) => (await ctx.db.query('SELECT tipo, estado_antes, estado_despues, profile_nombre FROM quote_historial WHERE quote_id = $1 ORDER BY creado_en', [id])).rows as any[];
 
 /** Deja sin documento a los clientes y cotizaciones que ya existen. */
 async function quitarDocumentos(): Promise<void> {

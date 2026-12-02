@@ -70,6 +70,34 @@ export function rutaProyectoDesdeCero(): Paso[] {
 }
 
 /**
+ * Lo que Supabase ya tenía antes de la 0013, hecho desde el panel, y que en una base nueva hace la
+ * 0013 (docs/base-de-datos/modulo-personal.md): quote.hour, correo opcional y los 3 tipos de contrato.
+ */
+const ANTES_DE_LA_0013: Paso = {
+    nombre: 'cambios del panel que en una base nueva hace la 0013',
+    sql: `
+        alter table public.quote add column if not exists hour time;
+        alter table public.profiles alter column correo drop not null;
+        alter table public.empleados drop constraint if exists empleados_tipo_contrato_check;
+        alter table public.empleados add constraint empleados_tipo_contrato_check
+            check (tipo_contrato in ('con_contrato', 'freelance_fijo', 'freelance_no_fijo'));
+    `
+};
+
+/**
+ * Una base como la de Supabase justo antes de la migración `archivo` (su nombre, sin carpeta), para
+ * probar esa migración tal como la encontró la base real: las migraciones anteriores más los cambios
+ * que ya se habían hecho desde el panel. Sirve desde la 0009 en adelante (los cambios del panel tocan
+ * columnas que crea la 0008).
+ */
+export function rutaProyectoAntesDe(archivo: string): Paso[] {
+    const ruta = [SUPABASE, PG_CRON, ...RUTA.map((f) => sinExtensionPgCron(migracion(f)))];
+    const i = ruta.findIndex((p) => p.nombre === archivo);
+    if (i < 0) throw new Error(`La ruta no tiene la migración ${archivo}`);
+    return [...ruta.slice(0, i), CAMBIOS_DESDE_EL_PANEL, ANTES_DE_LA_0013];
+}
+
+/**
  * Lo que se hizo en Supabase desde el panel y ninguna migración recoge. Medido en la exportación de
  * metadatos del 2026-11-30 y en las consultas del 1 y el 2 de diciembre.
  */

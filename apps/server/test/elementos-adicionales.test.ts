@@ -2,8 +2,8 @@
 //
 // Cubren la validación de lo que manda el panel, el total de la cotización (trigger propio de la tabla
 // nueva), que el proveedor y su costo solo los vea la administradora, que el inventario no se toque y
-// que Andrés vea los elementos en una sección aparte y sin precios. Corren sobre PGlite con el esquema de
-// producción (test/fixtures/esquema_cotizaciones.sql): nunca tocan la base real.
+// que Andrés vea los elementos en una sección aparte y sin precios. Corren sobre PGlite instalado con las
+// migraciones reales del proyecto (test/helpers/instalacionProyecto.ts): nunca tocan la base real.
 //
 // Ejecutar:  npm run test --workspace apps/server
 

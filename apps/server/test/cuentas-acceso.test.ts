@@ -23,7 +23,10 @@ before(async () => {
     for (const m of ['createUser', 'updateUserById', 'deleteUser', 'listUsers']) originales[m] = admin[m];
     admin.createUser = async (...args: any[]) => {
         llamadas.push({ metodo: 'createUser', args });
-        return errorAlCrear ? { data: { user: null }, error: errorAlCrear } : { data: { user: { id: siguienteUsuario } }, error: null };
+        if (errorAlCrear) return { data: { user: null }, error: errorAlCrear };
+        // Como Supabase: el usuario queda en auth.users, que es a lo que apunta profiles.id.
+        await ctx.db.query('INSERT INTO auth.users (id) VALUES ($1) ON CONFLICT (id) DO NOTHING', [siguienteUsuario]);
+        return { data: { user: { id: siguienteUsuario } }, error: null };
     };
     admin.updateUserById = async (...args: any[]) => {
         llamadas.push({ metodo: 'updateUserById', args });
@@ -42,13 +45,14 @@ after(async () => {
     await detenerServidor();
 });
 beforeEach(async () => {
-    await reiniciarDatos();
+    await reiniciarDatos({ cuentas: false }); // estas pruebas arman su propio juego de cuentas
     llamadas.length = 0;
     errorAlCrear = null;
     errorAlActualizar = null;
     siguienteUsuario = 'aaaaaaaa-0000-4000-8000-000000000001';
     await ctx.db.exec(`
         INSERT INTO role (id, name) VALUES (1, 'administrador'), (2, 'secretaria'), (3, 'jefe_logistica');
+        INSERT INTO auth.users (id) VALUES ('${ID_ADMIN}'), ('bbbbbbbb-0000-4000-8000-000000000002');
         INSERT INTO profiles (id, role_id, nombre, correo, debe_cambiar_password) VALUES
             ('${ID_ADMIN}', 1, 'Maritza', 'maritza@prueba.co', false),
             ('bbbbbbbb-0000-4000-8000-000000000002', 2, 'Mariana', 'mariana@prueba.co', false);

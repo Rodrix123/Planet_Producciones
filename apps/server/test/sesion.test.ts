@@ -37,9 +37,10 @@ after(async () => {
     await detenerServidor();
 });
 beforeEach(async () => {
-    await reiniciarDatos();
+    await reiniciarDatos({ cuentas: false }); // estas pruebas arman su propio juego de cuentas
     await ctx.db.exec(`
         INSERT INTO role (id, name) VALUES (1, 'administrador'), (2, 'secretaria'), (3, 'jefe_logistica'), (4, 'trabajador');
+        INSERT INTO auth.users (id) VALUES ('${ID_ADMIN}'), ('${ID_SECRETARIA}'), ('${ID_LOGISTICA}');
         INSERT INTO profiles (id, role_id, nombre, correo, debe_cambiar_password) VALUES
             ('${ID_ADMIN}', 1, 'Maritza', 'maritza@prueba.co', false),
             ('${ID_SECRETARIA}', 2, 'Mariana', 'mariana@prueba.co', false),

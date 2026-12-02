@@ -29,6 +29,7 @@ export const SUPABASE: Paso = {
             id uuid primary key default gen_random_uuid(),
             email text unique,
             phone text unique,
+            raw_app_meta_data jsonb not null default '{}'::jsonb,
             raw_user_meta_data jsonb not null default '{}'::jsonb,
             last_sign_in_at timestamptz
         );
