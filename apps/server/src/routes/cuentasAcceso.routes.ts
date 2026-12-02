@@ -213,8 +213,26 @@ cuentasAccesoRouter.delete('/:id', asyncHandler(async (req, res) => {
         return res.status(400).json({ status: 'error', message: 'No puedes eliminar tu propia cuenta' });
     }
 
+    // Quien aparece en el historial de cotizaciones, en las respuestas de PQRS o en los contratos no
+    // se puede borrar: la base conserva ese registro (sus claves no borran en cascada) y Supabase
+    // rechazaría el borrado con un error genérico. Se explica antes de intentarlo.
+    const { rows: [registro] } = await pool.query<{ con_historial: boolean }>(
+        `select exists (select 1 from quote_historial where profile_id = $1)
+             or exists (select 1 from pqrs where respondido_por = $1)
+             or exists (select 1 from events where contrato_enviado_por = $1 or contrato_firmado_subido_por = $1)
+             as con_historial`,
+        [req.params.id]
+    );
+    if (registro?.con_historial) {
+        return res.status(409).json({
+            status: 'error',
+            message: 'Esta cuenta no se puede eliminar porque aparece en el historial de cotizaciones, en las respuestas de PQRS o en los contratos, y ese registro se conserva.'
+        });
+    }
+
     // profiles (ON DELETE CASCADE desde auth.users) y unavailability_users (ON DELETE
-    // CASCADE desde profiles) se limpian solas al borrar el usuario de Auth.
+    // CASCADE desde profiles) se limpian solas al borrar el usuario de Auth. Las asignaciones a
+    // eventos (event_staff) también caen en cascada (decisión D11 del diagnóstico de la base).
     const { error } = await supabaseAdmin.auth.admin.deleteUser(req.params.id);
     if (error) {
         console.error('Supabase no eliminó la cuenta:', error.message);
@@ -239,7 +257,8 @@ cuentasAccesoRouter.post('/:id/no-disponible', asyncHandler(async (req, res) => 
         [req.params.id, fecha]
     );
     if (!existente.rows[0]) {
-        await pool.query('insert into unavailability_users (id_user, date) values ($1, $2)', [req.params.id, fecha]);
+        // Si dos peticiones llegan a la vez, la base (un solo registro por persona y día) se queda con una.
+        await pool.query('insert into unavailability_users (id_user, date) values ($1, $2) on conflict do nothing', [req.params.id, fecha]);
     }
     res.status(201).json({ status: 'ok' });
 }));

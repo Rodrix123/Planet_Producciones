@@ -193,6 +193,18 @@ describe('borrar una cuenta', () => {
         assert.equal((await api('DELETE', '/api/cuentas-acceso/abc')).status, 404);
         assert.equal(veces('deleteUser'), 0);
     });
+    it('quien aparece en el historial no se borra: lo explica (409) sin llamar a Auth', async () => {
+        // Antes Supabase rechazaba el borrado y la página decía «Inténtalo de nuevo», aunque reintentar no servía.
+        await ctx.db.exec(`
+            INSERT INTO quote (id, total) VALUES (900, 0);
+            INSERT INTO quote_historial (quote_id, profile_id, tipo, comentario) VALUES (900, '${OTRA}', 'comentario', 'Revisada');
+        `);
+        const r = await api('DELETE', `/api/cuentas-acceso/${OTRA}`);
+        assert.equal(r.status, 409);
+        assert.match(r.json.message, /no se puede eliminar porque aparece en el historial/);
+        assert.equal(veces('deleteUser'), 0);
+        assert.ok(await perfil(OTRA), 'la cuenta sigue ahí');
+    });
 });
 
 describe('días no disponibles', () => {
