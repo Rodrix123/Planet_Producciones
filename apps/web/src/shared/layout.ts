@@ -4,7 +4,7 @@
 import { esc } from './panelShell';
 import { apiFetch, type SesionActual } from './api';
 import { montarMenuCuenta } from './menuCuenta';
-// Panel de la administradora con el menú fijo y las páginas a su lado.
+// Paneles con el menú fijo y las páginas a su lado.
 import { dentroDelMarco, llevarAlPanel } from './marco';
 // Menú ☰ en celular y listas desplegables con el diseño del sitio, en todos los paneles.
 import './menuPanel';
@@ -21,8 +21,8 @@ const NOMBRE_ROL: Record<SesionActual['rol'], string> = {
 /** Pinta el nombre/rol en el topbar del panel, monta el menú de la cuenta y
  *  rellena las señales de "algo nuevo" en los enlaces que traigan data-contador. */
 export function initPanelLayout(sesion: SesionActual): void {
-    // El jefe de logística y la secretaria usan sus páginas sueltas, como siempre.
-    if (sesion.rol === 'administrador' && llevarAlPanel()) return;
+    // Una página de un panel abierta suelta se lleva dentro del panel de quien está conectado.
+    if (llevarAlPanel(sesion.rol)) return;
 
     const nombreEl = document.getElementById('panelUserName');
     if (nombreEl) {

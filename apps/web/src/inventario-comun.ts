@@ -103,7 +103,7 @@ export function vacio(texto: string): string {
 
 // Menú lateral del jefe de logística (solo ve logística e inventario).
 const RAIL_LOGISTICA = `
-    <a href="panel-logistica.html" class="rail-item"><i class="fa-solid fa-truck"></i><span>Logística</span></a>
+    <a href="logistica-eventos.html" class="rail-item"><i class="fa-solid fa-truck"></i><span>Eventos</span></a>
     <a href="inventario.html" class="rail-item active"><i class="fa-solid fa-boxes-stacked"></i><span>Inventario</span></a>
 `;
 

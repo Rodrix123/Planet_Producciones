@@ -95,6 +95,7 @@ export default defineConfig({
                 consulta: 'consulta.html',
                 cotizacionesDefinitivas: 'cotizaciones-definitivas.html',
                 pqrsAdmin: 'pqrs-admin.html',
+                logisticaEventos: 'logistica-eventos.html',
                 inventario: 'inventario.html',
                 inventarioElemento: 'inventario-elemento.html',
                 galeria: 'galeria.html',
