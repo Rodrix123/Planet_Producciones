@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
-import { api, contar, ctx, detenerServidor, iniciarServidor, reiniciarDatos } from './helpers/servidor';
+import { api, cabecerasDeSesion, contar, ctx, detenerServidor, iniciarServidor, reiniciarDatos } from './helpers/servidor';
 
 before(iniciarServidor);
 after(detenerServidor);
@@ -107,8 +107,7 @@ describe('editar', () => {
         for (const m of [{ nombre: '' }, { nombre: '  ' }, { tipoContrato: 'x' }, { salario: -5 }, { salario: 'abc' }, { documento: 99 }, { banco: 'b'.repeat(81) }]) {
             assert.equal((await api('PUT', `/api/empleados/${e.id}`, m)).status, 400, JSON.stringify(m));
         }
-        const lista = (await api('GET', '/api/empleados')).json as any[];
-        assert.deepEqual(lista[0], e);
+        assert.deepEqual((await api('GET', `/api/empleados/${e.id}`)).json, e);
     });
 
     it('ids raros: 404, nunca 500', async () => {
@@ -132,5 +131,65 @@ describe('borrar', () => {
         const e = await crear();
         assert.equal((await api('DELETE', `/api/empleados/${e.id}`)).status, 200);
         assert.equal((await api('DELETE', `/api/empleados/${e.id}`)).status, 404);
+    });
+});
+
+describe('datos privados', () => {
+    it('la lista muestra el documento y la cuenta ocultos (solo los últimos 4), nunca completos', async () => {
+        await crear();
+        await crear({ nombre: 'Ana', documento: '123', numeroCuenta: null });
+        const lista = (await api('GET', '/api/empleados')).json as any[];
+        const luis = lista.find((x) => x.nombre === 'Luis Rojas');
+        assert.equal(luis.documentoOculto, '•••• 4050');
+        assert.equal(luis.numeroCuentaOculto, '•••• 3456');
+        // Con 4 caracteres o menos se oculta todo; sin dato, null.
+        const ana = lista.find((x) => x.nombre === 'Ana');
+        assert.deepEqual([ana.documentoOculto, ana.numeroCuentaOculto], ['••••', null]);
+        // Los datos reales no viajan en la lista, ni con otro nombre.
+        for (const e of lista) {
+            assert.equal('documento' in e, false);
+            assert.equal('numeroCuenta' in e, false);
+        }
+        assert.doesNotMatch(JSON.stringify(lista), /1020304050|123456/);
+        // El salario y lo demás siguen visibles.
+        assert.deepEqual([luis.salario, luis.banco, luis.telefono], [1800000, 'Bancolombia', '3001112233']);
+    });
+
+    it('los datos completos de UNA persona salen solo para la administradora', async () => {
+        const e = await crear();
+        const r = await api('GET', `/api/empleados/${e.id}`);
+        assert.equal(r.status, 200);
+        assert.deepEqual([r.json.documento, r.json.numeroCuenta], ['1020304050', '123456']);
+        for (const [token, esperado] of [[ctx.tokenSecretaria, 403], [ctx.tokenLogistica, 403], [null, 401]] as const) {
+            assert.equal((await api('GET', `/api/empleados/${e.id}`, undefined, token)).status, esperado);
+        }
+    });
+
+    it('un empleado borrado o un id raro: 404', async () => {
+        const e = await crear();
+        await api('DELETE', `/api/empleados/${e.id}`);
+        for (const id of [e.id, UUID_FALSO, 'abc']) {
+            assert.equal((await api('GET', `/api/empleados/${encodeURIComponent(id)}`)).status, 404, id);
+        }
+    });
+
+    it('un dato oculto ("•••• 4050") nunca se guarda encima del real', async () => {
+        const e = await crear();
+        for (const m of [{ documento: '•••• 4050' }, { numeroCuenta: '•••• 3456' }]) {
+            assert.equal((await api('PUT', `/api/empleados/${e.id}`, m)).status, 400, JSON.stringify(m));
+        }
+        assert.equal((await api('POST', '/api/empleados', { ...base, documento: '••••' })).status, 400);
+        const r = (await api('GET', `/api/empleados/${e.id}`)).json;
+        assert.deepEqual([r.documento, r.numeroCuenta], ['1020304050', '123456']);
+    });
+
+    it('con sesión el navegador no guarda las respuestas en caché; sin sesión, sí puede', async () => {
+        const conSesion = await fetch(`${ctx.base}/api/empleados`, { headers: cabecerasDeSesion(ctx.tokenAdmin) });
+        assert.equal(conSesion.headers.get('cache-control'), 'no-store');
+        const publica = await fetch(`${ctx.base}/api/catalogo`);
+        assert.equal(publica.headers.get('cache-control'), null);
+        // Cabeceras de seguridad básicas en todas las respuestas.
+        assert.equal(publica.headers.get('x-content-type-options'), 'nosniff');
+        assert.equal(publica.headers.get('x-frame-options'), 'SAMEORIGIN');
     });
 });

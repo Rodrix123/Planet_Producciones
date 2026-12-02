@@ -4,6 +4,7 @@
 import { montarSitio } from './shared/sitio';
 import './landing.css';
 import { apiFetch, rutaPanelPorRol, type SesionActual } from './shared/api';
+import { registrarActividad } from './shared/inactividad';
 
 montarSitio();
 
@@ -21,6 +22,15 @@ document.addEventListener('DOMContentLoaded', () => {
         statusText.textContent = texto;
         statusMsg.classList.toggle('error', esError);
         statusMsg.classList.add('visible');
+    }
+
+    // Llegó aquí porque la sesión se cerró tras 30 minutos sin uso: se le explica y se limpia la dirección.
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('motivo') === 'inactividad') {
+        mostrarMensaje('Por seguridad cerramos tu sesión tras 30 minutos sin actividad. Vuelve a iniciar sesión.', false);
+        params.delete('motivo');
+        const resto = params.toString();
+        history.replaceState(null, '', window.location.pathname + (resto ? `?${resto}` : '') + window.location.hash);
     }
 
     // No hay recuperación automática de contraseña: se indica a quién acudir.
@@ -55,6 +65,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 mostrarMensaje(datos.message || 'No se pudo iniciar sesión.', true);
                 return;
             }
+
+            // Sesión nueva: el reloj de inactividad empieza de cero (sin esto, la marca de una sesión
+            // de hace horas la cerraría apenas se entra al panel).
+            registrarActividad();
 
             // Si la cuenta debe cambiar su contraseña (primer ingreso o reseteo) va primero a esa pantalla.
             const sesion = datos as Pick<SesionActual, 'rol' | 'debeCambiarPassword'>;

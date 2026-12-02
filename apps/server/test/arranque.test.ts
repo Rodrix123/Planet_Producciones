@@ -46,6 +46,7 @@ before(async () => {
             PORT: String(puerto),
             DATABASE_URL: 'postgres://prueba:prueba@127.0.0.1:1/prueba',
             JWT_SECRET: 'secreto-solo-para-pruebas',
+            CLAVE_CIFRADO_DATOS: Buffer.alloc(32, 7).toString('base64'),
             SUPABASE_URL: 'http://127.0.0.1:1',
             SUPABASE_ANON_KEY: 'x',
             SUPABASE_SERVICE_ROLE_KEY: 'x',

@@ -262,6 +262,21 @@ describe('subir el contrato firmado', () => {
         }
     });
 
+    it('en el disco queda cifrado; un contrato subido antes del cifrado se sigue descargando', async () => {
+        const id = await listaParaContrato();
+        await subirArchivo(`/api/contratos/${id}/firmado`, PDF_VALIDO, 'firmado.pdf', 'application/pdf');
+        const carpeta = path.join(ctx.carpetaSubidas, 'contratos-firmados');
+        const guardado = fs.readFileSync(path.join(carpeta, archivosFirmados()[0]!));
+        assert.notEqual(guardado.subarray(0, 5).toString(), '%PDF-');
+        assert.equal(guardado.indexOf('Catalog'), -1);
+
+        // Como uno de antes: el archivo sin cifrar en el disco.
+        fs.writeFileSync(path.join(carpeta, archivosFirmados()[0]!), PDF_VALIDO);
+        const d = await descargar(`/api/contratos/${id}/firmado`);
+        assert.equal(d.status, 200);
+        assert.deepEqual(d.cuerpo, PDF_VALIDO);
+    });
+
     it('rechaza algo que dice ser PDF pero no lo es, y no deja el archivo en el disco', async () => {
         const id = await listaParaContrato();
         const r = await subirArchivo(`/api/contratos/${id}/firmado`, '<html><script>alert(1)</script></html>', 'contrato.pdf', 'application/pdf');

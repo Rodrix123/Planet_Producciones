@@ -16,7 +16,11 @@ import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import cookieParser from 'cookie-parser';
 import express from 'express';
+import { cifrar, estaCifrado } from '@my-app/db/cifrado';
 import type { ClienteFicha, Paginacion, RegistroConsulta, ResumenCliente } from '../src/routes/consulta.routes';
+
+// Clave de prueba para guardar teléfonos y documentos cifrados, como en la base real.
+process.env.CLAVE_CIFRADO_DATOS ??= Buffer.alloc(32, 7).toString('base64');
 
 const SQL_ESQUEMA = fs.readFileSync(path.join(__dirname, 'fixtures', 'esquema_consulta.sql'), 'utf8');
 const TABLAS = ['users', 'venue', 'transportation', 'quote', 'events'];
@@ -315,6 +319,17 @@ describe('Perfil del cliente', () => {
             eventos: 1,
             cotizaciones: 2
         });
+    });
+
+    it('muestra descifrados el teléfono y el documento que la base guarda cifrados', async () => {
+        const ana = await crearCliente('Ana', { phone: cifrar('3006915749'), documento: cifrar('1053') });
+        const { rows } = await db.query<{ phone: string; documento: string }>('select phone, documento from users where id = $1', [ana]);
+        assert.ok(estaCifrado(rows[0]!.phone) && estaCifrado(rows[0]!.documento), 'la prueba debe partir de datos cifrados');
+
+        assert.deepEqual((await perfil(ana)).cliente, {
+            id: ana, nombre: 'Ana', correo: 'ana@ejemplo.test', telefono: '3006915749', documento: '1053'
+        });
+        assert.equal(filaDe(await directorio(), 'Ana').telefono, '3006915749');
     });
 
     it('un cliente sin eventos ni cotizaciones tiene cifras en cero', async () => {

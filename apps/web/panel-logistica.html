@@ -12,64 +12,47 @@
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous">
 </head>
-<body class="landing-body">
+<body class="panel-body">
 
-    <header class="promo-header">
-        <div class="header-container">
-            <a href="panel-logistica.html" class="logo-box" style="text-decoration:none;">
-                <img src="logo.png?v=2" alt="Planet Producciones Logo" class="logo-img">
-                <div class="logo-text">
-                    <h1>Planet Producciones</h1>
-                    <p>Panel Logística</p>
-                </div>
-            </a>
-            <nav class="panel-nav">
-                <span id="panelUserName" class="panel-user-name"></span>
-                <a href="inventario.html" class="back-home-btn">
-                    <i class="fa-solid fa-boxes-stacked"></i> Inventario
-                </a>
-            </nav>
+    <aside class="panel-rail panel-rail-completo panel-rail-corto">
+        <a href="panel-logistica.html" class="rail-logo logo-volver">
+            <img src="logo.png?v=2" alt="Planet Producciones">
+            <span class="aviso-volver">Volver al panel</span>
+        </a>
+        <nav class="rail-nav">
+            <a href="logistica-eventos.html" class="rail-item"><i class="fa-solid fa-truck"></i><span>Eventos</span></a>
+            <a href="inventario.html" class="rail-item"><i class="fa-solid fa-boxes-stacked"></i><span>Inventario</span></a>
+        </nav>
+    </aside>
+
+    <main class="panel-main panel-inicio">
+        <!-- Barra superior: se queda a la vista en el inicio y en todas las secciones -->
+        <div class="panel-barra">
             <div class="menu-cuenta" id="menuCuenta"></div>
         </div>
-    </header>
 
-    <main class="panel-main panel-main-wide">
-        <div class="page-header">
-            <div>
-                <h2>Eventos programados</h2>
-                <p>Equipos a cargar por evento, ordenados por fecha.</p>
+        <div id="vistaInicio">
+            <header class="panel-topbar">
+                <h1>Bienvenido, Andrés</h1>
+            </header>
+            <p class="panel-inicio-texto">
+                Desde aquí revisarás los eventos programados con los equipos a cargar y el inventario de la bodega.
+            </p>
+
+            <div class="item-list">
+                <a href="logistica-eventos.html" class="item-card" style="text-decoration:none;">
+                    <div class="item-card-main"><h3><i class="fa-solid fa-truck" style="color:var(--orange-main); margin-right:0.6rem;"></i>Eventos programados</h3><p>Equipos a cargar por evento, ordenados por fecha</p></div>
+                    <i class="fa-solid fa-chevron-right" style="color:var(--text-muted);"></i>
+                </a>
+                <a href="inventario.html" class="item-card" style="text-decoration:none;">
+                    <div class="item-card-main"><h3><i class="fa-solid fa-boxes-stacked" style="color:var(--orange-main); margin-right:0.6rem;"></i>Inventario</h3><p>Revision de los elementos fisicos en bodega</p></div>
+                    <i class="fa-solid fa-chevron-right" style="color:var(--text-muted);"></i>
+                </a>
             </div>
         </div>
 
-        <div id="listaEventos" class="item-list">
-            <div class="panel-estado" data-carga><i class="fa-solid fa-spinner fa-spin"></i> Cargando...</div>
-        </div>
-
-        <div id="detalleEvento" class="hidden">
-            <button id="btnVolverLista" class="btn btn-secondary btn-sm" style="margin-bottom: 1.5rem;">
-                <i class="fa-solid fa-arrow-left"></i> Volver a la lista
-            </button>
-
-            <div class="detail-section">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem;">
-                    <div id="resumenEvento"></div>
-                    <a id="linkListaCargaPdf" href="#" target="_blank" class="btn btn-primary btn-sm">
-                        <i class="fa-solid fa-file-pdf"></i> Descargar lista de carga (PDF)
-                    </a>
-                </div>
-            </div>
-
-            <div class="detail-section">
-                <h4>Equipos a cargar</h4>
-                <div id="listaEquiposDetalle"></div>
-            </div>
-
-            <div class="detail-section hidden" id="seccionExternos">
-                <h4>Por conseguir / alquilar</h4>
-                <p class="field-hint">No salen de la bodega: hay que alquilarlos o conseguirlos aparte antes del evento.</p>
-                <div id="listaExternosDetalle"></div>
-            </div>
-        </div>
+        <!-- Aquí se carga la página elegida en el menú (src/shared/panelMarco.ts) -->
+        <iframe id="vistaPagina" class="panel-marco" name="panel-contenido" title="Contenido del panel" hidden></iframe>
     </main>
 
     <script type="module" src="/src/panel-logistica.ts"></script>

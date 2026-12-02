@@ -188,8 +188,11 @@
     display: none;
 }
 
-/* .deck-panel de eventos.css es absoluto (para el efecto del calendario); aquí va en el flujo. */
-.pagos-panel {
+/* .deck-panel de eventos.css es absoluto (para el efecto del calendario); aquí va en el flujo.
+   Con las dos clases: en el sitio compilado eventos.css se carga DESPUÉS de este archivo (es un
+   archivo compartido con Eventos) y con una sola clase ganaba el position: absolute, y los dos
+   paneles quedaban uno encima del otro. */
+.deck-panel.pagos-panel {
     position: static;
     width: auto;
     height: 700px;
@@ -560,7 +563,7 @@
         grid-template-columns: 1fr;
     }
 
-    .pagos-panel {
+    .deck-panel.pagos-panel {
         height: 560px;
     }
 }

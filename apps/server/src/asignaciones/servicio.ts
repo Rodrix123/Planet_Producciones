@@ -22,6 +22,7 @@
 // Las consultas reciben la conexión por parámetro (ver conexion.ts) para poder probarlas con un
 // Postgres embebido sin tocar la base real.
 
+import { descifrar } from '@my-app/db/cifrado';
 import type { BaseDeDatos, Conexion } from './conexion';
 import {
     cierreDeAsignacion,
@@ -261,35 +262,66 @@ interface FilaDelEvento {
     tipo_contrato: string | null;
 }
 
+/**
+ * Celular de una ficha de la nómina en el formato de auth.users.phone: solo dígitos y, si es un
+ * celular colombiano de 10 dígitos (empieza por 3), con el 57 delante. A diferencia de
+ * normalizarCelular (reglas.ts) no descarta números raros: solo sirve para buscar la cuenta.
+ * El teléfono se guarda cifrado en la base, por eso esta comparación se hace aquí y no en SQL.
+ */
+function celularDeNomina(telefonoGuardado: string | null): string | null {
+    const digitos = (descifrar(telefonoGuardado) ?? '').replace(/\D/g, '');
+    if (/^3\d{9}$/.test(digitos)) return `57${digitos}`;
+    return digitos || null;
+}
+
+interface FichaNomina {
+    empleado_id: string;
+    nombre: string;
+    tipo_contrato: string | null;
+    activo: boolean;
+    /** Celular ya descifrado y normalizado (celularDeNomina). */
+    telefono: string | null;
+}
+
+/** Todas las fichas de la nómina (activas e inactivas), con el celular descifrado. */
+async function fichasNomina(c: Conexion): Promise<FichaNomina[]> {
+    const { rows } = await c.query<Omit<FichaNomina, 'telefono'> & { telefono: string | null }>(
+        `select e.id::text as empleado_id, btrim(e.nombre) as nombre, e.tipo_contrato, e.activo, e.telefono
+           from public.empleados e`
+    );
+    return rows.map((f) => ({ ...f, telefono: celularDeNomina(f.telefono) }));
+}
+
 /** Filas de event_staff de este evento (asignadas, convocadas o que rechazaron). */
 async function filasDelEvento(c: Conexion, eventoId: number): Promise<FilaDelEvento[]> {
-    const { rows } = await c.query<FilaDelEvento>(
-        `select s.profile_id::text as perfil_id,
-                coalesce(nullif(btrim(p.nombre), ''), p.correo, 'Sin nombre') as nombre,
-                (s.convocatoria_id is not null) as de_whatsapp,
-                s.estado_respuesta,
-                s.etapas,
-                to_char(cv.hora_inicio, 'HH24:MI') as conv_inicio,
-                to_char(cv.hora_fin, 'HH24:MI') as conv_fin,
-                nom.tipo_contrato
-           from public.event_staff s
-           join public.profiles p on p.id = s.profile_id
-           left join public.convocatorias cv on cv.id = s.convocatoria_id
-           left join auth.users u on u.id = s.profile_id
-           -- Su ficha de la nómina: mismo celular (normalizado como en listarCandidatos), la activa primero
-           left join lateral (
-               select em.tipo_contrato
-                 from public.empleados em
-                cross join lateral (select regexp_replace(coalesce(em.telefono, ''), '[^0-9]', '', 'g') as d) x
-                where u.phone is not null
-                  and (case when x.d ~ '^3[0-9]{9}$' then '57' || x.d else nullif(x.d, '') end) = u.phone
-                order by em.activo desc
-                limit 1
-           ) nom on true
-          where s.event_id = $1`,
-        [eventoId]
-    );
-    return rows;
+    // Una tras otra: dentro de una transacción la conexión es una sola.
+    const { rows } = await c.query<Omit<FilaDelEvento, 'tipo_contrato'> & { celular: string | null }>(
+            `select s.profile_id::text as perfil_id,
+                    coalesce(nullif(btrim(p.nombre), ''), p.correo, 'Sin nombre') as nombre,
+                    (s.convocatoria_id is not null) as de_whatsapp,
+                    s.estado_respuesta,
+                    s.etapas,
+                    to_char(cv.hora_inicio, 'HH24:MI') as conv_inicio,
+                    to_char(cv.hora_fin, 'HH24:MI') as conv_fin,
+                    u.phone as celular
+               from public.event_staff s
+               join public.profiles p on p.id = s.profile_id
+               left join public.convocatorias cv on cv.id = s.convocatoria_id
+               left join auth.users u on u.id = s.profile_id
+              where s.event_id = $1`,
+            [eventoId]
+        );
+    const nomina = await fichasNomina(c);
+
+    // Su ficha de la nómina: la del mismo celular, la activa primero.
+    const contratoPorCelular = new Map<string, string | null>();
+    for (const ficha of [...nomina].sort((a, b) => Number(b.activo) - Number(a.activo))) {
+        if (ficha.telefono && !contratoPorCelular.has(ficha.telefono)) contratoPorCelular.set(ficha.telefono, ficha.tipo_contrato);
+    }
+    return rows.map(({ celular, ...fila }) => ({
+        ...fila,
+        tipo_contrato: celular ? contratoPorCelular.get(celular) ?? null : null
+    }));
 }
 
 const cuentaComoAsignado = (estadoRespuesta: string | null): boolean =>
@@ -315,33 +347,43 @@ const DETALLE_CONTRATO: Record<string, string> = {
  * (activo = false) no aparece. El celular se normaliza igual que normalizarCelular (reglas.ts).
  */
 async function listarCandidatos(c: Conexion): Promise<Candidato[]> {
-    const { rows } = await c.query<{
-        empleado_id: string | null;
-        perfil_id: string | null;
-        nombre: string;
-        tipo_contrato: string | null;
-        telefono: string | null;
-    }>(
-        `with nomina as (
-            select e.id::text as empleado_id, btrim(e.nombre) as nombre, e.tipo_contrato, e.activo,
-                   case when x.d ~ '^3[0-9]{9}$' then '57' || x.d else nullif(x.d, '') end as telefono
-              from public.empleados e
-             cross join lateral (select regexp_replace(coalesce(e.telefono, ''), '[^0-9]', '', 'g') as d) x
-         )
-         select n.empleado_id, p.id::text as perfil_id, n.nombre, n.tipo_contrato, n.telefono
-           from nomina n
-           left join auth.users u on u.phone = n.telefono
-           left join public.profiles p on p.id = u.id
-          where n.activo
-         union all
-         select null, p.id::text, coalesce(nullif(btrim(p.nombre), ''), p.correo, 'Sin nombre'), null, u.phone
-           from public.profiles p
-           join public.role r on r.id = p.role_id
-           left join auth.users u on u.id = p.id
-          where r.name = $1
-            and not exists (select 1 from nomina n where n.telefono = u.phone)`,
-        [ROL_TRABAJADOR]
-    );
+    const nomina = await fichasNomina(c);
+    const celularesNomina = new Set(nomina.map((n) => n.telefono).filter((t): t is string => !!t));
+
+    // La cuenta (y su perfil) de cada celular de la nómina.
+    const cuentas = await c.query<{ phone: string; perfil_id: string | null }>(
+            `select u.phone, p.id::text as perfil_id
+               from auth.users u
+               left join public.profiles p on p.id = u.id
+              where u.phone = any($1::text[])`,
+            [[...celularesNomina]]
+        );
+    // Las cuentas "trabajador".
+    const trabajadores = await c.query<{ perfil_id: string; nombre: string; phone: string | null }>(
+            `select p.id::text as perfil_id, coalesce(nullif(btrim(p.nombre), ''), p.correo, 'Sin nombre') as nombre, u.phone
+               from public.profiles p
+               join public.role r on r.id = p.role_id
+               left join auth.users u on u.id = p.id
+              where r.name = $1`,
+            [ROL_TRABAJADOR]
+        );
+    const perfilPorCelular = new Map(cuentas.rows.map((f) => [f.phone, f.perfil_id]));
+
+    const rows: { empleado_id: string | null; perfil_id: string | null; nombre: string; tipo_contrato: string | null; telefono: string | null }[] = [
+        ...nomina
+            .filter((n) => n.activo)
+            .map((n) => ({
+                empleado_id: n.empleado_id,
+                perfil_id: (n.telefono && perfilPorCelular.get(n.telefono)) || null,
+                nombre: n.nombre,
+                tipo_contrato: n.tipo_contrato,
+                telefono: n.telefono
+            })),
+        // ...y las que no son de nadie en la nómina (ni siquiera de alguien que ya salió).
+        ...trabajadores.rows
+            .filter((t) => !(t.phone && celularesNomina.has(t.phone)))
+            .map((t) => ({ empleado_id: null, perfil_id: t.perfil_id, nombre: t.nombre, tipo_contrato: null, telefono: t.phone }))
+    ];
 
     // Dos fichas de nómina con el mismo celular llevarían a la misma cuenta: se lista una sola vez.
     const vistos = new Set<string>();

@@ -32,7 +32,7 @@ create table public.users (
     id bigserial primary key,
     name varchar(100),
     email varchar(150),
-    phone varchar(30)
+    phone TEXT
 );
 
 create table public.venue (
@@ -116,7 +116,7 @@ create table public.empleados (
     nombre text not null,
     documento text,
     telefono text,
-    salario numeric,
+    salario TEXT,
     numero_cuenta text,
     banco text,
     tipo_contrato text not null check (tipo_contrato in ('con_contrato', 'freelance_fijo', 'freelance_no_fijo')),

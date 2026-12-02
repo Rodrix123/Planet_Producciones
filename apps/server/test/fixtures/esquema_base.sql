@@ -104,7 +104,7 @@ create table public.empleados (
     nombre text not null,
     documento text,
     telefono text,
-    salario numeric,
+    salario TEXT,
     numero_cuenta text,
     banco text,
     tipo_contrato text not null

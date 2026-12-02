@@ -12,6 +12,7 @@
 import { Router } from 'express';
 import { esDocumentoValido, esTelefonoValido, MENSAJE_DOCUMENTO, MENSAJE_TELEFONO } from '@my-app/db/contacto';
 import { capitalizarNombre } from '@my-app/db/nombres';
+import { cifrar, descifrarCampos } from '@my-app/db/cifrado';
 import { pool } from '../db';
 import { requireAuth, requireRole } from '../auth';
 import { asyncHandler } from '../asyncHandler';
@@ -161,8 +162,12 @@ function mapCotizacion(fila: FilaCotizacion, items: ItemGuardado[] = [], extras:
  */
 async function obtenerFilaCotizacion(id: string): Promise<FilaCotizacion | null> {
     const { rows } = await pool.query<FilaCotizacion>(`${SELECT_BASE} where q.id = $1`, [id]);
-    return rows[0] || null;
+    return rows[0] ? descifrarFila(rows[0]) : null;
 }
+
+/** El teléfono y el documento del cliente se guardan cifrados (packages/db/src/cifrado.ts). */
+const CAMPOS_CIFRADOS = ['cliente_telefono', 'cliente_documento'] as const;
+const descifrarFila = (fila: FilaCotizacion): FilaCotizacion => descifrarCampos(fila, CAMPOS_CIFRADOS);
 
 async function obtenerItems(quoteId: string | number): Promise<ItemGuardado[]> {
     // El precio vive en "PriceVariants": un tramo exacto para (variante, cantidad)
@@ -294,7 +299,7 @@ cotizacionesRouter.post('/', limiteCotizar, asyncHandler(async (req, res) => {
              )
              select id, created_at from cotizacion`,
             [
-                cliente.correo, cliente.nombre, cliente.telefono, cliente.documento,
+                cliente.correo, cliente.nombre, cifrar(cliente.telefono), cifrar(cliente.documento),
                 entrada.datos.tipoEvento, entrada.datos.venueId, entrada.datos.fechaEvento,
                 entrada.datos.venueNombreManual, entrada.datos.transportationId, entrada.datos.venueDireccionManual,
                 items.map((i) => i.variantId), items.map((i) => i.cantidad), items.map((i) => i.nota ?? null)
@@ -366,7 +371,7 @@ cotizacionesRouter.get('/', requireRole('administrador', 'secretaria'), asyncHan
     const condicion = estados.map((e) => CONDICION_SQL[e]).join(' or ');
     const { rows } = await pool.query<FilaCotizacion>(`${SELECT_BASE} where ${condicion} order by q.created_at desc`);
 
-    res.json(rows.map((f) => mapCotizacion(f)));
+    res.json(rows.map((f) => mapCotizacion(descifrarFila(f))));
 }));
 
 // Detalle de una cotización con sus servicios. La secretaria no puede abrir las que aún se revisan.
@@ -512,8 +517,8 @@ cotizacionesRouter.put('/:id/datos', requireRole('administrador'), asyncHandler(
          where id = $4`,
         [
             nombreNuevo,
-            telefonoNuevo.slice(0, LIMITES.telefono) || null,
-            documentoNuevo.slice(0, LIMITES.documento) || null,
+            cifrar(telefonoNuevo.slice(0, LIMITES.telefono) || null),
+            cifrar(documentoNuevo.slice(0, LIMITES.documento) || null),
             fila.id
         ]
     );
@@ -530,7 +535,7 @@ cotizacionesRouter.put('/:id/datos', requireRole('administrador'), asyncHandler(
              on conflict (email) do update set email = users.email
              returning id`,
             // `fila` se leyó antes de guardar: si en este mismo cambio vino un nombre, manda el nuevo.
-            [nuevoCorreo, nombreNuevo || capitalizarNombre(fila.cliente_nombre || nuevoCorreo.split('@')[0]), fila.cliente_telefono, fila.cliente_documento]
+            [nuevoCorreo, nombreNuevo || capitalizarNombre(fila.cliente_nombre || nuevoCorreo.split('@')[0]), cifrar(fila.cliente_telefono), cifrar(fila.cliente_documento)]
         );
         await pool.query('update quote set client_id = $1 where id = $2', [cliente[0].id, fila.id]);
         if (fila.event_id) await pool.query('update events set client_id = $1 where id = $2', [cliente[0].id, fila.event_id]);

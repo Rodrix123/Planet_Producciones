@@ -123,7 +123,10 @@ export function renderResumen(totalEl: HTMLElement, listaEl: HTMLElement, datos:
     }
     datos.itemsSeleccionados.forEach(item => {
         const li = document.createElement('li');
-        li.innerHTML = `<strong>${item.nombre}</strong>: ${formatterCOP.format(item.precio)}`;
+        // Con textContent: el nombre sale de la base y nunca se interpreta como HTML.
+        const nombre = document.createElement('strong');
+        nombre.textContent = item.nombre;
+        li.append(nombre, `: ${formatterCOP.format(item.precio)}`);
         listaEl.appendChild(li);
     });
 }

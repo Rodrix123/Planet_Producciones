@@ -4,6 +4,7 @@
 //
 // Las rutas HTTP (validación de parámetros y permisos) viven en routes/consulta.routes.ts.
 
+import { descifrar } from '@my-app/db/cifrado';
 import { sqlEstadoDerivado, type EstadoCotizacion } from './estadoCotizacion';
 import { numeroReferencia } from './referencia';
 
@@ -364,7 +365,7 @@ export async function obtenerPerfil(db: EjecutorConsultas, cliente: ClienteRef):
     const u = usuario.rows[0];
     if (!u) return null;
     return {
-        cliente: { id: Number(u.id), nombre: u.name, correo: u.email, telefono: u.phone, documento: u.documento },
+        cliente: { id: Number(u.id), nombre: u.name, correo: u.email, telefono: descifrar(u.phone), documento: descifrar(u.documento) },
         eventos: Number(eventos),
         cotizaciones: Number(cotizaciones)
     };
@@ -435,7 +436,7 @@ export async function listarDirectorio(db: EjecutorConsultas, f: FiltrosDirector
             id: c.id === null ? null : Number(c.id),
             nombre: c.nombre,
             correo: c.correo,
-            telefono: c.telefono,
+            telefono: descifrar(c.telefono),
             eventos: Number(c.eventos),
             cotizaciones: Number(c.cotizaciones),
             proximoEvento: c.proximo_evento

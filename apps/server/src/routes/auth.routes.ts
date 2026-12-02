@@ -8,10 +8,14 @@ import { pool } from '../db';
 import { asyncHandler } from '../asyncHandler';
 import { limiteLogin, limitePanel } from '../limitador';
 import { olvidarCuenta } from '../cuentaSesion';
+import { COOKIE_CSRF } from '../csrf';
+import { problemaConPassword } from '../passwordSegura';
 import { supabaseAdmin, supabaseAnon } from '../supabaseAdmin';
 import {
+    cerrarSesionesAnteriores,
     COOKIE_NAME,
     cookieOptions,
+    leerToken,
     requireAuth,
     ROLES_DEL_PANEL,
     signSessionToken,
@@ -74,11 +78,21 @@ authRouter.post('/login', limiteLogin, asyncHandler(async (req, res) => {
     });
 }));
 
-// Cierre de sesión: borra la cookie.
-authRouter.post('/logout', (_req, res) => {
-    res.clearCookie(COOKIE_NAME, cookieOptions());
+// Cierre de sesión: invalida en el servidor las sesiones de la cuenta (una copia de la cookie ya no
+// sirve) y borra las cookies. Aunque Supabase no responda, la cookie se borra igual.
+authRouter.post('/logout', limitePanel, asyncHandler(async (req, res) => {
+    const sesion = leerToken(req.cookies?.[COOKIE_NAME]);
+    if (sesion) {
+        try {
+            await cerrarSesionesAnteriores(sesion.id);
+        } catch (error) {
+            console.error('No se pudo invalidar la sesión en el servidor al cerrar sesión:', (error as Error).message);
+        }
+    }
+    res.clearCookie(COOKIE_NAME, { ...cookieOptions(), maxAge: undefined });
+    res.clearCookie(COOKIE_CSRF, { ...cookieOptions(), httpOnly: false, maxAge: undefined });
     res.json({ status: 'ok' });
-});
+}));
 
 // Datos de la sesión actual. El frontend lo usa para saber el rol y si debe cambiar la contraseña.
 authRouter.get('/me', limitePanel, requireAuth, (req, res) => {
@@ -86,19 +100,21 @@ authRouter.get('/me', limitePanel, requireAuth, (req, res) => {
     res.json({ nombre: u.nombre, correo: u.correo, rol: u.rol, debeCambiarPassword: u.debeCambiarPassword });
 });
 
-// Cambio de contraseña de quien tiene la sesión abierta. Pide la contraseña actual y exige al
-// menos 8 caracteres en la nueva.
+// Cambio de contraseña de quien tiene la sesión abierta. Pide la contraseña actual y que la nueva
+// cumpla las reglas de passwordSegura.ts (largo, nada común ni personal) y sea distinta de la actual.
 authRouter.put('/cambiar-password', limitePanel, requireAuth, asyncHandler(async (req, res) => {
-    const { passwordActual, passwordNueva } = req.body as { passwordActual?: string; passwordNueva?: string };
+    const { passwordActual, passwordNueva } = req.body as { passwordActual?: unknown; passwordNueva?: unknown };
 
-    if (!passwordActual || !passwordNueva) {
+    if (typeof passwordActual !== 'string' || !passwordActual || typeof passwordNueva !== 'string' || !passwordNueva) {
         return res.status(400).json({ status: 'error', message: 'Completa la contraseña actual y la nueva' });
-    }
-    if (passwordNueva.length < 8) {
-        return res.status(400).json({ status: 'error', message: 'La nueva contraseña debe tener al menos 8 caracteres' });
     }
 
     const u = req.usuario!;
+    const problema = problemaConPassword(passwordNueva, { nombre: u.nombre, correo: u.correo });
+    if (problema) return res.status(400).json({ status: 'error', message: problema });
+    if (passwordNueva === passwordActual) {
+        return res.status(400).json({ status: 'error', message: 'La nueva contraseña debe ser distinta de la actual' });
+    }
 
     // Se confirma que quien pide el cambio conoce la contraseña actual: así una sesión abierta y
     // olvidada en otro computador no basta para cambiarla.
@@ -119,6 +135,9 @@ authRouter.put('/cambiar-password', limitePanel, requireAuth, asyncHandler(async
 
     await pool.query('update profiles set debe_cambiar_password = false where id = $1', [u.id]);
     olvidarCuenta(u.id);
+    // Las sesiones abiertas en otros dispositivos (quizá de quien conocía la contraseña vieja) dejan
+    // de valer; esta recibe una cookie nueva justo abajo.
+    await cerrarSesionesAnteriores(u.id);
 
     // La cookie se renueva con debeCambiarPassword en false para que el frontend deje de pedir el cambio.
     const nuevaSesion: UsuarioSesion = { ...u, debeCambiarPassword: false };

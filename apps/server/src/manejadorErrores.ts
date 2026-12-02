@@ -31,7 +31,18 @@ export function manejadorErrores(err: ErrorConDetalle, _req: Request, res: Respo
         return res.status(413).json({ status: 'error', message: 'La solicitud es demasiado grande.' });
     }
 
-    console.error('Error no controlado en una ruta:', err);
+    // Al registro va lo necesario para encontrar el fallo, sin el "detail" de la base: ahí Postgres
+    // copia valores reales (p. ej. "Key (documento)=(1020304050) already exists") y un registro con
+    // datos personales es otra forma de fuga.
+    const pg = err as ErrorConDetalle & { table?: string; constraint?: string; routine?: string };
+    console.error('Error no controlado en una ruta:', {
+        nombre: err.name,
+        codigo: err.code,
+        mensaje: err.message,
+        tabla: pg.table,
+        restriccion: pg.constraint,
+        pila: err.stack?.split('\n').slice(1, 4).map((l) => l.trim())
+    });
     if (res.headersSent) return;
     res.status(500).json({ status: 'error', message: 'Ocurrió un error inesperado en el servidor. Intenta de nuevo.' });
 }

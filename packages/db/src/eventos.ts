@@ -8,6 +8,7 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { esDocumentoValido, esTelefonoValido, MENSAJE_DOCUMENTO, MENSAJE_TELEFONO } from "./contacto.js";
 import { capitalizarNombre } from "./nombres.js";
+import { cifrar, descifrar } from "./cifrado.js";
 
 /**
  * Nombre de un usuario de auth.users: lo que guardan sus metadatos (full_name, nombre, name o
@@ -190,7 +191,8 @@ function datosDelEvento(f: Logistica & { quote: Logistica | null }): DatosEvento
       ? {
           nombre: propios?.cliente_nombre || cliente.name,
           email: cliente.email,
-          telefono: propios?.cliente_telefono || cliente.phone,
+          // El teléfono se guarda cifrado (ver cifrado.ts).
+          telefono: descifrar(propios?.cliente_telefono || cliente.phone),
         }
       : null,
     transporte: primero((l) => l.transportation?.city),
@@ -693,8 +695,8 @@ async function obtenerCliente(
     .insert({
       email: cliente.email,
       name: cliente.nombre,
-      phone: cliente.telefono || null,
-      documento: cliente.documento || null,
+      phone: cifrar(cliente.telefono || null),
+      documento: cifrar(cliente.documento || null),
     })
     .select("id")
     .single();
@@ -789,8 +791,8 @@ export async function crearEvento(supabase: SupabaseClient, datos: NuevoEvento):
       .insert({
         ...logistica,
         cliente_nombre: nombre,
-        cliente_telefono: telefono || null,
-        cliente_documento: documento || null,
+        cliente_telefono: cifrar(telefono || null),
+        cliente_documento: cifrar(documento || null),
       })
       .select("id")
       .single();

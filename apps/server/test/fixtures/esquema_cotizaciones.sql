@@ -7,7 +7,7 @@ CREATE TABLE users (
     id        BIGSERIAL PRIMARY KEY,
     email     VARCHAR(150) NOT NULL UNIQUE,
     name      VARCHAR(100) NOT NULL,
-    phone     VARCHAR(30),
+    phone     TEXT,
     documento TEXT
 );
 
@@ -233,13 +233,20 @@ CREATE TABLE IF NOT EXISTS empleados (
     nombre         TEXT NOT NULL,
     documento      TEXT,
     telefono       TEXT,
-    salario        NUMERIC,
+    salario        TEXT,
     numero_cuenta  TEXT,
     banco          TEXT,
     tipo_contrato  TEXT NOT NULL CHECK (tipo_contrato IN ('con_contrato', 'freelance_fijo', 'freelance_no_fijo')),
     activo         BOOLEAN NOT NULL DEFAULT TRUE,
     creado_en      TIMESTAMPTZ NOT NULL DEFAULT now(),
     actualizado_en TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Usuarios de Supabase Auth: solo lo que lee el servidor (app_metadata con el cierre de sesiones).
+CREATE SCHEMA IF NOT EXISTS auth;
+CREATE TABLE IF NOT EXISTS auth.users (
+    id                UUID  PRIMARY KEY,
+    raw_app_meta_data JSONB NOT NULL DEFAULT '{}'
 );
 
 -- Cuentas de acceso (esquema.sql + supabase/migrations/0008: perfiles con nombre y correo; sin la referencia a auth.users)

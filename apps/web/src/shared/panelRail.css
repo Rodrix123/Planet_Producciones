@@ -171,6 +171,15 @@
     .panel-rail-completo .rail-item.active {
         border-color: rgba(229, 96, 26, 0.5);
     }
+
+    /* Paneles con pocas secciones (secretaria, jefe de logística): cada botón mide lo mismo que uno
+       del menú de la administradora (la séptima parte del alto, sin la franja del logo), en vez de
+       estirarse; debajo queda el resto de la barra vacío. */
+    .panel-rail-corto .rail-item {
+        flex: 0 0 auto;
+        height: calc((100vh - var(--alto-franja)) / 7);
+        height: calc((100dvh - var(--alto-franja)) / 7);
+    }
 }
 
 @media (max-width: 700px) {
@@ -1305,4 +1314,40 @@
 
 .panel-main-wide {
     max-width: none;
+}
+
+/* Nómina: documento y cuenta ocultos ("•••• 4050") con el botón del ojo para verlos completos. */
+.empleado-datos {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+}
+
+.btn-ver-datos {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    background: var(--bg-card);
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    transition: color 0.15s, border-color 0.15s, background-color 0.15s;
+}
+
+.btn-ver-datos:hover,
+.btn-ver-datos[aria-pressed="true"] {
+    color: var(--orange-text);
+    border-color: var(--orange-main);
+}
+
+@media (pointer: coarse) {
+    .btn-ver-datos {
+        width: 2.5rem;
+        height: 2.5rem;
+    }
 }

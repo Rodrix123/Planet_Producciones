@@ -10,6 +10,8 @@ export interface CuentaActual {
     nombre: string;
     correo: string;
     debeCambiarPassword: boolean;
+    /** Las sesiones abiertas antes de este momento (ms) ya no valen: cerró sesión o cambió la contraseña. */
+    sesionesDesde: number | null;
 }
 
 /** null si la cuenta ya no existe o no tiene rol. */
@@ -37,13 +39,23 @@ export function configurarCuentas(nuevaBusqueda: BuscarCuenta, reloj: () => numb
 export function cuentasDeLaBase(db: Consultas): BuscarCuenta {
     return async (id) => {
         const { rows } = await db.query(
-            `select r.name as rol, p.nombre, p.correo, p.debe_cambiar_password
-             from profiles p join role r on r.id = p.role_id where p.id = $1`,
+            `select r.name as rol, p.nombre, p.correo, p.debe_cambiar_password,
+                    (u.raw_app_meta_data->>'sesiones_desde')::bigint as sesiones_desde
+             from profiles p
+             join role r on r.id = p.role_id
+             left join auth.users u on u.id = p.id
+             where p.id = $1`,
             [id]
         );
         const fila = rows[0];
         return fila
-            ? { rol: fila.rol, nombre: fila.nombre, correo: fila.correo, debeCambiarPassword: fila.debe_cambiar_password }
+            ? {
+                rol: fila.rol,
+                nombre: fila.nombre,
+                correo: fila.correo,
+                debeCambiarPassword: fila.debe_cambiar_password,
+                sesionesDesde: fila.sesiones_desde === null || fila.sesiones_desde === undefined ? null : Number(fila.sesiones_desde)
+            }
             : null;
     };
 }
