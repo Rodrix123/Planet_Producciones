@@ -249,7 +249,7 @@ CREATE TABLE IF NOT EXISTS auth.users (
     raw_app_meta_data JSONB NOT NULL DEFAULT '{}'
 );
 
--- Cuentas de acceso (esquema.sql + supabase/migrations/0008: perfiles con nombre y correo; sin la referencia a auth.users)
+-- Cuentas de acceso (20260925150600_esquema.sql + supabase/migrations/0008: perfiles con nombre y correo; sin la referencia a auth.users)
 CREATE TABLE IF NOT EXISTS role (
     id          BIGSERIAL    PRIMARY KEY,
     name        VARCHAR(100) NOT NULL,
