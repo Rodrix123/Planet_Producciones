@@ -1,6 +1,6 @@
 # Base de datos de Planet Producciones: diagnóstico actualizado y plan de reorganización
 
-**Fecha:** 1 de diciembre de 2026; actualizado el 2 de diciembre con las consultas del Anexo A2 · **Rama:** `feature/auditoria-base-datos` (igual a `main` en `24421a8`, después de la fusión del PR #43)
+**Fecha:** 1 de diciembre de 2026; actualizado el 2 de diciembre con las consultas del Anexo A2 y la decisión D9 · **Rama:** `feature/auditoria-base-datos` (igual a `main` en `24421a8`, después de la fusión del PR #43)
 **Historia de usuario:** «Organización y reducción de redundancias de la base de datos» (responsabilidad individual).
 **Reemplaza a:** la versión de la mañana del 1-dic y el informe «Base de datos de Planet Producciones: diagnóstico y propuesta de reorganización» (28-nov-2026).
 
@@ -9,7 +9,7 @@
 ## Resumen
 
 **Lo prioritario:**
-- **La versión de migración duplicada ya está en `main` (N1).** `20261130120000_horarios_por_actividad_en_eventos.sql` y `20261130120000_rls_en_config.sql` conviven en la misma carpeta.
+- **Resuelto el 2-dic: la versión de migración duplicada (N1).** La migración de horarios pasó de `20261130120000` a `20261130110000`, así que ya no coincide con `20261130120000_rls_en_config.sql` (D9).
 - **Una tarea programada borrará eventos con sus pagos (H4), aunque no antes del 21-oct-2027.** En `cron.job` está activa la tarea `day_verification`, que todos los días ejecuta `event_quote_verification()`. Esa función borra los eventos cuya fecha pasó hace más de 365 días (el valor de `fecha_maxima_separacion_evento`) y que no se confirmaron o no se pagaron completos, y con ellos, en cascada, sus **pagos** y su **personal asignado**. Hoy 4 eventos la cumplirían con el tiempo, uno con pagos y otro con personal; el primero, el 21-oct-2027. La función es un borrador que nunca se terminó. Hay margen para decidir D4 con calma y corregirla en la Fase 1.
 
 **Lo que aclararon las mediciones del 1 y el 2 de diciembre (sección 1.4):**
@@ -85,7 +85,7 @@ Uso de cada tabla en el código [C], buscado en `apps/server/src`, `apps/web/src
 
 | Trabajo | Objetos de base que introduce o de los que depende | Efecto en esta reorganización |
 |---|---|---|
-| **Asignación de personal** (0011-0014, 20261130120000; en `main`) | `role` «trabajador»; `events.hora_fin` y 6 columnas de horario por actividad; `event_staff.etapas` con su `CHECK`; `quote.hour`; `profiles.correo` opcional; `CHECK` de `empleados`; FK de convocatoria en `RESTRICT`; políticas mínimas de `event_staff`. Lee fecha, hora y lugar de `events` y `quote` con `coalesce` (`asignaciones/servicio.ts:219-241`) y une la nómina con `auth.users` por teléfono, descifrándolo en el servidor (`:271-292`) [C] | La Fase 2 cambia sus lecturas de fecha y lugar. Los horarios por actividad y `hora_fin` **se quedan en `events`**: son propios del evento. Su ruta de instalación (`apps/server/test/helpers/instalacionPersonal.ts`) es la base para unificar los esquemas de prueba |
+| **Asignación de personal** (0011-0014, 20261130110000; en `main`) | `role` «trabajador»; `events.hora_fin` y 6 columnas de horario por actividad; `event_staff.etapas` con su `CHECK`; `quote.hour`; `profiles.correo` opcional; `CHECK` de `empleados`; FK de convocatoria en `RESTRICT`; políticas mínimas de `event_staff`. Lee fecha, hora y lugar de `events` y `quote` con `coalesce` (`asignaciones/servicio.ts:219-241`) y une la nómina con `auth.users` por teléfono, descifrándolo en el servidor (`:271-292`) [C] | La Fase 2 cambia sus lecturas de fecha y lugar. Los horarios por actividad y `hora_fin` **se quedan en `events`**: son propios del evento. Su ruta de instalación (`apps/server/test/helpers/instalacionPersonal.ts`) es la base para unificar los esquemas de prueba |
 | **WhatsApp** (0010, rama aparte) | `convocatorias`, `mensajes_whatsapp_entrantes` y 7 columnas de `event_staff` con 6 restricciones e índices. El servicio de asignaciones hace `left join` con `convocatorias` para el horario de quien confirmó por WhatsApp (`servicio.ts:309` y `:434`) [C] | Hoy no tiene datos [U] y la integración está aplazada. Retirarla exige cambiar el servicio, la 0011 (que verifica sus columnas) y sus pruebas: es una decisión (D7), no una limpieza |
 | **Seguridad** (PR #42, #44 y #46; en `main`) | RLS en `config` [E]. Cifrado en el servidor de `users.phone/documento`, `quote.cliente_telefono/cliente_documento`, `empleados.documento/telefono/salario/numero_cuenta/banco` y `pqrs.telefono`; las columnas ya son `text` en Supabase [U] y hoy no hay filas cifradas [U]. Quita los permisos de `anon` y `authenticated` (`20261201130000`), ya aplicada [U] | Esta historia no cambia tipos ni nombres de las columnas cifradas. No se debe ejecutar `npm run cifrar:datos` mientras se aplica una migración de esta historia, porque los dos reescriben filas de las mismas tablas. Con la `20261201130000` aplicada, N6 queda resuelto |
 | **Sitio institucional** | Ninguna: no llama a la API ni a Supabase [C] | Solo documental: `docs/institucional/inventario-datos-personales.md` está desactualizado (15-oct; no menciona el cifrado y cita `packages/db/src/empleados.ts`, que ya no existe). Cualquier cambio de columnas personales obliga a actualizarlo, junto con la política de privacidad |
@@ -155,7 +155,7 @@ Se reprodujeron el 1-dic, sobre `8af5634`, con el servidor real sobre PGlite y e
 
 | # | Hallazgo (28-nov) | Estado hoy | Evidencia actual |
 |---|---|---|---|
-| **H1** | El repositorio no reproduce la base real | **Parcialmente corregido** | **Corregido:** la 0010 es la versión aplicada; `quote.hour` la crea la 0013; el módulo de personal tiene ruta de instalación probada y su simulación de «Supabase hoy» coincide con la exportación en sus 7 tablas [C][P]. **Sigue:** ninguna migración crea `"PriceVariants"`, `quote.address` ni `profiles.key/bank_account/"CC"` [C][E]; `esquema.sql:107-108` no compila (falta una coma) [C]; dos carpetas de migraciones (13 y 15 archivos); la 0004 no puede aplicarse tras la 0001-0003 [P]; `events.date/hour` son `NOT NULL` en la migración y opcionales en Supabase [E]; 5 esquemas de prueba. **Nuevo:** la versión duplicada ya está en `main` (N1) |
+| **H1** | El repositorio no reproduce la base real | **Parcialmente corregido** | **Corregido:** la 0010 es la versión aplicada; `quote.hour` la crea la 0013; el módulo de personal tiene ruta de instalación probada y su simulación de «Supabase hoy» coincide con la exportación en sus 7 tablas [C][P]. **Sigue:** ninguna migración crea `"PriceVariants"`, `quote.address` ni `profiles.key/bank_account/"CC"` [C][E]; `esquema.sql:107-108` no compila (falta una coma) [C]; dos carpetas de migraciones (13 y 15 archivos); la 0004 no puede aplicarse tras la 0001-0003 [P]; `events.date/hour` son `NOT NULL` en la migración y opcionales en Supabase [E]; 5 esquemas de prueba. **Corregido el 2-dic:** la versión duplicada (N1) |
 | **H2** | `events` repite 9 columnas de `quote` | **Vigente; casi sin conflictos de datos** | Las 9 columnas siguen [E]. 31 lecturas `coalesce(e.x, q.x)` en 5 archivos: `logistica.routes.ts` (13), `cotizaciones.routes.ts` (7), `servicio.ts` (4), `consultaClientes.ts` (4) y `contratos.routes.ts` (3) [C]. Cinco reglas para el lugar: `cotizaciones.routes.ts:52-71`, `consultaClientes.ts:123`, `logistica.routes.ts:36` y `:100`, `servicio.ts:241` y `eventos.ts:187` [C]. El evento nace con hora `00:00:00` (`cotizaciones.routes.ts:644`) [C]. Reproducido [P]. En la base: 2 fechas distintas, 4 horas de relleno y 5 eventos sin sede ni transporte propios; nada más difiere [U] |
 | **H3** | El total no se puede recalcular | **Vigente; concentrado en las cotizaciones sin desglose** | `quote_items` no guarda precio [E]; el trigger `update_total_quote` usa el precio vigente de `"PriceVariants"` [E]; el panel lee precios vigentes (`cotizaciones.routes.ts:170-185`) y el transporte se ajusta con el precio vigente (`:575-583`) [C]. Reproducido en dos variantes [P]. Las 7 cotizaciones con servicios cuadran con los precios vigentes; las 8 que no cuadran están entre las 9 sin servicios (8 de octubre y 1 de noviembre) [U] |
 | **H4** | Cascadas sobre registros históricos | **Activo, sin urgencia hasta oct-2027** | Siguen en `CASCADE` [E]: `transactions.event_id`, `quote_items.variant_id`, `events.quote_id`, `inventory_variants.inventory_id`, `"PriceVariants".id_variant`, `event_staff.event_id/profile_id` y `unavailability_users.id_user`. **La tarea `day_verification` está programada** [U]: borra los eventos cuya fecha pasó hace más de `fecha_maxima_separacion_evento` días y que no están confirmados o no están pagados del todo (`updated_at_triggers.sql:218-241`) [C]. Con 365 días configurados, 4 eventos la cumplirían con el tiempo (1 con pagos y 1 con personal); el primero, el 21-oct-2027 [U]. **Corregido:** `event_staff.convocatoria_id` pasó a `RESTRICT` (0013) [U] |
@@ -172,7 +172,7 @@ Se reprodujeron el 1-dic, sobre `8af5634`, con el servidor real sobre PGlite y e
 
 | # | Hallazgo | Evidencia | Efecto | Gravedad |
 |---|---|---|---|---|
-| **N1** | Dos migraciones con la versión `20261130120000`, las dos ya en `main` | `20261130120000_horarios_por_actividad_en_eventos.sql` y `20261130120000_rls_en_config.sql` en `packages/db/supabase/migrations` [C]; las dos aplicadas a mano en Supabase [E] | La CLI de Supabase no puede distinguirlas y el orden de aplicación en una base nueva es ambiguo | **Alta** (coordinación) |
+| **N1** | Dos migraciones con la versión `20261130120000` | **Corregido el 2-dic (D9).** La de horarios pasó a `20261130110000_horarios_por_actividad_en_eventos.sql`, con su reversa y sus 11 referencias; las 484 pruebas del servidor pasan [C]. Es la misma migración, ya aplicada e idempotente, así que renombrarla no cambia la base. En `packages/db/supabase/migrations`, la carpeta que usa la CLI (`config.toml`), ya no hay versiones repetidas. En `supabase/migrations` se repite la `0010`, pero esa carpeta no la usa la CLI y la decisión de no renombrarla está documentada en `docs/base-de-datos/modulo-personal.md` | La CLI de Supabase no podía distinguirlas | Cerrado |
 | **N2** | Lógica de producción sin pruebas | Ver 1.6 | Un cambio en `events` o `transactions` puede romper triggers que ninguna prueba ejecuta | Media |
 | **N3** | Borrar una cuenta se comporta distinto según su historia | `event_staff` y `unavailability_users` en `CASCADE`, pero `quote_historial.profile_id`, `pqrs.respondido_por` y `events.contrato_*_por` en `NO ACTION` [E] | Borrar un trabajador borra sus asignaciones; borrar a quien escribió historial falla con error de clave foránea | Media |
 | **N4** | Datos personales repetidos | Teléfono y documento del cliente en `users` y en `quote.cliente_*`, leídos con `coalesce` (`cotizaciones.routes.ts:61-62`) y ahora cifrados en las dos tablas; dirección en `quote` y en `events`, sin cifrar [C][E] | Más copias que mantener. La Fase 2 quita la copia de la dirección | Baja |
@@ -371,7 +371,7 @@ erDiagram
 | Elemento | Acción | Motivo | Fase |
 |---|---|---|---|
 | Tarea `day_verification` (`cron.job`) | **Pausar o corregir** según D4, antes del 21-oct-2027 | Borrará eventos con sus pagos y su personal (H4) | 1 |
-| Migración `20261130120000_horarios_por_actividad_en_eventos.sql` | **Cambiar de versión** (D9) | Versión duplicada en `main` (N1) | 0 |
+| Migración de horarios | ✅ **Cambió de versión** a `20261130110000` (D9) | Versión duplicada en `main` (N1) | 0 |
 | `esquema.sql` (no compila), `AGENTS.md:30`, inventario de datos personales | **Corregir o archivar** | Documentación y esquema obsoletos (H1, N8) | 0 |
 | 10 tablas y la vista `events_dispatch` | **Eliminar**; antes, archivar en CSV `components` e `inventory_components` (las otras 8 están vacías) | Sin uso en 59 ramas; 43 políticas sin función; cascadas peligrosas; `components` es una copia redundante | 1 |
 | `INSERT` de `components` e `inventory_components` en `catalogo_inventario.sql` | **Eliminar** | El script fallaría sin esas tablas | 1 |
@@ -397,17 +397,17 @@ Escala: alto, medio o bajo. El riesgo es el de romper datos o funcionalidades al
 
 | Mejora | Impacto | Esfuerzo | Riesgo | Prioridad |
 |---|---|---|---|---|
-| Cambiar la versión duplicada `20261130120000` (N1) | Alto | Bajo | Bajo | **1 · inmediata** |
-| Fuente única del esquema y esquema de pruebas unificado (H1, N2) | Alto | Medio | Bajo | **2 · base de todo** |
+| Cambiar la versión duplicada `20261130120000` (N1) | Alto | Bajo | Bajo | ✅ **Hecho el 2-dic** |
+| Fuente única del esquema y esquema de pruebas unificado (H1, N2) | Alto | Medio | Bajo | **1 · base de todo** |
 | Quitar el trigger roto de `quote_items` (H10) | Medio | Bajo | Bajo | **4 · Fase 1** |
 | `UNIQUE`/`CHECK` en `"PriceVariants"`, `unavailability_users` y `role` (H8) | Medio | Bajo | Bajo (sin duplicados) | **4 · Fase 1** |
 | Eliminar las 10 tablas y la vista (H5) | Medio | Bajo | Bajo (8 vacías, 2 con archivo previo) | **4 · Fase 1** |
-| `transactions` en `RESTRICT` y regla de `day_verification` (H4) | Alto | Bajo | Medio (cambia una regla de negocio) | **3 · Fase 1** (antes del 21-oct-2027) |
+| `transactions` en `RESTRICT` y regla de `day_verification` (H4) | Alto | Bajo | Medio (cambia una regla de negocio) | **2 · Fase 1** (antes del 21-oct-2027) |
 | Retirar `profiles.key/bank_account/"CC"` (H6) | Medio (y reduce exposición) | Bajo | Bajo (vacías) | **4 · Fase 1** |
-| Logística solo en `quote` (H2) | **Alto** | Medio (5 módulos, 31 lecturas; los datos casi no difieren) | Bajo-medio | **4** |
-| Precio guardado por línea (H3) | **Alto** | Medio | Bajo-medio (las 7 con servicios se llenan con exactitud; las 9 sin desglose quedan como están) | **5** (antes del primer cambio de precios) |
-| `empleados.profile_id` (H7) | Bajo-medio | Medio | Bajo | 6 |
-| Ciudad por clave foránea (H9) | Bajo | Medio | Bajo | 7 (con HU3) |
+| Logística solo en `quote` (H2) | **Alto** | Medio (5 módulos, 31 lecturas; los datos casi no difieren) | Bajo-medio | **3** |
+| Precio guardado por línea (H3) | **Alto** | Medio | Bajo-medio (las 7 con servicios se llenan con exactitud; las 9 sin desglose quedan como están) | **4** (antes del primer cambio de precios) |
+| `empleados.profile_id` (H7) | Bajo-medio | Medio | Bajo | 5 |
+| Ciudad por clave foránea (H9) | Bajo | Medio | Bajo | 6 (con HU3) |
 | Retirar WhatsApp (D7) | Bajo | Medio | Bajo | Según D7 |
 | Renombrar tablas existentes (H11) | Bajo | Alto | Alto | **Descartado** |
 
@@ -443,7 +443,7 @@ No toca ninguna tabla y se revierte con una línea. Requiere tu autorización y 
 
 ### Fase 0 · Preparar, sin cambiar la base real
 
-1. **Resolver N1 (D9).** Las dos migraciones ya están en `main`. Propuesta: cambiar la versión de la de horarios, por ejemplo a `20261130110000`. Todas sus referencias son del módulo de personal: `CLAUDE.md:33`, `apps/server/src/asignaciones/servicio.ts:15` y `:201`, `asignaciones/rutas.ts:60`, `test/asignaciones.test.ts:45`, `test/horarios-actividades.test.ts:6` y `:31`, `test/helpers/instalacionPersonal.ts:71`, `docs/base-de-datos/modulo-personal.md` y su archivo de reversa. Las dos migraciones se aplicaron a mano en el SQL Editor, así que renombrar el archivo no cambia la base.
+1. ✅ **Resolver N1 (D9), hecho el 2-dic.** La migración de horarios pasó a `20261130110000`, con su reversa y todas sus referencias (`CLAUDE.md:33`, `apps/server/src/asignaciones/servicio.ts:15` y `:201`, `asignaciones/rutas.ts:60`, `test/asignaciones.test.ts:45`, `test/horarios-actividades.test.ts:6` y `:31`, `test/helpers/instalacionPersonal.ts:71` y `docs/base-de-datos/modulo-personal.md`). La migración y la guía del módulo explican el cambio, para que nadie la vuelva a ejecutar por error.
 2. **Medición en solo lectura.** ✅ Anexo A (1-dic) y Anexo A2 (2-dic) recibidos (sección 1.4).
 3. **Fuente única del esquema (D2).** Recomendación: **reconciliación incremental**, el mismo enfoque que ya funcionó en el módulo de personal:
    - una migración idempotente que cree lo que falta en una base nueva (`"PriceVariants"`, `quote.address`) y deje opcional lo que en Supabase es opcional (`events.date/hour`), sin tocar nada en Supabase;
@@ -513,11 +513,11 @@ La mayor parte del trabajo de seguridad ya está en `main`. Esta tabla resume en
 | Unión nómina-cuenta (H7) | Resuelta en el servidor, descifrando | `empleados.profile_id` pasa a ser opcional (Fase 4) |
 | Búsqueda y orden sobre datos cifrados (N5) | No aplica: nombres y correos no se cifran | Nada |
 | Copias de datos personales (N4) | Teléfono y documento del cliente cifrados en `users` y en `quote` | La Fase 2 elimina la copia de la dirección en `events` |
-| Migraciones | Versión duplicada `20261130120000` (N1) | Cambiar la versión de la de horarios (D9) y acordar una convención: versión con fecha y hora únicas, comprobada antes de unir |
+| Migraciones | Versión duplicada `20261130120000` (N1), corregida el 2-dic | Acordar una convención: versión con fecha y hora únicas, comprobada antes de unir ramas |
 | Documentación | `inventario-datos-personales.md` desactualizado | Avisar en la Fase 0; actualizarlo al cerrar la Fase 2 |
 
 **Orden recomendado:**
-1. Resolver N1.
+1. ✅ Resolver N1 (hecho el 2-dic).
 2. Fase 0 (esquema y pruebas).
 3. Fase 1, incluida la decisión sobre `day_verification` (antes del 21-oct-2027).
 4. Fase 2.
@@ -540,7 +540,7 @@ El cifrado de los datos existentes lo decide el equipo de seguridad y puede hace
 | **D6** | Al editar una cotización: respetar los precios cotizados o actualizarlos al vigente | Respetar lo cotizado; en las 9 sin desglose, mostrar el total recalculado y pedir confirmación |
 | **D7** | WhatsApp: mantener o retirar (`convocatorias`, `mensajes_*`, 7 columnas de `event_staff`) | Mantener mientras siga aplazado; decidir antes de la Fase 4 |
 | **D8** | Retirar `profiles.key/bank_account/"CC"`, coordinado con HS1 | Retirar en la Fase 1: están vacías |
-| **D9** | Versión duplicada `20261130120000` | Cambiar la versión de la migración de horarios: sus referencias son todas del módulo de personal y no hay que tocar el trabajo de seguridad |
+| **D9** | Versión duplicada `20261130120000` | ✅ Aprobada y hecha el 2-dic: la migración de horarios pasó a `20261130110000`, sin tocar el trabajo de seguridad |
 | **D10** | Agregar `empleados.profile_id` | Opcional; ya no es requisito del cifrado |
 | **D11** | Borrar una cuenta borra sus asignaciones (`event_staff.profile_id CASCADE`, N3) | Mantener por ahora; revisar con HS1 |
 
