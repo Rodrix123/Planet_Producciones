@@ -68,6 +68,10 @@ historia propone retirarlas (decisión D8).
 sobre PGlite. La lista está en `apps/server/test/helpers/instalacionProyecto.ts`. Como PGlite no tiene
 `pg_cron`, la prueba lo simula con lo mínimo para que `cron.schedule` funcione.
 
+Todas las pruebas del servidor usan esta misma ruta: no hay esquemas escritos a mano. Las que prueban
+una migración concreta parten de `rutaProyectoAntesDe(migración)`, que reproduce la base de Supabase
+justo antes de ella, con los cambios que ya se habían hecho desde el panel.
+
 ## Base actual de Supabase
 
 - Tiene aplicadas todas las migraciones de la lista hasta la 21, y las tres migraciones de datos de
