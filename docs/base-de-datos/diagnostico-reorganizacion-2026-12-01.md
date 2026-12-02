@@ -1,6 +1,6 @@
 # Base de datos de Planet Producciones: diagnóstico actualizado y plan de reorganización
 
-**Fecha:** 1 de diciembre de 2026; actualizado el 2 de diciembre con las consultas del Anexo A2 y la decisión D9 · **Rama:** `feature/auditoria-base-datos` (igual a `main` en `24421a8`, después de la fusión del PR #43)
+**Fecha:** 1 de diciembre de 2026; actualizado el 2 de diciembre con las consultas del Anexo A2 y las decisiones D9 y D2 · **Rama:** `feature/auditoria-base-datos` (igual a `main` en `24421a8`, después de la fusión del PR #43)
 **Historia de usuario:** «Organización y reducción de redundancias de la base de datos» (responsabilidad individual).
 **Reemplaza a:** la versión de la mañana del 1-dic y el informe «Base de datos de Planet Producciones: diagnóstico y propuesta de reorganización» (28-nov-2026).
 
@@ -10,6 +10,7 @@
 
 **Lo prioritario:**
 - **Resuelto el 2-dic: la versión de migración duplicada (N1).** La migración de horarios pasó de `20261130120000` a `20261130110000`, así que ya no coincide con `20261130120000_rls_en_config.sql` (D9).
+- **Resuelto el 2-dic: una sola fuente del esquema (D2).** Todo el proyecto se puede instalar desde cero con las migraciones reales, y la base resultante es igual a la de Supabase salvo las tres columnas sin uso de `profiles` (D8). Lo garantizan una migración de reconciliación que no cambia nada en Supabase, la guía `docs/base-de-datos/instalacion.md` y la prueba `instalacion-proyecto.test.ts`.
 - **Una tarea programada borrará eventos con sus pagos (H4), aunque no antes del 21-oct-2027.** En `cron.job` está activa la tarea `day_verification`, que todos los días ejecuta `event_quote_verification()`. Esa función borra los eventos cuya fecha pasó hace más de 365 días (el valor de `fecha_maxima_separacion_evento`) y que no se confirmaron o no se pagaron completos, y con ellos, en cascada, sus **pagos** y su **personal asignado**. Hoy 4 eventos la cumplirían con el tiempo, uno con pagos y otro con personal; el primero, el 21-oct-2027. La función es un borrador que nunca se terminó. Hay margen para decidir D4 con calma y corregirla en la Fase 1.
 
 **Lo que aclararon las mediciones del 1 y el 2 de diciembre (sección 1.4):**
@@ -62,7 +63,7 @@ La base real tiene **32 tablas** en `public` [E] y todas tienen RLS activo [E]. 
 | `20261107120000_elementos_adicionales_en_cotizacion.sql` | `quote_extra_items` |
 | `supabase/migrations/0004`, `0008`, `0009` | `quote_historial`, `pqrs`, `empleados` |
 | `supabase/migrations/0010` | `convocatorias`, `mensajes_whatsapp_entrantes` |
-| **Ninguna migración** | `"PriceVariants"`: las migraciones `20261012130000` y `20261012140000` la llenan y la modifican, pero dan por hecho que existe [C] |
+| `20261202120000_reconciliar_esquema_con_supabase.sql` | `"PriceVariants"`, en una base nueva. En Supabase ya existía, creada desde el panel; las migraciones `20261012130000` y `20261012140000` la llenan y la modifican [C] |
 
 Las migraciones de seguridad no crean tablas: cambian tipos de columna, permisos y políticas.
 
@@ -139,7 +140,7 @@ Se reprodujeron el 1-dic, sobre `8af5634`, con el servidor real sobre PGlite y e
 
 ### 1.6 Pruebas y esquemas de prueba
 
-- **Resultados vigentes** [C]: servidor 484/484 (483 más una nueva que comprueba el descifrado en la consulta de clientes) y web 143/143, después de integrar `main`.
+- **Resultados vigentes** [C]: servidor 491/491 y web 143/143. Desde la integración de `main` se añadieron una prueba del descifrado en la consulta de clientes y las 7 de la instalación completa (`instalacion-proyecto.test.ts`).
 - **Esquemas de prueba** [C]: hay **5 fuentes** que se contradicen.
   - Los 4 esquemas de `apps/server/test/fixtures` (597 líneas en total). `main` los adaptó al cifrado (columnas `text`):
     - `esquema_cotizaciones.sql`: lo usan las pruebas de cotizaciones y `helpers/servidor.ts`; todavía tiene `profiles.correo NOT NULL` (`:221`), contrario a la base y a la 0013;
@@ -155,7 +156,7 @@ Se reprodujeron el 1-dic, sobre `8af5634`, con el servidor real sobre PGlite y e
 
 | # | Hallazgo (28-nov) | Estado hoy | Evidencia actual |
 |---|---|---|---|
-| **H1** | El repositorio no reproduce la base real | **Parcialmente corregido** | **Corregido:** la 0010 es la versión aplicada; `quote.hour` la crea la 0013; el módulo de personal tiene ruta de instalación probada y su simulación de «Supabase hoy» coincide con la exportación en sus 7 tablas [C][P]. **Sigue:** ninguna migración crea `"PriceVariants"`, `quote.address` ni `profiles.key/bank_account/"CC"` [C][E]; `esquema.sql:107-108` no compila (falta una coma) [C]; dos carpetas de migraciones (13 y 15 archivos); la 0004 no puede aplicarse tras la 0001-0003 [P]; `events.date/hour` son `NOT NULL` en la migración y opcionales en Supabase [E]; 5 esquemas de prueba. **Corregido el 2-dic:** la versión duplicada (N1) |
+| **H1** | El repositorio no reproduce la base real | **Corregido en lo esencial (D2)** | **Corregido el 2-dic:** todo el proyecto se instala desde cero con las migraciones reales de las dos carpetas, en el orden en que se crearon, y queda igual a Supabase en columnas, restricciones, índices, triggers, funciones, políticas y RLS, comparado con la exportación [P]. Lo cierra `20261202120000_reconciliar_esquema_con_supabase.sql`: crea `"PriceVariants"` y `quote.address`, deja opcionales `events.date/hour` y `profiles.nombre`, quita `inventory_variants.price` y quita el `ON DELETE SET NULL` de tres claves de `events`; en Supabase no cambia nada [P]. `esquema.sql`, que no compilaba, pasó a `packages/db/supabase/historico/`. La versión duplicada (N1) también está corregida. **Sigue:** `profiles.key/bank_account/"CC"` solo existen en Supabase (D8); la CLI no puede instalar desde cero (N11); la 0004 no puede aplicarse tras la 0001-0003, por eso la ruta empieza en la 0004 [P]; 5 esquemas de prueba (Fase 0, paso 4) |
 | **H2** | `events` repite 9 columnas de `quote` | **Vigente; casi sin conflictos de datos** | Las 9 columnas siguen [E]. 31 lecturas `coalesce(e.x, q.x)` en 5 archivos: `logistica.routes.ts` (13), `cotizaciones.routes.ts` (7), `servicio.ts` (4), `consultaClientes.ts` (4) y `contratos.routes.ts` (3) [C]. Cinco reglas para el lugar: `cotizaciones.routes.ts:52-71`, `consultaClientes.ts:123`, `logistica.routes.ts:36` y `:100`, `servicio.ts:241` y `eventos.ts:187` [C]. El evento nace con hora `00:00:00` (`cotizaciones.routes.ts:644`) [C]. Reproducido [P]. En la base: 2 fechas distintas, 4 horas de relleno y 5 eventos sin sede ni transporte propios; nada más difiere [U] |
 | **H3** | El total no se puede recalcular | **Vigente; concentrado en las cotizaciones sin desglose** | `quote_items` no guarda precio [E]; el trigger `update_total_quote` usa el precio vigente de `"PriceVariants"` [E]; el panel lee precios vigentes (`cotizaciones.routes.ts:170-185`) y el transporte se ajusta con el precio vigente (`:575-583`) [C]. Reproducido en dos variantes [P]. Las 7 cotizaciones con servicios cuadran con los precios vigentes; las 8 que no cuadran están entre las 9 sin servicios (8 de octubre y 1 de noviembre) [U] |
 | **H4** | Cascadas sobre registros históricos | **Activo, sin urgencia hasta oct-2027** | Siguen en `CASCADE` [E]: `transactions.event_id`, `quote_items.variant_id`, `events.quote_id`, `inventory_variants.inventory_id`, `"PriceVariants".id_variant`, `event_staff.event_id/profile_id` y `unavailability_users.id_user`. **La tarea `day_verification` está programada** [U]: borra los eventos cuya fecha pasó hace más de `fecha_maxima_separacion_evento` días y que no están confirmados o no están pagados del todo (`updated_at_triggers.sql:218-241`) [C]. Con 365 días configurados, 4 eventos la cumplirían con el tiempo (1 con pagos y 1 con personal); el primero, el 21-oct-2027 [U]. **Corregido:** `event_staff.convocatoria_id` pasó a `RESTRICT` (0013) [U] |
@@ -181,6 +182,9 @@ Se reprodujeron el 1-dic, sobre `8af5634`, con el servidor real sobre PGlite y e
 | **N7** | `events.total_paid` solo se mantiene al insertar | El trigger `update_initial_payment` es solo `AFTER INSERT` [E]; la app solo inserta pagos (`pagos.ts`) [C]; hoy cuadra en todos los eventos [U] | Latente: un pago borrado o editado por fuera de la app descuadra el total | Baja |
 | **N8** | Documentación desactualizada | `AGENTS.md:30` (`price_variants`); `inventario-datos-personales.md` (15-oct, sin el cifrado) [C] | Orienta mal a quien cambie precios o datos personales | Baja |
 | **N9** | La base depende de una clave externa | Las columnas cifradas solo se leen con `CLAVE_CIFRADO_DATOS`; si se pierde, esos datos no se recuperan (`apps/server/.env.example`) [C]. Hoy 0 filas cifradas [U] | Cualquier archivo CSV, respaldo o copia de esas columnas tiene que hacerse por el servidor, con la clave; en SQL solo se ve el texto cifrado. Ninguna de las tablas que se eliminan tiene columnas cifradas | Media |
+| **N10** | Supabase tenía una versión de la migración de horarios que nunca estuvo en un commit | Supabase tiene 2 restricciones por actividad (`events_*_par_chk` y `events_*_orden_chk`) [E]; el archivo creaba 1 equivalente (`events_*_horario_chk`) [C] | Una base nueva no era igual a la real. **Corregido el 2-dic:** el archivo crea ahora las mismas restricciones que Supabase; el código no usa esos nombres [C] | Cerrado |
+| **N11** | Las tres migraciones de datos de octubre solo sirven en producción | `20261012120000`, `130000` y `140000` trabajan con identificadores del catálogo real y se detienen sin ellos [C][P] | La CLI no puede instalar desde cero (`supabase db reset`). La ruta desde cero de `instalacion.md` no las ejecuta y la reconciliación recoge sus cambios de estructura | Baja (documentado) |
+| **N12** | El script del catálogo en SQL está desactualizado | `packages/db/supabase/catalogo_inventario.sql` inserta en `inventory_variants.price_variants`, que ya no existe, y llena `components` [C]. El catálogo vigente se carga con `npm run seed:catalogo`, que escribe en `"PriceVariants"` [C] | Quien lo use en una base nueva verá un error | Baja |
 
 ---
 
@@ -200,7 +204,7 @@ Columnas según la exportación [E]. La columna «Seguridad» indica qué histor
 | `config` | 3 | — | Triggers | Ya tratada por seguridad | Conservar (fuera de esta historia) |
 | `inventory` | 5 | — | `inventory_variants` | — | Conservar |
 | `inventory_variants` | 7 | `inventory` | `quote_items`, `"PriceVariants"`, `stock` | — | **Modificar**: FK a `inventory` en `RESTRICT` (que borrar un tipo no arrastre historia) |
-| `"PriceVariants"` | 5 | `inventory_variants` | — | — | **Modificar**: `UNIQUE (id_variant, quantity)`, `CHECK` y creación en una migración |
+| `"PriceVariants"` | 5 | `inventory_variants` | — | — | **Modificar**: `UNIQUE (id_variant, quantity)` y `CHECK`. La creación en una migración ya está (D2) |
 | `stock` | 7 | `inventory_variants` | — | — | Conservar |
 | `venue` | 3 | — | `quote`, `events` | — | Conservar (ciudad por clave foránea, opcional, junto con HU3) |
 | `transportation` | 3 | — | `quote`, `events` | — | Conservar |
@@ -372,11 +376,13 @@ erDiagram
 |---|---|---|---|
 | Tarea `day_verification` (`cron.job`) | **Pausar o corregir** según D4, antes del 21-oct-2027 | Borrará eventos con sus pagos y su personal (H4) | 1 |
 | Migración de horarios | ✅ **Cambió de versión** a `20261130110000` (D9) | Versión duplicada en `main` (N1) | 0 |
-| `esquema.sql` (no compila), `AGENTS.md:30`, inventario de datos personales | **Corregir o archivar** | Documentación y esquema obsoletos (H1, N8) | 0 |
+| `esquema.sql` (no compila) | ✅ **Archivado** en `packages/db/supabase/historico/` (D2) | Esquema obsoleto en la carpeta de migraciones (H1) | 0 |
+| Diferencias entre una base nueva y Supabase | ✅ **Reconciliadas** con `20261202120000_reconciliar_esquema_con_supabase.sql` (D2) | Fuente única del esquema (H1, N10) | 0 |
+| `AGENTS.md:30`, inventario de datos personales | **Corregir** | Documentación obsoleta (N8) | 0 |
 | 10 tablas y la vista `events_dispatch` | **Eliminar**; antes, archivar en CSV `components` e `inventory_components` (las otras 8 están vacías) | Sin uso en 59 ramas; 43 políticas sin función; cascadas peligrosas; `components` es una copia redundante | 1 |
-| `INSERT` de `components` e `inventory_components` en `catalogo_inventario.sql` | **Eliminar** | El script fallaría sin esas tablas | 1 |
+| `catalogo_inventario.sql` | **Archivar** en `packages/db/supabase/historico/` (con aviso a su autor) | Desactualizado: inserta en una columna que ya no existe y en `components` (N12); el catálogo se carga con `npm run seed:catalogo` | 1 |
 | Trigger `set_updated_at` en `quote_items` (función `set_updated_at_event_quote`) | **Eliminar** | Instalado en producción y roto (H10) | 1 |
-| `"PriceVariants"` | **Modificar**: migración que la crea si falta; `UNIQUE (id_variant, quantity)`; `CHECK (price >= 0 and quantity >= 1)` | Tramos de precio ambiguos; no es reproducible (H1, H8); sin duplicados que limpiar | 0-1 |
+| `"PriceVariants"` | **Modificar**: `UNIQUE (id_variant, quantity)`; `CHECK (price >= 0 and quantity >= 1)`. La creación en una base nueva ya está (D2) | Tramos de precio ambiguos (H8); sin duplicados que limpiar | 1 |
 | `unavailability_users` | **Modificar**: `UNIQUE (id_user, date)` | Hoy se evita con una consulta previa (H8) | 1 |
 | `role` | **Modificar**: `UNIQUE (name)` | `asegurarCuenta()` toma la primera fila con `order by id limit 1` | 1 |
 | `transactions.event_id` | **Modificar**: `RESTRICT` | Un pago no se borra con su evento (H4) | 1 (con D4) |
@@ -398,7 +404,8 @@ Escala: alto, medio o bajo. El riesgo es el de romper datos o funcionalidades al
 | Mejora | Impacto | Esfuerzo | Riesgo | Prioridad |
 |---|---|---|---|---|
 | Cambiar la versión duplicada `20261130120000` (N1) | Alto | Bajo | Bajo | ✅ **Hecho el 2-dic** |
-| Fuente única del esquema y esquema de pruebas unificado (H1, N2) | Alto | Medio | Bajo | **1 · base de todo** |
+| Fuente única del esquema (H1, D2) | Alto | Medio | Bajo | ✅ **Hecho el 2-dic** |
+| Esquema de pruebas unificado (N2) | Alto | Medio | Bajo | **1 · base de todo** |
 | Quitar el trigger roto de `quote_items` (H10) | Medio | Bajo | Bajo | **4 · Fase 1** |
 | `UNIQUE`/`CHECK` en `"PriceVariants"`, `unavailability_users` y `role` (H8) | Medio | Bajo | Bajo (sin duplicados) | **4 · Fase 1** |
 | Eliminar las 10 tablas y la vista (H5) | Medio | Bajo | Bajo (8 vacías, 2 con archivo previo) | **4 · Fase 1** |
@@ -445,17 +452,18 @@ No toca ninguna tabla y se revierte con una línea. Requiere tu autorización y 
 
 1. ✅ **Resolver N1 (D9), hecho el 2-dic.** La migración de horarios pasó a `20261130110000`, con su reversa y todas sus referencias (`CLAUDE.md:33`, `apps/server/src/asignaciones/servicio.ts:15` y `:201`, `asignaciones/rutas.ts:60`, `test/asignaciones.test.ts:45`, `test/horarios-actividades.test.ts:6` y `:31`, `test/helpers/instalacionPersonal.ts:71` y `docs/base-de-datos/modulo-personal.md`). La migración y la guía del módulo explican el cambio, para que nadie la vuelva a ejecutar por error.
 2. **Medición en solo lectura.** ✅ Anexo A (1-dic) y Anexo A2 (2-dic) recibidos (sección 1.4).
-3. **Fuente única del esquema (D2).** Recomendación: **reconciliación incremental**, el mismo enfoque que ya funcionó en el módulo de personal:
-   - una migración idempotente que cree lo que falta en una base nueva (`"PriceVariants"`, `quote.address`) y deje opcional lo que en Supabase es opcional (`events.date/hour`), sin tocar nada en Supabase;
-   - archivar `esquema.sql`, que no compila;
-   - documentar el orden completo de instalación, extendiendo `docs/base-de-datos/modulo-personal.md` a todo el proyecto.
-
-   La alternativa, un volcado `pg_dump --schema-only` como migración base y las dos carpetas como histórico, deja todo más limpio, pero exige que tú hagas el volcado y repares el historial de Supabase.
-4. **Esquema de pruebas único.** Extender la ruta de `helpers/instalacionPersonal.ts` a todo el proyecto y migrar a ella, una a una, las pruebas que hoy usan los 4 esquemas, sin cambiar sus aserciones. Debe cargar los triggers reales de `20260930140400` (N2) y las migraciones de cifrado.
+3. ✅ **Fuente única del esquema (D2), hecho el 2-dic,** por reconciliación incremental:
+   - Se instaló todo el proyecto desde cero en PGlite con las migraciones reales de las dos carpetas, en el orden en que se crearon, y se comparó con la exportación de Supabase objeto por objeto. Triggers, funciones y políticas ya coincidían. Las tres migraciones de datos de octubre no pueden correr en una base nueva (N11).
+   - `20261202120000_reconciliar_esquema_con_supabase.sql` cierra las diferencias: crea `"PriceVariants"` y `quote.address`, deja opcionales `events.date/hour` y `profiles.nombre`, quita `inventory_variants.price` y el `ON DELETE SET NULL` de tres claves de `events`. Cada paso comprueba antes si hace falta, así que en Supabase no cambia nada. Su reversa se niega a correr en una base con precios.
+   - La migración de horarios crea ahora las mismas restricciones que Supabase (N10).
+   - `esquema.sql` pasó a `packages/db/supabase/historico/`.
+   - `docs/base-de-datos/instalacion.md` documenta el orden completo, qué no se ejecuta en una base nueva, el estado de Supabase y cómo añadir una migración.
+   - `apps/server/test/instalacion-proyecto.test.ts` (7 pruebas) comprueba que una base nueva queda igual a Supabase, que la reconciliación no cambia nada en Supabase y se puede repetir, y que su reversa solo corre en una base nueva.
+4. **Esquema de pruebas único.** Migrar a la ruta de `helpers/instalacionProyecto.ts`, una a una, las pruebas que hoy usan los 4 esquemas escritos a mano, sin cambiar sus aserciones. Esa ruta ya carga los triggers reales de `20260930140400` (N2) y las migraciones de cifrado.
 5. **Pruebas de regresión de los 4 casos** (sección 1.5): hoy fallan y deben pasar al cerrar su fase.
 6. **Documentación:** corregir `AGENTS.md:30` y avisar al equipo de seguridad de que el inventario de datos personales no menciona el cifrado.
 
-**Criterio de salida:** una instalación desde cero de todo el proyecto que pase las pruebas. Las mediciones ya están.
+**Criterio de salida:** ✅ una instalación desde cero de todo el proyecto que pasa las pruebas, y las mediciones. Quedan los pasos 4 a 6, que no bloquean la Fase 1.
 
 ### Fase 1 · Limpieza sin cambio de comportamiento
 
@@ -533,7 +541,7 @@ El cifrado de los datos existentes lo decide el equipo de seguridad y puede hace
 | # | Decisión | Recomendación |
 |---|---|---|
 | **D1** | Ejecutar las consultas de solo lectura de los anexos A y A2 | ✅ Hecho el 1 y el 2 de diciembre |
-| **D2** | Fuente única del esquema: reconciliación incremental o volcado base con histórico | Reconciliación incremental (no requiere tocar el historial de Supabase) |
+| **D2** | Fuente única del esquema: reconciliación incremental o volcado base con histórico | ✅ Aprobada y hecha el 2-dic: reconciliación incremental, sin tocar Supabase |
 | **D3** | Eliminar `components` e `inventory_components` (35 y 40 filas), además de las 8 tablas vacías | Sí, con archivo CSV previo: son una copia de `detailed_description`. Confirmarlo con quien cargó el catálogo |
 | **D4** | Qué hacer con los eventos vencidos sin pagar | Marcarlos como cancelados y nunca borrar pagos. Decidirlo antes del 21-oct-2027, cuando la tarea borraría el primero; mientras tanto se puede pausar |
 | **D5** | Cuando `quote` y `events` difieren, qué valor vale | Solo hay 2 fechas en conflicto: usar la del evento, que es la que ya muestran todas las pantallas |
@@ -697,4 +705,5 @@ select to_char(created_at, 'YYYY-MM') as mes, sin_servicios,
 - **Git:** `git fetch` y comparación de 59 ramas, locales y remotas; integración de `main` en `feature/asignacion-personal` (`81cda1f`) antes de crear la rama de esta historia, con las pruebas del servidor y la web en verde.
 - **Uso de tablas:** `git grep` con patrones SQL y PostgREST (`from`/`join`/`into`/`update`/`table`, `.from('t')`, relaciones `t(...)`) sobre el código de cada rama, sin contar las migraciones.
 - **Base real:** solo a través de la exportación de metadatos del 30-nov y de los conteos agregados que midió el usuario el 1 y el 2 de diciembre (anexos A y A2, `cron.job`, filas cifradas y tipos de columna). Sin conexión.
+- **Fuente única (D2):** instalación de todo el proyecto desde cero sobre PGlite y comparación objeto por objeto (columnas, restricciones, índices, triggers, funciones, políticas y RLS) con la exportación del 30-nov.
 - **Pruebas:** reproducción de los 4 casos con el servidor real sobre PGlite; validación de las consultas de los anexos en PGlite, sobre la simulación de «Supabase hoy» (`rutaSupabaseActual()`, más `"PriceVariants"` y `quote.address`, que ninguna migración crea) o sobre el esquema de prueba de cotizaciones con datos de ejemplo.
