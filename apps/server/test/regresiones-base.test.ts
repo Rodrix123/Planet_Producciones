@@ -68,14 +68,17 @@ describe('Regresiones de la base de datos (casos del diagnóstico)', () => {
             assert.equal(r.json.total, SIN_EL_PISO);
         });
 
-    it('H10: cambiar la cantidad de una línea de la cotización en la base no falla',
-        { todo: 'Fase 1: quitar el trigger roto de quote_items' }, async () => {
+    it('H10: cambiar la cantidad de una línea de la cotización en la base no falla y el total queda bien',
+        { todo: 'Fase 3: el trigger roto y update_total_quote se corrigen juntos' }, async () => {
             const id = await cotizacionCompleta();
 
-            // Hoy el trigger set_updated_at de quote_items usa NEW.event_id, que esa tabla no tiene.
+            // Hoy el trigger set_updated_at de quote_items usa NEW.event_id, que esa tabla no tiene, y el
+            // UPDATE falla. Quitarlo solo no basta: update_total_quote, en un UPDATE, suma la línea nueva
+            // completa sin restar la anterior, y el total quedaría mal sin que nadie lo note.
             await ctx.db.query('UPDATE quote_items SET quantity = 12 WHERE quote_id = $1 AND variant_id = $2', [id, MESA]);
 
             const fila = await ctx.db.query<{ quantity: number }>('SELECT quantity FROM quote_items WHERE quote_id = $1 AND variant_id = $2', [id, MESA]);
             assert.equal(fila.rows[0]?.quantity, 12);
+            assert.equal((await cotizacion(id)).total, TOTAL_INICIAL + 2 * 40000); // dos mesas más
         });
 });

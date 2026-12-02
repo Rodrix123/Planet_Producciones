@@ -63,10 +63,20 @@ const RUTA = [
 
 export const RECONCILIACION = 'packages/db/supabase/migrations/20261202120000_reconciliar_esquema_con_supabase.sql';
 export const REVERSA_RECONCILIACION = 'packages/db/supabase/respaldos/20261202120000_reconciliar_esquema_con_supabase.revertir.sql';
+export const FASE_1 = 'packages/db/supabase/migrations/20261202130000_limpieza_fase1.sql';
+export const REVERSA_FASE_1 = 'packages/db/supabase/respaldos/20261202130000_limpieza_fase1.revertir.sql';
 
 /** La ruta documentada para instalar la base del proyecto desde cero. */
 export function rutaProyectoDesdeCero(): Paso[] {
-    return [SUPABASE, PG_CRON, ...RUTA.map((f) => sinExtensionPgCron(migracion(f))), migracion(RECONCILIACION)];
+    return [SUPABASE, PG_CRON, ...RUTA.map((f) => sinExtensionPgCron(migracion(f))), migracion(RECONCILIACION), migracion(FASE_1)];
+}
+
+/** La ruta desde cero hasta la migración `archivo` incluida (su nombre, sin carpeta). */
+export function rutaProyectoHasta(archivo: string): Paso[] {
+    const ruta = rutaProyectoDesdeCero();
+    const i = ruta.findIndex((p) => p.nombre === archivo);
+    if (i < 0) throw new Error(`La ruta no tiene la migración ${archivo}`);
+    return ruta.slice(0, i + 1);
 }
 
 /**
