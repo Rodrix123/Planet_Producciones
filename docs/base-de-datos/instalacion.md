@@ -61,8 +61,8 @@ Supabase.
    No usar `packages/db/supabase/catalogo_inventario.sql`: está desactualizado e inserta en
    `inventory_variants.price_variants`, una columna que ya no existe.
 
-El resultado es igual a la base de Supabase una vez que se le aplique la Fase 1 (paso 23), que retira
-las tres columnas sin uso de `profiles` que solo existen allí.
+El resultado es igual a la base de Supabase: columnas, restricciones, índices, triggers, funciones,
+políticas y RLS.
 
 `apps/server/test/instalacion-proyecto.test.ts` ejecuta exactamente esta ruta con los archivos reales,
 sobre PGlite. La lista está en `apps/server/test/helpers/instalacionProyecto.ts`. Como PGlite no tiene
@@ -74,20 +74,19 @@ justo antes de ella, con los cambios que ya se habían hecho desde el panel.
 
 ## Base actual de Supabase
 
-- Tiene aplicadas todas las migraciones de la lista hasta la 21, y las tres migraciones de datos de
-  octubre.
+- Tiene aplicadas todas las migraciones de la lista hasta la 21, la 23 y las tres migraciones de datos
+  de octubre. La 22 no hace falta allí (ver el punto siguiente).
 - La reconciliación (paso 22) **no cambia nada en Supabase**: cada paso comprueba antes si hace falta.
   Lo prueba `instalacion-proyecto.test.ts` sobre una simulación de la base de Supabase. Aplicarla allí
   solo serviría para dejarla registrada, y requiere autorización (CLAUDE.md).
 - Su reversa (`respaldos/20261202120000_reconciliar_esquema_con_supabase.revertir.sql`) es solo para
   una base nueva: en Supabase borraría `"PriceVariants"` y `quote.address`. Para impedirlo, se detiene
   sin cambiar nada si encuentra precios o direcciones.
-- **La Fase 1 (paso 23) está lista y sin aplicar.** Elimina 10 tablas sin uso y la vista
-  `events_dispatch`, agrega restricciones que el código da por hechas y retira las tres columnas vacías
-  de `profiles`. Antes de cambiar nada comprueba que todo esté como se espera y, si no, se detiene sin
-  cambios. Los pasos para aplicarla (exportar antes a CSV `components` e `inventory_components`) están
-  al inicio del archivo, y su reversa en `respaldos/20261202130000_limpieza_fase1.revertir.sql`.
-  Requiere autorización y avisar al equipo.
+- **La Fase 1 (paso 23) se aplicó el 2026-12-02** y sus tres verificaciones dieron lo esperado: ya no
+  existen las 10 tablas sin uso ni la vista `events_dispatch`, están las 4 restricciones nuevas y
+  `profiles` ya no tiene `key`, `bank_account` ni `"CC"`. Antes se exportaron a CSV `components` e
+  `inventory_components`, fuera del repositorio. Su reversa, solo si hiciera falta, es
+  `respaldos/20261202130000_limpieza_fase1.revertir.sql`, más esos CSV.
 - **Historial de la CLI:** Supabase solo tiene registradas las 6 primeras migraciones de
   `packages/db/supabase/migrations`, de la `20260925150600` a la `20261012140000`. Las demás se
   aplicaron a mano. **No usar `supabase db push`** contra Supabase sin reparar antes ese historial:
@@ -110,6 +109,5 @@ justo antes de ella, con los cambios que ya se habían hecho desde el panel.
 - **La CLI no puede instalar desde cero** (`supabase db reset`): no lee `supabase/migrations/` y las
   migraciones de datos de octubre fallan sin el catálogo de producción. La ruta desde cero es la de
   esta guía.
-- **`profiles.key`, `bank_account` y `"CC"`** solo existen en Supabase hasta que se aplique la Fase 1.
 - Los hallazgos pendientes de la base, como la tarea que borra eventos vencidos o el precio que no se
   guarda por línea, están en `docs/base-de-datos/diagnostico-reorganizacion-2026-12-01.md`.

@@ -39,10 +39,10 @@ papel, Google Drive. Eso lo confirma la dueña (preguntas 30 a 38 de la
 | Convocatorias por WhatsApp | Celular del trabajador, estado del envío, identificador del mensaje, respuesta y hora; mensajes recibidos (celular, contenido y mensaje completo de Meta) | Modelo de datos ([0010_disponibilidad_personal_whatsapp.sql](../../supabase/migrations/0010_disponibilidad_personal_whatsapp.sql)) | Supabase (`convocatorias`, columnas de `event_staff`, `mensajes_whatsapp_entrantes`) | Sin cifrar; sin permisos públicos | Tablas creadas en Supabase y vacías (2 de diciembre). Integración aplazada: no hay envío real |
 | Visitantes de la web institucional | Datos técnicos de la conexión, como la IP, que procesa el hosting | Cloudflare Pages ([configuracion-cloudflare-pages.md](configuracion-cloudflare-pages.md)) | Cloudflare | El sitio no tiene formularios, cookies propias ni analítica | Según el estado de publicación del sitio |
 
-En `profiles` hay además tres columnas, `key`, `bank_account` y `"CC"`, que existen en Supabase, están
-vacías y ningún código usa. Las retira la Fase 1 de la auditoría de la base, preparada el 2 de diciembre
-y pendiente de aplicar (decisión D8 de
-[diagnostico-reorganizacion-2026-12-01.md](../base-de-datos/diagnostico-reorganizacion-2026-12-01.md)).
+Hasta el 2 de diciembre, `profiles` tenía además tres columnas, `key`, `bank_account` y `"CC"`,
+pensadas para datos bancarios y la cédula del personal sin cifrar. Estaban vacías y ningún código las
+usaba. La Fase 1 de la auditoría de la base las retiró ese día, junto con 10 tablas sin uso (decisiones
+D8 y D3 de [diagnostico-reorganizacion-2026-12-01.md](../base-de-datos/diagnostico-reorganizacion-2026-12-01.md)).
 
 ## Cómo se protegen
 
@@ -129,9 +129,8 @@ institucional, pero sí condición para publicarla:
    esos mensajes (ver la sección anterior).
 4. **Clave inicial.** Resuelto: la administradora asigna a cada cuenta una clave que debe cumplir las
    reglas de contraseña segura, y el sistema obliga a cambiarla en el primer ingreso.
-5. **Minimización.** Cambió: la nómina sí usa salario, banco y cuenta, ahora cifrados y ocultos en la
-   lista. Lo que sobra son las tres columnas vacías de `profiles`, que retira la Fase 1 (pendiente de
-   aplicar).
+5. **Minimización.** Resuelto: la nómina sí usa salario, banco y cuenta, ahora cifrados y ocultos en la
+   lista, y las tres columnas vacías de `profiles` se retiraron el 2 de diciembre (Fase 1).
 6. **Conservación.** La tarea que borra eventos y pagos se mantiene (decisión D4) y contradice la
    sección 13: hay que ajustar la política o revisar la tarea antes del 21 de octubre de 2027.
 7. **«Reclamo en trámite».** La página de eliminación de datos lo promete y el sistema no lo permite.
