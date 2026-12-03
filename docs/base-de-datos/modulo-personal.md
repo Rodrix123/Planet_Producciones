@@ -127,7 +127,8 @@ autorización. Si existe con un tipo distinto de `time`, la 0013 se detiene sin 
 
 ## Problemas conocidos fuera de este módulo (no corregidos)
 
-- **`event_quote_verification()`** borra los eventos pasados sin confirmar o sin pagar del todo y,
+- **`event_quote_verification()`** (desde la Fase 2 de la base lee la fecha de la cotización, con la
+  misma regla) borra los eventos pasados sin confirmar o sin pagar del todo y,
   por la cascada, también su personal asignado, incluso confirmado. Si alguno de esos eventos tiene
   convocatorias, falla entera. El 2026-12-01 ningún evento con personal cumplía la condición.
 - **Permisos globales:** resuelto. `20261201130000_sin_acceso_publico_a_tablas.sql`, aplicada en

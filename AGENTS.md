@@ -44,15 +44,17 @@ eventos (Manizales, Caldas). Monorepo con dos workspaces:
 - La cotización no depende del inventario: se puede hacer siempre, haya o no
   stock en bodega de lo cotizado. La única restricción es del evento: no puede
   solaparse con otro.
-- Modelo de eventos y cotizaciones: `quote` y `events` guardan las mismas columnas de
-  logística (fecha, hora, tipo de evento, sede `venue_id` o lugar escrito a mano con
-  `venue_nombre_manual` / `venue_direccion_manual`, dirección, cliente y transporte).
-  Todas son opcionales: un evento o una cotización puede no tener fecha u hora todavía.
-  `quote` además tiene su `estado` (`recibida`, `en_revision`, `finalizada`, `cancelada`) y sus
-  servicios (`quote_items`, con `nota` opcional); `events` guarda lo propio del evento
-  (confirmación, pagos, contrato) y apunta a su cotización con `events.quote_id`.
-  Al leer, cada dato sale del evento y, si falta ahí, de su cotización; al crear un evento
-  se escribe en las dos tablas (así los triggers de la base sobre `events` también aplican).
+- Modelo de eventos y cotizaciones: la logística (fecha, hora, tipo de evento, sede `venue_id`
+  o lugar escrito a mano con `venue_nombre_manual` / `venue_direccion_manual`, dirección,
+  cliente y transporte) vive solo en `quote`, también cuando ya es un evento (Fase 2 de la
+  base, migración `20261203120000`). Todas son opcionales: una cotización puede no tener fecha
+  u hora todavía. `quote` además tiene su `estado` (`recibida`, `en_revision`, `finalizada`,
+  `cancelada`) y sus servicios (`quote_items`, con `nota` opcional); `events` guarda lo propio
+  del evento (confirmación, pagos, contrato, `hora_fin` y horarios por actividad) y apunta a su
+  cotización con `events.quote_id`. El lugar se lee con una sola regla
+  (`apps/server/src/lugarEvento.ts`): la sede registrada o, si no hay, el lugar escrito a mano.
+  La regla de fecha máxima (`max_date_validation`) y la tarea `day_verification` leen
+  `quote.date`.
 - El menú de eventos solo muestra los eventos vigentes: `listarEventos` devuelve los
   de hoy en adelante (hora de Colombia) más los que aún no tienen fecha; los que ya pasaron
   no se envían al navegador. Un evento de hoy sigue vigente todo el día. Los eventos sin

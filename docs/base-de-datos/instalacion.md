@@ -16,6 +16,7 @@ Supabase.
 | `packages/db/supabase/migrations/` | Las migraciones con versión de fecha y hora (`AAAAMMDDhhmmss_nombre.sql`). Es la carpeta de la CLI de Supabase (`packages/db/supabase/config.toml`) |
 | `supabase/migrations/` | Las migraciones numeradas `0001` a `0014`. La CLI no la usa: se aplican a mano. La `0001` a la `0003` son historia: la `0004` reconstruye sobre el esquema real y no puede aplicarse después de ellas. La `0010` se repite a propósito (ver `modulo-personal.md`) |
 | `packages/db/supabase/respaldos/` | La reversa de cada migración (`*.revertir.sql`) |
+| `packages/db/supabase/consultas/` | Consultas de solo lectura para ejecutar en Supabase antes de aplicar una migración (vista previa de lo que cambiará) |
 | `packages/db/supabase/historico/` | Archivos que ya no se ejecutan, como `esquema.sql`, un borrador del esquema inicial que no compila |
 
 ## Base nueva (desde cero)
@@ -49,6 +50,7 @@ Supabase.
    | 21 | `packages/db/supabase/migrations/20261201130000_sin_acceso_publico_a_tablas.sql` |
    | 22 | `packages/db/supabase/migrations/20261202120000_reconciliar_esquema_con_supabase.sql` |
    | 23 | `packages/db/supabase/migrations/20261202130000_limpieza_fase1.sql` |
+   | 24 | `packages/db/supabase/migrations/20261203120000_logistica_solo_en_quote.sql` |
 
 3. **No se ejecutan** las tres migraciones de datos de octubre:
    `20261012120000_variantes_sin_cantidades_price_variants.sql`, `20261012130000_cargar_price_variants.sql`
@@ -87,6 +89,15 @@ justo antes de ella, con los cambios que ya se habían hecho desde el panel.
   `profiles` ya no tiene `key`, `bank_account` ni `"CC"`. Antes se exportaron a CSV `components` e
   `inventory_components`, fuera del repositorio. Su reversa, solo si hiciera falta, es
   `respaldos/20261202130000_limpieza_fase1.revertir.sql`, más esos CSV.
+- **La Fase 2 (paso 24) está preparada y sin aplicar** (3-dic). Deja la logística del evento solo en
+  `quote` y elimina 9 columnas de `events`. El orden importa: primero se publica el código que ya no
+  usa esas columnas (funciona con la base actual) y después se aplica la migración, porque la versión
+  anterior del servidor deja de funcionar sin ellas. Antes de aplicarla: ejecutar
+  `consultas/20261203120000_logistica_solo_en_quote.vista_previa.sql`, exportar `events` a CSV y quitar
+  los guiones de su línea `set_config`. Su reversa es
+  `respaldos/20261203120000_logistica_solo_en_quote.revertir.sql`, más ese CSV. Después de aplicarla, la
+  reconciliación (paso 22) ya no se puede volver a ejecutar: busca `events.date`, que ya no existe; se
+  detiene con un error sin cambiar nada.
 - **Historial de la CLI:** Supabase solo tiene registradas las 6 primeras migraciones de
   `packages/db/supabase/migrations`, de la `20260925150600` a la `20261012140000`. Las demás se
   aplicaron a mano. **No usar `supabase db push`** contra Supabase sin reparar antes ese historial:
