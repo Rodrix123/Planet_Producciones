@@ -9,8 +9,8 @@
 //   event_staff apunta a profiles, cada persona de la nómina se asigna con su cuenta: la de su
 //   celular si ya existe y, si no, una que se crea aquí la primera vez que se le asigna (usuario de
 //   Supabase Auth solo con su celular, sin correo ni contraseña, y su perfil "trabajador").
-// - Fecha y hora de inicio salen del evento o, si faltan, de su cotización; la hora de fin es
-//   events.hora_fin, que la administradora define al asignar.
+// - Fecha y hora de inicio salen de la cotización del evento (desde la Fase 2 de la base, la logística
+//   vive solo en quote); la hora de fin es events.hora_fin, que la administradora define al asignar.
 // - Cada actividad (Carga, Organización y Desmonte) puede tener su propio horario: seis columnas de
 //   events (migración 20261130110000, guardarHorarios). Con alguna asignada, el evento va de la primera
 //   hora de inicio a la última de finalización de sus actividades (HORA_INICIO_SQL y HORA_FIN_SQL):
@@ -24,6 +24,7 @@
 
 import { descifrar } from '@my-app/db/cifrado';
 import type { BaseDeDatos, Conexion } from './conexion';
+import { JOIN_SEDE_SQL, LUGAR_SQL } from '../lugarEvento';
 import {
     cierreDeAsignacion,
     esHora,
@@ -212,22 +213,22 @@ interface FilaEvento {
     ahora: number;
 }
 
-// La hora 00:00 de events es relleno de "finalizar cotización" cuando nadie indicó la hora: se toma la
-// de la cotización. Una medianoche real se conserva porque crearEvento la guarda en las dos tablas.
+// Fecha, hora, tipo y lugar del evento salen de su cotización (ver lugarEvento.ts).
 // Con horarios por actividad, el evento empieza con la primera actividad y termina con la última (en la
-// hora de Colombia); sin ellos, el horario de antes. least/greatest ignoran las actividades sin asignar.
-const HORA_INICIO_SQL = `coalesce((least(e.carga_inicio, e.organizacion_inicio, e.desmonte_inicio) at time zone 'America/Bogota')::time, nullif(e.hour, time '00:00'), q.hour)`;
+// hora de Colombia); sin ellos, la hora de la cotización y events.hora_fin. least/greatest ignoran las
+// actividades sin asignar.
+const HORA_INICIO_SQL = `coalesce((least(e.carga_inicio, e.organizacion_inicio, e.desmonte_inicio) at time zone 'America/Bogota')::time, q.hour)`;
 const HORA_FIN_SQL = `coalesce((greatest(e.carga_fin, e.organizacion_fin, e.desmonte_fin) at time zone 'America/Bogota')::time, e.hora_fin)`;
 const CON_HORARIOS_SQL = `(e.carga_inicio is not null or e.organizacion_inicio is not null or e.desmonte_inicio is not null)`;
 const HORA_DE_ACTIVIDAD_SQL = (columna: string): string => `to_char(e.${columna} at time zone 'America/Bogota', 'HH24:MI')`;
-const NOMBRE_EVENTO_SQL = `coalesce(nullif(btrim(e.event_type), ''), nullif(btrim(q.event_type), ''), 'Evento')`;
+const NOMBRE_EVENTO_SQL = `coalesce(nullif(btrim(q.event_type), ''), 'Evento')`;
 
 async function leerEvento(c: Conexion, eventoId: number, bloquear = false): Promise<FilaEvento | null> {
     const { rows } = await c.query<FilaEvento>(
         `select e.id::text as id,
                 e.confirmed as confirmado,
                 (q.estado = 'cancelada') as cancelado,
-                coalesce(e.date, q.date)::text as fecha,
+                q.date::text as fecha,
                 to_char(${HORA_INICIO_SQL}, 'HH24:MI') as hora_inicio,
                 to_char(${HORA_FIN_SQL}, 'HH24:MI') as hora_fin,
                 ${CON_HORARIOS_SQL} as con_horarios,
@@ -238,12 +239,12 @@ async function leerEvento(c: Conexion, eventoId: number, bloquear = false): Prom
                 ${HORA_DE_ACTIVIDAD_SQL('desmonte_inicio')} as desmonte_inicio,
                 ${HORA_DE_ACTIVIDAD_SQL('desmonte_fin')} as desmonte_fin,
                 ${NOMBRE_EVENTO_SQL} as nombre,
-                nullif(concat_ws(' · ', coalesce(v.name, e.venue_nombre_manual, q.venue_nombre_manual), v.city), '') as lugar,
+                nullif(concat_ws(' · ', ${LUGAR_SQL}, v.city), '') as lugar,
                 -- Hora de pared de Colombia: extract da los segundos "nominales" desde 1970, sin zona
                 extract(epoch from (now() at time zone 'America/Bogota'))::float8 / 60 as ahora
            from public.events e
            join public.quote q on q.id = e.quote_id
-           left join public.venue v on v.id = coalesce(e.venue_id, q.venue_id)
+           ${JOIN_SEDE_SQL}
           where e.id = $1
           ${bloquear ? 'for update of e' : ''}`,
         [eventoId]
@@ -425,7 +426,7 @@ async function compromisosDe(
     }>(
         `select s.profile_id::text as perfil_id, e.id::text as evento_id,
                 ${NOMBRE_EVENTO_SQL} as nombre,
-                coalesce(e.date, q.date)::text as fecha,
+                q.date::text as fecha,
                 to_char(case when cv.id is null then ${HORA_INICIO_SQL} else cv.hora_inicio end, 'HH24:MI') as hora_inicio,
                 to_char(case when cv.id is null then ${HORA_FIN_SQL} else cv.hora_fin end, 'HH24:MI') as hora_fin
            from public.event_staff s
@@ -436,7 +437,7 @@ async function compromisosDe(
             and s.event_id <> $2
             and (s.estado_respuesta is null or s.estado_respuesta = 'CONFIRMADO')
             and q.estado <> 'cancelada'
-            and coalesce(e.date, q.date) between $3::date - 1 and $3::date + 1
+            and q.date between $3::date - 1 and $3::date + 1
           order by fecha, hora_inicio`,
         [perfilIds, eventoId, fecha]
     );

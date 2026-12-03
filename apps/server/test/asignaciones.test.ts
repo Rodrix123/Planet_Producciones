@@ -201,8 +201,7 @@ const contar = async (pg: PGlite, sql: string, params: unknown[] = []): Promise<
 interface DatosEvento {
     nombre: string;
     dias: number;
-    hora?: string | null; // hora de la cotización
-    horaEvento?: string | null; // hora propia del evento (si falta, sale de la cotización)
+    hora?: string | null; // hora de la cotización (el evento no tiene hora propia desde la Fase 2)
     horaFin?: string | null;
     confirmado?: boolean;
     estado?: string;
@@ -219,8 +218,8 @@ async function crearEvento(pg: PGlite, d: DatosEvento): Promise<number> {
     );
     const { id } = await uno<{ id: number }>(
         pg,
-        `insert into events (quote_id, confirmed, hour, hora_fin) values ($1, $2, $3::time, $4::time) returning id`,
-        [quoteId, d.confirmado ?? true, d.horaEvento ?? null, d.horaFin ?? null]
+        `insert into events (quote_id, confirmed, hora_fin) values ($1, $2, $3::time) returning id`,
+        [quoteId, d.confirmado ?? true, d.horaFin ?? null]
     );
     return Number(id);
 }
@@ -457,15 +456,15 @@ describe('API de asignación de personal', () => {
         empleado.sinCelular = await crearEmpleado(pg, 'Samuel Sin Celular', 'freelance_no_fijo', null);
         empleado.ignacio = await crearEmpleado(pg, 'Ignacio Inactivo', 'con_contrato', '3000000006', false);
 
-        ev.boda = await crearEvento(pg, { nombre: 'Boda', dias: 10, hora: '18:00' }); // hora solo en la cotización
-        ev.concierto = await crearEvento(pg, { nombre: 'Concierto', dias: 10, hora: '20:00', horaEvento: '20:00', horaFin: '23:30' });
+        ev.boda = await crearEvento(pg, { nombre: 'Boda', dias: 10, hora: '18:00' }); // sin hora de fin
+        ev.concierto = await crearEvento(pg, { nombre: 'Concierto', dias: 10, hora: '20:00', horaFin: '23:30' });
         ev.desayuno = await crearEvento(pg, { nombre: 'Desayuno', dias: 10, hora: '08:00', horaFin: '12:00' });
         ev.trasnocho = await crearEvento(pg, { nombre: 'Trasnocho', dias: 10, hora: '23:00', horaFin: '02:00' });
         ev.madrugada = await crearEvento(pg, { nombre: 'Madrugada', dias: 11, hora: '01:00', horaFin: '05:00' });
         ev.feria = await crearEvento(pg, { nombre: 'Feria', dias: 11, hora: '10:00', confirmado: false });
         ev.pasado = await crearEvento(pg, { nombre: 'Pasado', dias: -3, hora: '10:00', horaFin: '12:00' });
         ev.cancelado = await crearEvento(pg, { nombre: 'Cancelado', dias: 12, hora: '10:00', estado: 'cancelada' });
-        ev.sinHora = await crearEvento(pg, { nombre: 'Sin hora', dias: 13, hora: null, horaEvento: '00:00' });
+        ev.sinHora = await crearEvento(pg, { nombre: 'Sin hora', dias: 13, hora: null });
         ev.congreso = await crearEvento(pg, { nombre: 'Congreso', dias: 14, hora: '13:00', horaFin: '15:00' });
         ev.feriaWhatsapp = await crearEvento(pg, { nombre: 'Feria WhatsApp', dias: 14, hora: '09:00' });
         ev.gala = await crearEvento(pg, { nombre: 'Gala', dias: 15, hora: '18:00' });
@@ -809,8 +808,8 @@ describe('API: la asignación se cierra cuando termina el evento', () => {
                   q as (insert into quote (estado, event_type, date, hour, venue_nombre_manual)
                         select 'finalizada', $1, inicio::date, inicio::time, 'Salón de pruebas' from t
                         returning id)
-             insert into events (quote_id, confirmed, date, hour, hora_fin)
-             select q.id, true, t.inicio::date, t.inicio::time, t.fin::time from q, t
+             insert into events (quote_id, confirmed, hora_fin)
+             select q.id, true, t.fin::time from q, t
              returning id`,
             [nombre, inicioHoras, finHoras]
         );
@@ -926,8 +925,7 @@ describe('Menú de eventos (listarEventos)', () => {
         const { listarEventos } = await import('@my-app/db/eventos');
         const fila = {
             id: 1, confirmed: true, initial_payment: false, total_paid: 0, contrato_enviado_en: null, contrato_firmado_subido_en: null,
-            date: null, hour: null, event_type: 'Boda', address: null, venue_nombre_manual: null, venue_direccion_manual: null,
-            venue: null, client: null, transportation: null, quote: null,
+            quote: null,
             event_staff: [
                 { profile_id: 'm', estado_respuesta: null },
                 { profile_id: 'p', estado_respuesta: 'PENDIENTE' },
@@ -957,15 +955,19 @@ describe('Regresiones sobre una base instalada con la ruta documentada', () => {
     const ev: Record<string, number> = {};
     const empleado: Record<string, string> = {};
 
-    /** Evento confirmado con fecha y horas propias (en la ruta documentada events.date y events.hour son obligatorias). */
+    /**
+     * Evento confirmado. El servidor lee fecha y hora de la cotización; esta ruta (solo el módulo de
+     * personal, sin la reconciliación ni la Fase 2) todavía exige events.date y events.hour, así que
+     * se llenan con lo mismo.
+     */
     async function crearEventoInstalado(pg: PGlite, nombre: string, dias: number, hora: string, horaFin: string): Promise<number> {
         const { id: quoteId } = await uno<{ id: number }>(pg,
             `insert into quote (estado, event_type, date, hour) values ('finalizada', $1, (now() at time zone 'America/Bogota')::date + $2::int, $3::time) returning id`,
             [nombre, dias, hora]);
         const { id } = await uno<{ id: number }>(pg,
-            `insert into events (quote_id, confirmed, event_type, date, hour, hora_fin)
-             values ($1, true, $2, (now() at time zone 'America/Bogota')::date + $3::int, $4::time, $5::time) returning id`,
-            [quoteId, nombre, dias, hora, horaFin]);
+            `insert into events (quote_id, confirmed, date, hour, hora_fin)
+             select id, true, date, hour, $2::time from quote where id = $1 returning id`,
+            [quoteId, horaFin]);
         return Number(id);
     }
 

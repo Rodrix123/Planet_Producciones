@@ -82,8 +82,8 @@ async function crearEvento(pg: PGlite, dias: number, nombre: string, hora: strin
     );
     const { id } = await uno<{ id: number }>(
         pg,
-        `insert into events (quote_id, confirmed, hour, hora_fin) values ($1, true, $2::time, $3::time) returning id`,
-        [quoteId, hora, horaFin]
+        `insert into events (quote_id, confirmed, hora_fin) values ($1, true, $2::time) returning id`,
+        [quoteId, horaFin]
     );
     return Number(id);
 }
@@ -179,8 +179,8 @@ describe('Horario de cada actividad del evento', () => {
         const manana = (await uno<{ f: string }>(pg, `select ($1::date + 1)::text as f`, [hoyMasUnaSemana])).f;
         assert.equal(await horaDe(pg, 'desmonte_fin', id), `${manana} 01:00`);
         assert.equal((await uno(pg, `select to_char(hora_fin, 'HH24:MI') as h from events where id = $1`, [id])).h, '01:00');
-        // events.hour (la hora del evento) no se toca
-        assert.equal((await uno(pg, `select to_char(hour, 'HH24:MI') as h from events where id = $1`, [id])).h, '10:00');
+        // La hora del evento (la de su cotización) no se toca
+        assert.equal((await uno(pg, `select to_char(q.hour, 'HH24:MI') as h from events e join quote q on q.id = e.quote_id where e.id = $1`, [id])).h, '10:00');
         // Y la consulta lo lee igual en una petición nueva
         assert.deepEqual((await consultar(id)).json.evento.horarios.desmonte, H('22:00', '01:00'));
     });

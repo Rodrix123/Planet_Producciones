@@ -6,6 +6,7 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { pool } from '../db';
+import { JOIN_SEDE_SQL, LUGAR_SQL } from '../lugarEvento';
 import { requireAuth, requireRole } from '../auth';
 import { limitePanel } from '../limitador';
 import { asyncHandler } from '../asyncHandler';
@@ -71,21 +72,22 @@ interface FilaContrato {
 }
 
 /**
- * Cotización + evento + cliente de un id, o null si no existe.
+ * Cotización + evento + cliente de un id, o null si no existe. Tipo, fecha y lugar salen de la
+ * cotización (ver lugarEvento.ts): el lugar es la sede registrada o el escrito a mano.
  */
 async function obtenerFila(id: string): Promise<FilaContrato | null> {
     const { rows } = await pool.query<FilaContrato>(
         `select
             q.id, q.created_at, q.total, q.estado as quote_estado,
-            coalesce(e.event_type, q.event_type) as event_type,
-            coalesce(e.date, q.date) as fecha_evento,
+            q.event_type,
+            q.date as fecha_evento,
             coalesce(q.cliente_nombre, u.name) as cliente_nombre, u.email as cliente_correo, coalesce(q.cliente_documento, u.documento) as cliente_documento,
-            v.name as venue_nombre,
+            ${LUGAR_SQL} as venue_nombre,
             e.id as event_id, e.contrato_enviado_en, e.contrato_firmado_nombre, e.contrato_firmado_subido_en
          from quote q
          left join users u on u.id = q.client_id
          left join events e on e.quote_id = q.id
-         left join venue v on v.id = coalesce(e.venue_id, q.venue_id)
+         ${JOIN_SEDE_SQL}
          where q.id = $1`,
         [id]
     );

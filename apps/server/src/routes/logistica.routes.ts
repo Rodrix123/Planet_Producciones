@@ -7,12 +7,28 @@ import { requireAuth, requireRole } from '../auth';
 import { limitePanel } from '../limitador';
 import { asyncHandler } from '../asyncHandler';
 import { numeroReferencia } from '../referencia';
+import { DIRECCION_SQL, JOIN_SEDE_SQL, LUGAR_SQL } from '../lugarEvento';
 import { generarListaCargaPdfBuffer } from '../pdf/listaCargaPdf';
 
 export const logisticaRouter = Router();
 logisticaRouter.use(limitePanel, requireAuth, requireRole('jefe_logistica'));
 
-// Datos del evento que necesita logística (sin precios).
+// Datos del evento que necesita logística (sin precios). La logística sale de la cotización
+// (ver lugarEvento.ts); del evento solo importa que esté confirmado.
+const SELECT_EVENTO_LOGISTICA = `
+    select e.id as event_id, q.id as quote_id, q.created_at,
+           q.event_type,
+           q.date as fecha_evento,
+           ${LUGAR_SQL} as venue_nombre,
+           ${DIRECCION_SQL} as direccion,
+           t.city as transportation_city,
+           coalesce(q.cliente_nombre, u.name) as cliente_nombre
+    from events e
+    join quote q on q.id = e.quote_id
+    left join users u on u.id = q.client_id
+    ${JOIN_SEDE_SQL}
+    left join transportation t on t.id = q.transportation_id`;
+
 interface FilaEventoLogistica {
     event_id: string;
     quote_id: number;
@@ -20,7 +36,7 @@ interface FilaEventoLogistica {
     event_type: string | null;
     fecha_evento: string | null;
     venue_nombre: string | null;
-    venue_direccion_manual: string | null;
+    direccion: string | null;
     transportation_city: string | null;
     cliente_nombre: string | null;
 }
@@ -30,18 +46,7 @@ interface FilaEventoLogistica {
  */
 async function obtenerEventoLogistica(quoteId: string): Promise<FilaEventoLogistica | null> {
     const { rows } = await pool.query<FilaEventoLogistica>(
-        `select e.id as event_id, q.id as quote_id, q.created_at,
-                coalesce(e.event_type, q.event_type) as event_type,
-                coalesce(e.date, q.date) as fecha_evento,
-                coalesce(v.name, coalesce(e.venue_nombre_manual, q.venue_nombre_manual)) as venue_nombre,
-                coalesce(e.venue_direccion_manual, q.venue_direccion_manual) as venue_direccion_manual,
-                t.city as transportation_city,
-                coalesce(q.cliente_nombre, u.name) as cliente_nombre
-         from events e
-         join quote q on q.id = e.quote_id
-         left join users u on u.id = q.client_id
-         left join venue v on v.id = coalesce(e.venue_id, q.venue_id)
-         left join transportation t on t.id = coalesce(e.transportation_id, q.transportation_id)
+        `${SELECT_EVENTO_LOGISTICA}
          where e.confirmed = true and q.id = $1`,
         [quoteId]
     );
@@ -93,21 +98,10 @@ async function obtenerExternosDeQuotes(quoteIds: (string | number)[]): Promise<M
 // Lista de eventos confirmados con sus equipos, del más próximo al más lejano.
 // Andrés nunca debe ver precios: la consulta ni siquiera selecciona inventory_variants.price.
 logisticaRouter.get('/eventos', asyncHandler(async (_req, res) => {
-    const { rows: eventos } = await pool.query(
-        `select e.id as event_id, q.id as quote_id, q.created_at,
-                coalesce(e.event_type, q.event_type) as event_type,
-                coalesce(e.date, q.date) as fecha_evento,
-                coalesce(v.name, coalesce(e.venue_nombre_manual, q.venue_nombre_manual)) as venue_nombre,
-                coalesce(e.venue_direccion_manual, q.venue_direccion_manual) as venue_direccion_manual,
-                t.city as transportation_city,
-                coalesce(q.cliente_nombre, u.name) as cliente_nombre
-         from events e
-         join quote q on q.id = e.quote_id
-         left join users u on u.id = q.client_id
-         left join venue v on v.id = coalesce(e.venue_id, q.venue_id)
-         left join transportation t on t.id = coalesce(e.transportation_id, q.transportation_id)
+    const { rows: eventos } = await pool.query<FilaEventoLogistica>(
+        `${SELECT_EVENTO_LOGISTICA}
          where e.confirmed = true
-         order by coalesce(e.date, q.date) asc nulls last`
+         order by q.date asc nulls last`
     );
 
     if (eventos.length === 0) return res.json([]);
@@ -144,7 +138,7 @@ logisticaRouter.get('/eventos', asyncHandler(async (_req, res) => {
         tipoEvento: e.event_type,
         ciudad: e.transportation_city,
         lugar: e.venue_nombre,
-        direccion: e.venue_direccion_manual,
+        direccion: e.direccion,
         fechaEvento: e.fecha_evento,
         equipos: equiposPorQuote.get(e.quote_id) || [],
         externos: externosPorQuote.get(e.quote_id) || []
@@ -165,7 +159,7 @@ logisticaRouter.get('/eventos/:id/pdf', asyncHandler(async (req, res) => {
         tipoEvento: fila.event_type,
         ciudad: fila.transportation_city,
         lugar: fila.venue_nombre,
-        direccion: fila.venue_direccion_manual,
+        direccion: fila.direccion,
         fechaEvento: fila.fecha_evento,
         equipos,
         externos: externosPorQuote.get(Number(req.params.id)) || []

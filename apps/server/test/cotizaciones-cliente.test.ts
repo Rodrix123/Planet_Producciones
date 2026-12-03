@@ -359,10 +359,11 @@ describe('corregir los datos de una cotización', () => {
 
     it('si la cotización ya es un evento, el evento sigue al cliente nuevo', async () => {
         const a = await cotizar(pedido('Ana', 'viejo@correo.com'));
-        await ctx.db.query('INSERT INTO events (quote_id, client_id) SELECT id, client_id FROM quote WHERE id = $1', [a.json.id]);
+        await ctx.db.query('INSERT INTO events (quote_id) VALUES ($1)', [a.json.id]);
         await api('PUT', `/api/cotizaciones/${a.json.id}/datos`, { clienteCorreo: 'nuevo@correo.com' });
-        const r = await ctx.db.query('SELECT e.client_id = q.client_id AS igual FROM events e JOIN quote q ON q.id = e.quote_id');
-        assert.equal((r.rows[0] as any).igual, true);
+        // El evento no guarda cliente propio: es el de su cotización.
+        const r = await ctx.db.query('SELECT u.email FROM events e JOIN quote q ON q.id = e.quote_id JOIN users u ON u.id = q.client_id');
+        assert.equal((r.rows[0] as any).email, 'nuevo@correo.com');
     });
 
     it('un correo inválido se rechaza y no cambia nada', async () => {
@@ -472,7 +473,7 @@ describe('otras pantallas', () => {
         const correo = 'compartido@correo.com';
         const a = await cotizar({ ...pedido('Ana', correo), fechaEvento: '2026-12-01' });
         const b = await cotizar({ ...pedido('Beto', correo), fechaEvento: '2026-12-02' });
-        await ctx.db.query('INSERT INTO events (quote_id, client_id, confirmed) SELECT id, client_id, true FROM quote');
+        await ctx.db.query('INSERT INTO events (quote_id, confirmed) SELECT id, true FROM quote');
         const r = await api('GET', '/api/logistica/eventos', undefined, ctx.tokenLogistica);
         assert.equal(r.status, 200);
         const nombres = Object.fromEntries(r.json.map((e: any) => [e.id, e.clienteNombre]));
@@ -482,7 +483,7 @@ describe('otras pantallas', () => {
 
     it('el contrato usa el documento propio de la cotización', async () => {
         const r = await cotizar({ ...pedido('Ana', 'a@a.co'), cliente: { nombre: 'Ana', correo: 'a@a.co', telefono: '3000000000', documento: '1012345678' }, fechaEvento: '2026-12-01' });
-        await ctx.db.query('INSERT INTO events (quote_id, client_id) SELECT id, client_id FROM quote');
+        await ctx.db.query('INSERT INTO events (quote_id) SELECT id FROM quote');
         const pdf = await fetch(`${ctx.base}/api/contratos/${r.json.id}/pdf`, { headers: { cookie: `pp_session=${ctx.tokenAdmin}` } });
         assert.equal(pdf.status, 200);
         assert.match(pdf.headers.get('content-type') || '', /pdf/);

@@ -45,11 +45,13 @@ describe('finalizar la cotización (agendar el evento)', () => {
         assert.equal(r.json.estado, 'finalizada');
         assert.equal(await contar('events'), 1);
         assert.deepEqual(await historial(id), [{ tipo: 'cambio_estado', estado_antes: 'recibida', estado_despues: 'finalizada', profile_nombre: 'Maritza' }]);
-        const ev = (await ctx.db.query('SELECT date, hour, confirmed, total_paid, client_id, venue_id FROM events')).rows[0] as any;
+        // El evento guarda su estado; fecha, hora y sede siguen en la cotización y no se inventa una hora.
+        const ev = (await ctx.db.query('SELECT q.date, q.hour, q.venue_id, e.confirmed, e.total_paid FROM events e JOIN quote q ON q.id = e.quote_id')).rows[0] as any;
         assert.equal(ev.date, '2026-12-05');
+        assert.equal(ev.hour, null);
         assert.equal(ev.confirmed, false);
         assert.equal(Number(ev.total_paid), 0);
-        assert.equal(ev.venue_id, 1);
+        assert.equal(Number(ev.venue_id), 1);
     });
 
     it('sin fecha del evento no se puede finalizar y no deja nada creado', async () => {

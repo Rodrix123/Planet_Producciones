@@ -20,6 +20,7 @@ import { enviarCorreo } from '../mailer';
 import { generarCotizacionPdfBuffer, type ItemCotizacionPdf } from '../pdf/cotizacionPdf';
 import { esCorreoValido, limpiarTexto, LIMITES, normalizarCotizacion, normalizarExtras, normalizarItems } from '../cotizacionEntrada';
 import { ESTADOS_VALIDOS, derivarEstado, type EstadoCotizacion } from '../estadoCotizacion';
+import { JOIN_SEDE_SQL, LUGAR_SQL } from '../lugarEvento';
 import { numeroReferencia } from '../referencia';
 import { limiteCotizar, limitePanel } from '../limitador';
 
@@ -40,27 +41,28 @@ const CONDICION_SQL: Record<EstadoCotizacion, string> = {
     cancelada: "q.estado = 'cancelada'"
 };
 
-// Consulta base de una cotización con los datos del evento, la sede y el cliente. Donde existe un evento
-// sus datos mandan sobre los de la cotización (coalesce); nombre, teléfono y documento salen de la
-// propia cotización y solo si faltan (cotizaciones antiguas) del cliente.
+// Consulta base de una cotización con su evento, su sede y su cliente. La logística (tipo, fecha, sede,
+// transporte) es siempre la de la cotización, también cuando ya es un evento (ver lugarEvento.ts); del
+// evento solo se leen su estado y su contrato. Nombre, teléfono y documento salen de la propia
+// cotización y solo si faltan (cotizaciones antiguas) del cliente.
 const SELECT_BASE = `
     select
         q.id,
         q.total,
         q.created_at,
         q.estado as quote_estado,
-        coalesce(e.event_type, q.event_type) as event_type,
-        coalesce(e.date, q.date) as fecha_evento,
-        coalesce(e.venue_id, q.venue_id) as venue_id,
-        coalesce(e.transportation_id, q.transportation_id) as transportation_id,
-        coalesce(e.venue_nombre_manual, q.venue_nombre_manual) as venue_nombre_manual,
-        coalesce(e.venue_direccion_manual, q.venue_direccion_manual) as venue_direccion_manual,
+        q.event_type,
+        q.date as fecha_evento,
+        q.venue_id,
+        q.transportation_id,
+        q.venue_nombre_manual,
+        q.venue_direccion_manual,
         q.client_id,
         coalesce(q.cliente_nombre, u.name) as cliente_nombre,
         u.email as cliente_correo,
         coalesce(q.cliente_telefono, u.phone) as cliente_telefono,
         coalesce(q.cliente_documento, u.documento) as cliente_documento,
-        v.name as venue_nombre,
+        ${LUGAR_SQL} as lugar,
         e.id as event_id,
         e.confirmed,
         e.contrato_enviado_en,
@@ -68,7 +70,7 @@ const SELECT_BASE = `
     from quote q
     left join users u on u.id = q.client_id
     left join events e on e.quote_id = q.id
-    left join venue v on v.id = coalesce(e.venue_id, q.venue_id)
+    ${JOIN_SEDE_SQL}
 `;
 
 // Fila que devuelve SELECT_BASE (nombres de la base en snake_case).
@@ -88,7 +90,8 @@ interface FilaCotizacion {
     cliente_correo: string | null;
     cliente_telefono: string | null;
     cliente_documento: string | null;
-    venue_nombre: string | null;
+    /** Sede registrada o lugar escrito a mano (LUGAR_SQL). */
+    lugar: string | null;
     event_id: number | null;
     confirmed: boolean | null;
     contrato_enviado_en: string | null;
@@ -132,7 +135,7 @@ function mapCotizacion(fila: FilaCotizacion, items: ItemGuardado[] = [], extras:
         clienteTelefono: fila.cliente_telefono || '',
         clienteDocumento: fila.cliente_documento,
         tipoEvento: fila.event_type,
-        lugar: fila.venue_nombre || fila.venue_nombre_manual || null,
+        lugar: fila.lugar,
         venueId: fila.venue_id,
         venueNombreManual: fila.venue_nombre_manual,
         venueDireccionManual: fila.venue_direccion_manual,
@@ -466,8 +469,8 @@ cotizacionesRouter.put('/:id/items', requireRole('administrador'), asyncHandler(
     res.json(await cargarCotizacion(req.params.id));
 }));
 
-// Corrige datos de la cotización: cliente, tipo de evento, sede, transporte y fecha. Si la cotización
-// ya es un evento, los datos del evento se actualizan en la tabla events; si no, en quote.
+// Corrige datos de la cotización: cliente, tipo de evento, sede, transporte y fecha. Se guardan siempre
+// en quote, también cuando ya es un evento: el evento lee su logística de la cotización.
 cotizacionesRouter.put('/:id/datos', requireRole('administrador'), asyncHandler(async (req, res) => {
     const body = req.body as {
         clienteNombre?: string;
@@ -538,7 +541,6 @@ cotizacionesRouter.put('/:id/datos', requireRole('administrador'), asyncHandler(
             [nuevoCorreo, nombreNuevo || capitalizarNombre(fila.cliente_nombre || nuevoCorreo.split('@')[0]), cifrar(fila.cliente_telefono), cifrar(fila.cliente_documento)]
         );
         await pool.query('update quote set client_id = $1 where id = $2', [cliente[0].id, fila.id]);
-        if (fila.event_id) await pool.query('update events set client_id = $1 where id = $2', [cliente[0].id, fila.event_id]);
     }
 
     // venueId (sede del catálogo) y venueNombreManual (sede "Otro") son mutuamente
@@ -547,9 +549,8 @@ cotizacionesRouter.put('/:id/datos', requireRole('administrador'), asyncHandler(
     const eligiendoVenueCatalogo = !!body.venueId;
     const eligiendoVenueManual = !body.venueId && !!body.venueNombreManual?.trim();
 
-    const destino = fila.event_id ? 'events' : 'quote';
     await pool.query(
-        `update ${destino} set
+        `update quote set
             event_type = coalesce($1, event_type),
             venue_id = case when $6 then $2 when $7 then null else venue_id end,
             transportation_id = case when $10 then $3 else transportation_id end,
@@ -563,7 +564,7 @@ cotizacionesRouter.put('/:id/datos', requireRole('administrador'), asyncHandler(
             body.venueId || null,
             nuevoTransportationId,
             body.fechaEvento || null,
-            fila.event_id ? fila.event_id : req.params.id,
+            fila.id,
             eligiendoVenueCatalogo,
             eligiendoVenueManual,
             body.venueNombreManual?.trim() || null,
@@ -575,6 +576,8 @@ cotizacionesRouter.put('/:id/datos', requireRole('administrador'), asyncHandler(
     // El transporte no pasa por quote_items, así que a diferencia de los servicios
     // (que el trigger update_total_quote mantiene solo) hay que ajustar `quote.total`
     // a mano por la diferencia exacta cuando cambia (incluyendo el caso de quitarlo del todo).
+    // El transporte anterior es el que se acaba de reemplazar en la misma tabla: antes, con el
+    // evento, se leía de una copia que volvía a aparecer y se descontaba dos veces (H2).
     if (transportationIdProvisto && nuevoTransportationId !== fila.transportation_id) {
         const [precioNuevo, precioViejo] = await Promise.all([
             precioTransporte(nuevoTransportationId),
@@ -622,8 +625,9 @@ cotizacionesRouter.get('/:id/historial', requireRole('administrador'), asyncHand
     })));
 }));
 
-// Finaliza la cotización: exige fecha del evento y crea el evento correspondiente (a las 00:00 hasta que
-// se defina la hora).
+// Finaliza la cotización: exige fecha del evento y crea el evento correspondiente. El evento no copia
+// la logística: la lee de la cotización. La regla de fecha máxima de la base (trigger
+// max_date_validation) revisa la fecha de la cotización al crear el evento.
 cotizacionesRouter.post('/:id/finalizar', requireRole('administrador'), asyncHandler(async (req, res) => {
     const fila = await obtenerFilaCotizacion(req.params.id);
     if (!fila) return res.status(404).json({ status: 'error', message: 'Cotización no encontrada' });
@@ -640,15 +644,15 @@ cotizacionesRouter.post('/:id/finalizar', requireRole('administrador'), asyncHan
     try {
         await pool.query(
             `with evento as (
-                 insert into events (quote_id, venue_id, transportation_id, event_type, address, date, hour, confirmed, initial_payment, client_id, total_paid, venue_nombre_manual, venue_direccion_manual)
-                 values ($1, $2, $3, $4, null, $5, '00:00:00', false, false, $6, 0, $7, $8)
+                 insert into events (quote_id, confirmed, initial_payment, total_paid)
+                 values ($1, false, false, 0)
                  returning id
              ), estado as (
                  update quote set estado = 'finalizada', updated_at = now() where id = $1 returning id
              )
              insert into quote_historial (quote_id, profile_id, profile_nombre, tipo, estado_antes, estado_despues)
-             values ($1, $9, $10, 'cambio_estado', $11, 'finalizada')`,
-            [fila.id, fila.venue_id, fila.transportation_id, fila.event_type, fila.fecha_evento, fila.client_id, fila.venue_nombre_manual, fila.venue_direccion_manual, req.usuario!.id, req.usuario!.nombre, fila.quote_estado]
+             values ($1, $2, $3, 'cambio_estado', $4, 'finalizada')`,
+            [fila.id, req.usuario!.id, req.usuario!.nombre, fila.quote_estado]
         );
     } catch (error) {
         if ((error as { code?: string }).code === '23505') {
@@ -685,7 +689,7 @@ cotizacionesRouter.get('/:id/pdf', requireRole('administrador', 'secretaria'), a
         clienteTelefono: fila.cliente_telefono || '',
         tipoEvento: fila.event_type,
         ciudad: null,
-        lugar: fila.venue_nombre,
+        lugar: fila.lugar,
         fechaEvento: fila.fecha_evento,
         items,
         total: Number(fila.total)

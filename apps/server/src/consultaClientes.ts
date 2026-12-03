@@ -6,6 +6,7 @@
 
 import { descifrar } from '@my-app/db/cifrado';
 import { sqlEstadoDerivado, type EstadoCotizacion } from './estadoCotizacion';
+import { DIRECCION_SQL, JOIN_SEDE_SQL, LUGAR_SQL } from './lugarEvento';
 import { numeroReferencia } from './referencia';
 
 /** Lo único que estas consultas necesitan de la base. Permite probarlas sin tocar la real. */
@@ -101,15 +102,10 @@ export interface PaginaPedida {
 
 // ---------- Piezas de SQL ----------
 
-// `quote` y `events` guardan las mismas columnas de logística y cualquiera puede estar vacía:
-// cada dato sale del evento y, si falta ahí, de su cotización (ver AGENTS.md). Lo mismo vale
-// para el cliente: la mayoría de eventos tienen events.client_id nulo y solo se pueden
-// asociar a su cliente a través de la cotización.
-const SQL_CLIENTE_DEL_REGISTRO = 'coalesce(e.client_id, q.client_id)';
+// La logística de un evento (cliente, tipo, fecha, hora, lugar y transporte) vive solo en su
+// cotización (ver lugarEvento.ts y AGENTS.md); del evento se leen su estado, sus pagos y su contrato.
+const SQL_CLIENTE_DEL_REGISTRO = 'q.client_id';
 
-// Hora: al finalizar una cotización, POST /:id/finalizar escribe '00:00:00' en events.hour
-// como relleno, así que esa hora no se toma por cierta. Un evento creado de verdad a
-// medianoche la conserva porque crearEvento la guarda también en quote.hour.
 const SQL_REGISTROS = `
     select
         q.id as cotizacion_id,
@@ -117,15 +113,12 @@ const SQL_REGISTROS = `
         q.created_at,
         ${sqlEstadoDerivado()} as estado,
         ${SQL_CLIENTE_DEL_REGISTRO} as cliente_id,
-        coalesce(nullif(e.event_type, ''), nullif(q.event_type, '')) as tipo_evento,
-        coalesce(e.date, q.date) as fecha,
-        coalesce(nullif(e.hour, time '00:00'), q.hour) as hora,
-        coalesce(ve.name, nullif(e.venue_nombre_manual, ''), vq.name, nullif(q.venue_nombre_manual, '')) as lugar,
-        coalesce(ve.city, vq.city) as ciudad,
-        coalesce(
-            nullif(e.address, ''), nullif(e.venue_direccion_manual, ''),
-            nullif(q.address, ''), nullif(q.venue_direccion_manual, '')
-        ) as direccion,
+        nullif(q.event_type, '') as tipo_evento,
+        q.date as fecha,
+        q.hour as hora,
+        ${LUGAR_SQL} as lugar,
+        v.city as ciudad,
+        ${DIRECCION_SQL} as direccion,
         t.city as transporte_ciudad,
         t.price as transporte_precio,
         e.id as event_id,
@@ -137,9 +130,8 @@ const SQL_REGISTROS = `
         e.contrato_firmado_nombre
     from quote q
     left join events e on e.quote_id = q.id
-    left join venue ve on ve.id = e.venue_id
-    left join venue vq on vq.id = q.venue_id
-    left join transportation t on t.id = coalesce(e.transportation_id, q.transportation_id)
+    ${JOIN_SEDE_SQL}
+    left join transportation t on t.id = q.transportation_id
 `;
 
 // Columnas que devuelve una consulta de registros. Los ::text dejan fecha y hora como texto sin
