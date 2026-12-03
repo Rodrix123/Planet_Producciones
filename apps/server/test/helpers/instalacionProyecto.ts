@@ -154,11 +154,19 @@ export function rutaProyectoSupabaseAntesDeLaFase1(): Paso[] {
 }
 
 /**
- * Una base como la de Supabase hoy: la Fase 1 se aplicó el 2026-12-02 (verificado). La Fase 2 todavía
- * no: cuando se aplique, agregarla aquí (y la prueba de la Fase 2 pasará a partir de esta ruta sin ella).
+ * Una base como la de Supabase antes de la Fase 2 (hasta el 2026-12-03): con la Fase 1 ya aplicada.
+ * Sirve para probar la Fase 2 tal como la encontró.
+ */
+export function rutaProyectoSupabaseAntesDeLaFase2(): Paso[] {
+    return [...rutaProyectoSupabaseAntesDeLaFase1(), migracion(FASE_1)];
+}
+
+/**
+ * Una base como la de Supabase hoy: la Fase 1 se aplicó el 2026-12-02 y la Fase 2 el 2026-12-03 (las
+ * dos verificadas con las consultas del final de cada migración).
  */
 export function rutaProyectoSupabaseActual(): Paso[] {
-    return [...rutaProyectoSupabaseAntesDeLaFase1(), migracion(FASE_1)];
+    return [...rutaProyectoSupabaseAntesDeLaFase2(), migracion(FASE_2)];
 }
 
 /** Todo lo que define el esquema public, en un formato que se puede comparar entre dos bases. */

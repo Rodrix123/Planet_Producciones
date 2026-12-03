@@ -25,7 +25,8 @@ import {
     rutaProyectoDesdeCero,
     rutaProyectoHasta,
     rutaProyectoSupabaseActual,
-    rutaProyectoSupabaseAntesDeLaFase1
+    rutaProyectoSupabaseAntesDeLaFase1,
+    rutaProyectoSupabaseAntesDeLaFase2
 } from './helpers/instalacionProyecto';
 
 const HASTA_LA_RECONCILIACION = () => rutaProyectoHasta('20261202120000_reconciliar_esquema_con_supabase.sql');
@@ -83,15 +84,16 @@ describe('Instalación de la base completa del proyecto', () => {
         assert.equal(await valor(pg, `select count(*)::int from cron.job where command ilike '%event_quote_verification%'`), 1);
     });
 
-    it('una base nueva queda igual a la de Supabase de hoy (con la Fase 1) después de aplicarle la Fase 2', async () => {
+    it('una base nueva queda igual a la de Supabase de hoy (con las Fases 1 y 2)', async () => {
         const nueva = await esquemaDe(await base(rutaProyectoDesdeCero()));
-        const supabase = await esquemaDe(await base([...rutaProyectoSupabaseActual(), migracion(FASE_2)]));
+        const supabase = await esquemaDe(await base(rutaProyectoSupabaseActual()));
 
         assert.deepEqual(nueva, supabase);
     });
 
-    it('la reconciliación no cambia nada en una base como la de Supabase', async () => {
-        const pg = await base(rutaProyectoSupabaseActual());
+    it('la reconciliación no cambia nada en una base como la de Supabase antes de la Fase 2', async () => {
+        // Desde la Fase 2, events ya no tiene la fecha que la reconciliación vuelve opcional.
+        const pg = await base(rutaProyectoSupabaseAntesDeLaFase2());
         const antes = await esquemaDe(pg);
 
         await aplicar(pg, [migracion(RECONCILIACION)]);
@@ -264,7 +266,7 @@ async function cotizaciones(pg: PGlite): Promise<CotizacionFila[]> {
 
 describe('Fase 2: la logística del evento vive solo en quote (20261203120000)', () => {
     it('copia a la cotización lo que el evento tenía distinto (gana el evento, D5) y elimina las 9 columnas de events', async () => {
-        const pg = await base(rutaProyectoSupabaseActual());
+        const pg = await base(rutaProyectoSupabaseAntesDeLaFase2());
         await pg.exec(EVENTOS_ANTES_DE_LA_FASE_2);
         const antes = await cotizaciones(pg);
 
@@ -284,7 +286,7 @@ describe('Fase 2: la logística del evento vive solo en quote (20261203120000)',
     });
 
     it('la vista previa cuenta exactamente lo que la migración copia', async () => {
-        const pg = await base(rutaProyectoSupabaseActual());
+        const pg = await base(rutaProyectoSupabaseAntesDeLaFase2());
         await pg.exec(EVENTOS_ANTES_DE_LA_FASE_2);
         const vista = (await pg.query<Record<string, number>>(migracion(VISTA_PREVIA_FASE_2).sql)).rows[0];
         const antes = await cotizaciones(pg);
@@ -314,7 +316,7 @@ describe('Fase 2: la logística del evento vive solo en quote (20261203120000)',
     });
 
     it('si events tiene datos, se detiene sin cambiar nada hasta que se confirme su archivo en CSV', async () => {
-        const pg = await base(rutaProyectoSupabaseActual());
+        const pg = await base(rutaProyectoSupabaseAntesDeLaFase2());
         await pg.exec(EVENTOS_ANTES_DE_LA_FASE_2);
         const esquema = await esquemaDe(pg);
         const datos = await cotizaciones(pg);
@@ -326,7 +328,7 @@ describe('Fase 2: la logística del evento vive solo en quote (20261203120000)',
     });
 
     it('se detiene sin cambiar nada si events tiene solo algunas de las 9 columnas', async () => {
-        const pg = await base(rutaProyectoSupabaseActual());
+        const pg = await base(rutaProyectoSupabaseAntesDeLaFase2());
         await pg.exec(`alter table public.events drop column address`);
         const esquema = await esquemaDe(pg);
 
@@ -336,7 +338,7 @@ describe('Fase 2: la logística del evento vive solo en quote (20261203120000)',
     });
 
     it('se puede ejecutar dos veces', async () => {
-        const pg = await base(rutaProyectoDesdeCero()); // ya la incluye
+        const pg = await base(rutaProyectoSupabaseActual()); // como Supabase hoy, que ya la tiene
         const antes = await esquemaDe(pg);
 
         await aplicar(pg, [migracion(FASE_2)]);
@@ -345,7 +347,7 @@ describe('Fase 2: la logística del evento vive solo en quote (20261203120000)',
     });
 
     it('la reversa deja la base de Supabase como estaba antes de la Fase 2 y llena las columnas desde la cotización', async () => {
-        const pg = await base(rutaProyectoSupabaseActual());
+        const pg = await base(rutaProyectoSupabaseAntesDeLaFase2());
         await pg.exec(EVENTOS_ANTES_DE_LA_FASE_2);
         const antes = await esquemaDe(pg);
 
@@ -376,7 +378,7 @@ describe('Fase 2: la logística del evento vive solo en quote (20261203120000)',
                 (13, 13, true, 1000, current_date - 400), (14, 14, false, 0, current_date - 100),
                 (15, 15, false, 0, current_date + 30), (16, 16, false, 0, current_date - 400);`;
         const quedan = async (conFase2: boolean) => {
-            const pg = await base(rutaProyectoSupabaseActual());
+            const pg = await base(rutaProyectoSupabaseAntesDeLaFase2());
             await pg.exec(eventos);
             if (conFase2) await aplicar(pg, [FASE_2_CONFIRMADA]);
             await pg.exec(`select public.event_quote_verification()`);
