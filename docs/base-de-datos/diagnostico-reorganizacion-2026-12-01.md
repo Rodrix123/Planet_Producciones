@@ -1,15 +1,15 @@
 # Base de datos de Planet Producciones: diagnóstico actualizado y plan de reorganización
 
-**Fecha:** 1 de diciembre de 2026; actualizado el 2 de diciembre con las consultas del Anexo A2, las decisiones D9 y D2, el cierre de la Fase 0 y las decisiones D3, D4, D8 y D11 y la aplicación de la Fase 1 en Supabase; el 3 de diciembre, con la Fase 2 preparada · **Rama:** `feature/auditoria-base-datos` (igual a `main` en `24421a8`, después de la fusión del PR #43)
+**Fecha:** 1 de diciembre de 2026; actualizado el 2 de diciembre con las consultas del Anexo A2, las decisiones D9 y D2, el cierre de la Fase 0 y las decisiones D3, D4, D8 y D11 y la aplicación de la Fase 1 en Supabase; el 3 de diciembre, con la Fase 2 preparada y aplicada en Supabase · **Rama:** `feature/auditoria-base-datos` (igual a `main` en `24421a8`, después de la fusión del PR #43)
 **Historia de usuario:** «Organización y reducción de redundancias de la base de datos» (responsabilidad individual).
 **Reemplaza a:** la versión de la mañana del 1-dic y el informe «Base de datos de Planet Producciones: diagnóstico y propuesta de reorganización» (28-nov-2026).
 
-> **Solo diagnóstico y planificación.** Esta historia no ha cambiado código ni la base, y **no se consultó la base real**: las cifras de la base son conteos que midió el usuario con consultas de solo lectura. Cada fase de implementación requiere tu aprobación (CLAUDE.md lo exige para crear o modificar tablas e insertar datos).
+> **Cómo se trabajó con la base real.** Nunca se consultó directamente: las cifras de la base son conteos que midió el usuario con consultas de solo lectura, y las migraciones las aplicó él en el SQL Editor (la Fase 1 el 2-dic y la Fase 2 el 3-dic). Cada fase de implementación requiere tu aprobación (CLAUDE.md lo exige para crear o modificar tablas e insertar datos).
 
 ## Resumen
 
 **Lo prioritario:**
-- **Fase 2 preparada el 3-dic, sin aplicar en Supabase.** La logística del evento (fecha, hora, tipo, lugar, cliente y transporte) vive solo en `quote`: el servidor ya no lee ni escribe esas columnas de `events`, y la migración `20261203120000_logistica_solo_en_quote.sql` copia a `quote` lo que el evento tenía distinto (D5), hace que la tarea `day_verification` y la regla de fecha máxima lean la fecha de la cotización con la misma regla (D4) y elimina las 9 columnas de `events`. Corrige H2: su prueba de regresión ya pasa. Decidido el 3-dic: todo en una sola migración. Para aplicarla, primero se publica el código y después la migración (sección 9, Fase 2).
+- **Fase 2 aplicada en Supabase el 3-dic.** La logística del evento (fecha, hora, tipo, lugar, cliente y transporte) vive solo en `quote`: el servidor ya no lee ni escribe esas columnas de `events`, y la migración `20261203120000_logistica_solo_en_quote.sql` copia a `quote` lo que el evento tenía distinto (D5), hace que la tarea `day_verification` y la regla de fecha máxima lean la fecha de la cotización con la misma regla (D4) y elimina las 9 columnas de `events`. Corrige H2: su prueba de regresión ya pasa. Decidido el 3-dic: todo en una sola migración. Antes se exportaron a CSV `events` y `quote` y se comprobó que nada más en la base usaba esas columnas; las cuatro verificaciones dieron lo esperado [U]. **Falta fusionar y publicar el código:** la versión en línea todavía lee las columnas eliminadas (sección 9, Fase 2).
 - **Resuelto el 2-dic: la versión de migración duplicada (N1).** La migración de horarios pasó de `20261130120000` a `20261130110000`, así que ya no coincide con `20261130120000_rls_en_config.sql` (D9).
 - **Fase 1 aplicada en Supabase el 2-dic.** La migración `20261202130000_limpieza_fase1.sql` eliminó las 10 tablas sin uso y la vista (D3), retiró las tres columnas vacías de `profiles` (D8) y agregó las restricciones que el código da por hechas. Antes se exportaron a CSV `components` e `inventory_components`. Las tres verificaciones dieron lo esperado [U]. La base pasó de 32 a 22 tablas. El trigger roto de `quote_items` (H10) pasó a la Fase 3, y la tarea de borrado se mantiene (D4).
 - **Fase 0 terminada el 2-dic.** Todas las pruebas del servidor corren ahora sobre la base instalada con las migraciones reales: se eliminaron los 4 esquemas escritos a mano. Los 4 casos del diagnóstico tienen su prueba de regresión, pendiente de la fase que los corrige. El siguiente paso es la Fase 1, que necesita las decisiones D3, D4, D8 y D11.
@@ -143,7 +143,7 @@ Se reprodujeron el 1-dic, sobre `8af5634`, con el servidor real sobre PGlite y e
 
 ### 1.6 Pruebas y esquemas de prueba
 
-- **Resultados vigentes** [C] (3-dic): servidor 509 pruebas, 506 que pasan y 3 pendientes (las regresiones de H3 y H10, de la Fase 3), y web 143/143. Todas corren sobre una base que ya incluye las Fases 1 y 2. Las pruebas de la API también pasan sobre la base de Supabase sin la Fase 2, que es como estará mientras se publica el código.
+- **Resultados vigentes** [C] (3-dic): servidor 509 pruebas, 506 que pasan y 3 pendientes (las regresiones de H3 y H10, de la Fase 3), y web 143/143. Todas corren sobre una base que ya incluye las Fases 1 y 2, y la simulación de Supabase también las incluye, como está la base real desde el 3-dic.
 - **Una sola base de pruebas** [C], desde el 2-dic. Todas las pruebas del servidor instalan la base con las migraciones reales (`helpers/instalacionProyecto.ts`): el arnés `helpers/servidor.ts`, consulta, asignaciones, horarios y el modelo de convocatorias. Las que prueban una migración concreta parten de la base como estaba antes de ella, con los cambios que ya se habían hecho desde el panel (`rutaProyectoAntesDe`). Se eliminaron los 4 esquemas escritos a mano (`esquema_cotizaciones.sql`, `esquema_asignacion.sql`, `esquema_base.sql` y `esquema_consulta.sql`, 597 líneas). Solo queda `fixtures/0010_version_anterior.sql`, que es la primera versión real de la 0010.
 - **Lo que los esquemas escritos a mano ocultaban** [P]: claves foráneas a `profiles` y a `auth.users`, las reglas de la 0010 sobre convocatorias y envíos, que `quote_historial.id` es un UUID y que los roles del panel son datos. Las pruebas se ajustaron en su preparación, sin cambiar ninguna aserción.
 - **Lógica de producción ahora probada** [C]: `update_initial_payment`, `max_date_validation`, `event_quote_verification`, `update_total_quote` y `set_updated_at_event_quote` corren en todas las pruebas, porque vienen de las migraciones reales. Por eso H10 ya se detecta (sección 1.5).
@@ -155,7 +155,7 @@ Se reprodujeron el 1-dic, sobre `8af5634`, con el servidor real sobre PGlite y e
 | # | Hallazgo (28-nov) | Estado hoy | Evidencia actual |
 |---|---|---|---|
 | **H1** | El repositorio no reproduce la base real | **Corregido en lo esencial (D2)** | **Corregido el 2-dic:** todo el proyecto se instala desde cero con las migraciones reales de las dos carpetas, en el orden en que se crearon, y queda igual a Supabase en columnas, restricciones, índices, triggers, funciones, políticas y RLS, comparado con la exportación [P]. Lo cierra `20261202120000_reconciliar_esquema_con_supabase.sql`: crea `"PriceVariants"` y `quote.address`, deja opcionales `events.date/hour` y `profiles.nombre`, quita `inventory_variants.price` y quita el `ON DELETE SET NULL` de tres claves de `events`; en Supabase no cambia nada [P]. `esquema.sql`, que no compilaba, pasó a `packages/db/supabase/historico/`. La versión duplicada (N1) también está corregida. **Sigue:** `profiles.key/bank_account/"CC"` solo existen en Supabase (D8); la CLI no puede instalar desde cero (N11); la 0004 no puede aplicarse tras la 0001-0003, por eso la ruta empieza en la 0004 [P]. **Corregido también:** las pruebas ya no usan esquemas escritos a mano |
-| **H2** | `events` repite 9 columnas de `quote` | **Corregido en el código (Fase 2, 3-dic); falta aplicar la migración** | **3-dic:** el servidor lee y escribe la logística solo en `quote`, con una sola regla para el lugar (`apps/server/src/lugarEvento.ts`); la migración `20261203120000` elimina las 9 columnas; la regresión de H2 pasa [P]. **Antes (1-dic):** las 9 columnas seguían [E]. 31 lecturas `coalesce(e.x, q.x)` en 5 archivos: `logistica.routes.ts` (13), `cotizaciones.routes.ts` (7), `servicio.ts` (4), `consultaClientes.ts` (4) y `contratos.routes.ts` (3) [C]. Cinco reglas para el lugar: `cotizaciones.routes.ts:52-71`, `consultaClientes.ts:123`, `logistica.routes.ts:36` y `:100`, `servicio.ts:241` y `eventos.ts:187` [C]. El evento nace con hora `00:00:00` (`cotizaciones.routes.ts:644`) [C]. Reproducido [P]. En la base: 2 fechas distintas, 4 horas de relleno y 5 eventos sin sede ni transporte propios; nada más difiere [U] |
+| **H2** | `events` repite 9 columnas de `quote` | **Corregido el 3-dic (Fase 2)** | **3-dic:** el servidor lee y escribe la logística solo en `quote`, con una sola regla para el lugar (`apps/server/src/lugarEvento.ts`); la regresión de H2 pasa [P]. La migración `20261203120000` se aplicó en Supabase: `events` ya no tiene las 9 columnas [U]. **Antes (1-dic):** las 9 columnas seguían [E]. 31 lecturas `coalesce(e.x, q.x)` en 5 archivos: `logistica.routes.ts` (13), `cotizaciones.routes.ts` (7), `servicio.ts` (4), `consultaClientes.ts` (4) y `contratos.routes.ts` (3) [C]. Cinco reglas para el lugar: `cotizaciones.routes.ts:52-71`, `consultaClientes.ts:123`, `logistica.routes.ts:36` y `:100`, `servicio.ts:241` y `eventos.ts:187` [C]. El evento nace con hora `00:00:00` (`cotizaciones.routes.ts:644`) [C]. Reproducido [P]. En la base: 2 fechas distintas, 4 horas de relleno y 5 eventos sin sede ni transporte propios; nada más difiere [U] |
 | **H3** | El total no se puede recalcular | **Vigente; concentrado en las cotizaciones sin desglose** | `quote_items` no guarda precio [E]; el trigger `update_total_quote` usa el precio vigente de `"PriceVariants"` [E]; el panel lee precios vigentes (`cotizaciones.routes.ts:170-185`) y el transporte se ajusta con el precio vigente (`:575-583`) [C]. Reproducido en dos variantes [P]. Las 7 cotizaciones con servicios cuadran con los precios vigentes; las 8 que no cuadran están entre las 9 sin servicios (8 de octubre y 1 de noviembre) [U] |
 | **H4** | Cascadas sobre registros históricos | **Activo; se mantiene por decisión D4** | Siguen en `CASCADE` [E]: `transactions.event_id`, `quote_items.variant_id`, `events.quote_id`, `inventory_variants.inventory_id`, `"PriceVariants".id_variant`, `event_staff.event_id/profile_id` y `unavailability_users.id_user`. **La tarea `day_verification` está programada** [U]: borra los eventos cuya fecha pasó hace más de `fecha_maxima_separacion_evento` días y que no están confirmados o no están pagados del todo (`updated_at_triggers.sql:218-241`) [C]. Con 365 días configurados, 4 eventos la cumplirían con el tiempo (1 con pagos y 1 con personal); el primero, el 21-oct-2027 [U]. **Corregido:** `event_staff.convocatoria_id` pasó a `RESTRICT` (0013) [U] |
 | **H5** | 10 tablas sin uso | **Corregido el 2-dic (Fase 1)** | Tenían 0 usos en el código de 59 ramas [C] y 43 de las 98 políticas RLS [E]. 8 estaban vacías; `components` (35) e `inventory_components` (40) eran una copia redundante y se archivaron en CSV antes de eliminarlas. Ya no existen en Supabase, tampoco la vista `events_dispatch` [U] |
@@ -488,7 +488,16 @@ Antes de cambiar nada comprueba que las 8 tablas sin datos sigan vacías, que la
 
 **Código (D11):** «Cuentas de acceso» explica con un 409 por qué no se puede borrar a quien aparece en el historial, las PQRS o los contratos, sin llamar a Supabase. El registro de un día no disponible usa `on conflict do nothing`, que funciona antes y después de la Fase 1.
 
-### Fase 2 · La logística del evento vive solo en `quote` (H2) (preparada el 3-dic, sin aplicar)
+### Fase 2 · La logística del evento vive solo en `quote` (H2) (aplicada el 3-dic)
+
+Aplicada el 3-dic en Supabase. Antes:
+- La vista previa dio 11 eventos, 5 con datos propios, 2 fechas distintas y 4 horas de relleno; ningún otro dato difería y ningún evento quedaba sin fecha [U].
+- Se exportaron `events` y `quote` a CSV, fuera del repositorio, y se guardó el texto de las dos funciones que se reescriben, idéntico al de la reversa [U].
+- Se comprobó que nada más en la base usaba las 9 columnas: solo sus 3 claves foráneas, las 2 funciones que se reescriben y los 3 triggers de `events`, lo mismo que en la simulación [U].
+
+Las cuatro verificaciones dieron lo esperado: `events` sin las 9 columnas, las dos funciones leen `quote.date`, la tarea `day_verification` sigue igual (`1 0 * * *`) y ningún evento quedó sin fecha [U].
+
+Se aplicó antes de publicar el código, por decisión del 3-dic: no hay acceso a Firebase y el PR se abre cuando la base, la migración y la plataforma funcionen. Hasta que el código de esta rama llegue a `main` y se despliegue, la versión en línea y las ramas que lean esas columnas de `events` fallan con la base compartida.
 
 **Decisiones del 3-dic:** la tarea `day_verification` y la regla de fecha máxima pasan a leer la fecha de la cotización, con la misma regla (es lo que pide D4: que se comporten igual); y la copia de los datos y la eliminación de las columnas van juntas, en una sola migración, en vez de en dos despliegues.
 
@@ -505,7 +514,7 @@ Antes de cambiar nada comprueba que `quote` tenga las 9 columnas y, si `events` 
 - El PDF de la cotización y el contrato muestran el lugar escrito a mano; antes ponían «N/A» o «Por definir».
 - La lista de carga de logística muestra la dirección del evento cuando hay sede registrada.
 - El calendario de eventos ya no muestra la hora `00:00` de relleno: un evento sin hora en su cotización aparece sin hora.
-- Hasta aplicar la migración, en los 2 eventos con fecha distinta se ve la de la cotización; al aplicarla se copia la del evento.
+- En los 2 eventos con fecha distinta, la cotización tomó la del evento al aplicar la migración.
 
 **Pruebas:** `instalacion-proyecto.test.ts` comprueba, sobre una base como la de Supabase con eventos como los medidos, que copia lo que difiere y deja igual lo demás, que la vista previa cuenta exactamente lo que se copia, que se detiene sin cambiar nada sin la confirmación del CSV o si `events` tiene solo algunas columnas, que se puede repetir, que la reversa deja el esquema exactamente como estaba, que la tarea diaria borra los mismos eventos antes y después (D4) y que la regla de fecha máxima rechaza igual. La regresión de H2 ya no está pendiente.
 
@@ -553,13 +562,13 @@ La mayor parte del trabajo de seguridad ya está en `main`. Esta tabla resume en
 | Búsqueda y orden sobre datos cifrados (N5) | No aplica: nombres y correos no se cifran | Nada |
 | Copias de datos personales (N4) | Teléfono y documento del cliente cifrados en `users` y en `quote` | La Fase 2 elimina la copia de la dirección en `events` |
 | Migraciones | Versión duplicada `20261130120000` (N1), corregida el 2-dic | Acordar una convención: versión con fecha y hora únicas, comprobada antes de unir ramas |
-| Documentación | `inventario-datos-personales.md` desactualizado | Avisar en la Fase 0; actualizarlo al cerrar la Fase 2 |
+| Documentación | `inventario-datos-personales.md` desactualizado | ✅ Actualizado el 3-dic, al aplicar la Fase 2 |
 
 **Orden recomendado:**
 1. ✅ Resolver N1 (hecho el 2-dic).
 2. ✅ Fase 0: esquema y pruebas (hecho el 2-dic).
 3. ✅ Fase 1: aplicada en Supabase el 2-dic.
-4. Fase 2: preparada el 3-dic; falta publicar el código y aplicar la migración, en ese orden.
+4. ✅ Fase 2: aplicada en Supabase el 3-dic; falta fusionar y publicar el código.
 5. Fase 3, antes del primer cambio de precios del catálogo.
 6. Fase 4, según las decisiones.
 

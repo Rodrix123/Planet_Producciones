@@ -2,7 +2,8 @@
 
 Lo que muestra el código sobre los datos personales que trata Planet Producciones, cómo se protegen
 y qué falta. Se revisó el 2 de diciembre de 2026 en la rama `feature/auditoria-base-datos` (igual a
-`main` más la auditoría de la base de datos); la revisión anterior fue la del 15 de octubre.
+`main` más la auditoría de la base de datos) y se actualizó el 3 de diciembre con la Fase 2 de esa
+auditoría; la revisión anterior fue la del 15 de octubre.
 
 Sirve de base para la política de privacidad ([privacidad.html](../../apps/web/institucional/privacidad.html)),
 la página de eliminación de datos ([eliminacion-datos.html](../../apps/web/institucional/eliminacion-datos.html))
@@ -31,7 +32,7 @@ papel, Google Drive. Eso lo confirma la dueña (preguntas 30 a 38 de la
 | Grupo | Datos | De dónde salen | Dónde quedan | Protección | Estado |
 |---|---|---|---|---|---|
 | Clientes que cotizan | Nombre, correo, teléfono o WhatsApp, documento (opcional), tipo de evento, ciudad, lugar o dirección, fecha y hora, servicios y valores | Cotizador ([cotizador.html](../../apps/web/cotizador.html)) y panel de cotizaciones | Supabase: `users` (el cliente) y `quote` (lo que dio en cada cotización); correo de aviso a gerencia | Teléfono y documento cifrados; nombre, correo y dirección sin cifrar | Activo |
-| Clientes con contrato y pagos | Nombre, documento, datos del evento, valor; pagos (monto, método, referencia y comprobante); PDF del contrato y copia firmada | Paneles de contratos ([contratos.routes.ts](../../apps/server/src/routes/contratos.routes.ts)) y pagos | Supabase (`events`, `transactions`); copia firmada en el disco del servidor (`contratos-firmados`); correo al cliente con copia a la administradora | Documento cifrado; copia firmada cifrada en el disco; pagos sin cifrar | Activo |
+| Clientes con contrato y pagos | Nombre, documento, datos del evento, valor; pagos (monto, método, referencia y comprobante); PDF del contrato y copia firmada | Paneles de contratos ([contratos.routes.ts](../../apps/server/src/routes/contratos.routes.ts)) y pagos | Supabase (`quote` con los datos del evento, `events` con el contrato, `transactions`); copia firmada en el disco del servidor (`contratos-firmados`); correo al cliente con copia a la administradora | Documento cifrado; copia firmada cifrada en el disco; pagos sin cifrar | Activo |
 | PQRS | Nombre, correo, teléfono (opcional), mensaje, respuesta y quién respondió | Página de ayuda del aplicativo ([ayuda.html](../../apps/web/ayuda.html)) | Supabase (`pqrs`); aviso a secretaría; la respuesta va al correo de quien escribió | Teléfono cifrado; lo demás sin cifrar | Activo |
 | Cuentas del panel (administración, secretaría y logística) | Nombre, correo, cargo, contraseña y días no disponibles | Panel «Cuentas de acceso» | Supabase Auth y `profiles`; el nombre queda en el historial de cotizaciones | Contraseña en Supabase Auth; cambio obligatorio en el primer ingreso | Activo |
 | Nómina de trabajadores | Nombre, documento, teléfono, tipo de contrato, salario, banco, número de cuenta y si está activo | Panel de empleados ([empleados.routes.ts](../../apps/server/src/routes/empleados.routes.ts)) | Supabase (`empleados`) | Documento, teléfono, salario, banco y cuenta cifrados; la lista muestra el documento y la cuenta ocultos | Activo |
@@ -43,6 +44,10 @@ Hasta el 2 de diciembre, `profiles` tenía además tres columnas, `key`, `bank_a
 pensadas para datos bancarios y la cédula del personal sin cifrar. Estaban vacías y ningún código las
 usaba. La Fase 1 de la auditoría de la base las retiró ese día, junto con 10 tablas sin uso (decisiones
 D8 y D3 de [diagnostico-reorganizacion-2026-12-01.md](../base-de-datos/diagnostico-reorganizacion-2026-12-01.md)).
+
+Hasta el 3 de diciembre, `events` repetía además el cliente, la dirección y el lugar del evento que ya
+guarda `quote`, sin cifrar. La Fase 2 de la auditoría retiró esas copias ese día: los datos del evento
+quedan solo en la cotización.
 
 ## Cómo se protegen
 

@@ -89,12 +89,12 @@ justo antes de ella, con los cambios que ya se habían hecho desde el panel.
   `profiles` ya no tiene `key`, `bank_account` ni `"CC"`. Antes se exportaron a CSV `components` e
   `inventory_components`, fuera del repositorio. Su reversa, solo si hiciera falta, es
   `respaldos/20261202130000_limpieza_fase1.revertir.sql`, más esos CSV.
-- **La Fase 2 (paso 24) está preparada y sin aplicar** (3-dic). Deja la logística del evento solo en
-  `quote` y elimina 9 columnas de `events`. El orden importa: primero se publica el código que ya no
-  usa esas columnas (funciona con la base actual) y después se aplica la migración, porque la versión
-  anterior del servidor deja de funcionar sin ellas. Antes de aplicarla: ejecutar
-  `consultas/20261203120000_logistica_solo_en_quote.vista_previa.sql`, exportar `events` y `quote` a CSV y quitar
-  los guiones de su línea `set_config`. Su reversa es
+- **La Fase 2 (paso 24) se aplicó el 2026-12-03** y sus cuatro verificaciones dieron lo esperado:
+  `events` ya no tiene las 9 columnas de logística, que viven solo en `quote`; las dos funciones leen
+  `quote.date`; la tarea `day_verification` sigue igual y ningún evento quedó sin fecha. Antes se
+  ejecutó `consultas/20261203120000_logistica_solo_en_quote.vista_previa.sql`, se exportaron `events`
+  y `quote` a CSV, fuera del repositorio, y se comprobó que nada más en la base usaba esas columnas.
+  El servidor anterior a esta fase lee esas columnas y no funciona con esta base. Su reversa es
   `respaldos/20261203120000_logistica_solo_en_quote.revertir.sql`, más esos CSV. Después de aplicarla, la
   reconciliación (paso 22) ya no se puede volver a ejecutar: busca `events.date`, que ya no existe; se
   detiene con un error sin cambiar nada.
