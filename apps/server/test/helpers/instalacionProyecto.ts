@@ -65,10 +65,15 @@ export const RECONCILIACION = 'packages/db/supabase/migrations/20261202120000_re
 export const REVERSA_RECONCILIACION = 'packages/db/supabase/respaldos/20261202120000_reconciliar_esquema_con_supabase.revertir.sql';
 export const FASE_1 = 'packages/db/supabase/migrations/20261202130000_limpieza_fase1.sql';
 export const REVERSA_FASE_1 = 'packages/db/supabase/respaldos/20261202130000_limpieza_fase1.revertir.sql';
+export const FASE_2 = 'packages/db/supabase/migrations/20261203120000_logistica_solo_en_quote.sql';
+export const REVERSA_FASE_2 = 'packages/db/supabase/respaldos/20261203120000_logistica_solo_en_quote.revertir.sql';
+/** Consulta de solo lectura que cuenta lo que copiaría la Fase 2 (para ejecutarla antes en Supabase). */
+export const VISTA_PREVIA_FASE_2 = 'packages/db/supabase/consultas/20261203120000_logistica_solo_en_quote.vista_previa.sql';
 
 /** La ruta documentada para instalar la base del proyecto desde cero. */
 export function rutaProyectoDesdeCero(): Paso[] {
-    return [SUPABASE, PG_CRON, ...RUTA.map((f) => sinExtensionPgCron(migracion(f))), migracion(RECONCILIACION), migracion(FASE_1)];
+    return [SUPABASE, PG_CRON, ...RUTA.map((f) => sinExtensionPgCron(migracion(f))), migracion(RECONCILIACION), migracion(FASE_1),
+        migracion(FASE_2)];
 }
 
 /** La ruta desde cero hasta la migración `archivo` incluida (su nombre, sin carpeta). */
@@ -148,7 +153,10 @@ export function rutaProyectoSupabaseAntesDeLaFase1(): Paso[] {
     return [SUPABASE, PG_CRON, ...RUTA.map((f) => sinExtensionPgCron(migracion(f))), CAMBIOS_DESDE_EL_PANEL];
 }
 
-/** Una base como la de Supabase hoy: la Fase 1 se aplicó el 2026-12-02 (verificado). */
+/**
+ * Una base como la de Supabase hoy: la Fase 1 se aplicó el 2026-12-02 (verificado). La Fase 2 todavía
+ * no: cuando se aplique, agregarla aquí (y la prueba de la Fase 2 pasará a partir de esta ruta sin ella).
+ */
 export function rutaProyectoSupabaseActual(): Paso[] {
     return [...rutaProyectoSupabaseAntesDeLaFase1(), migracion(FASE_1)];
 }

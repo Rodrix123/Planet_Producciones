@@ -3,8 +3,8 @@
 // Ejecutan los archivos REALES de las migraciones de las dos carpetas (test/helpers/instalacionProyecto.ts)
 // sobre un Postgres embebido (PGlite). Comprueban que una base nueva queda igual a la de Supabase
 // (reproducida a partir de la exportación del 2026-11-30 y de las consultas del 1 y el 2 de diciembre),
-// que la reconciliación no cambia nada en Supabase y que la Fase 1 de la limpieza solo actúa cuando
-// es seguro. No necesitan internet ni credenciales y nunca tocan la base real.
+// que la reconciliación no cambia nada en Supabase y que las Fases 1 y 2 de la reorganización solo
+// actúan cuando es seguro. No necesitan internet ni credenciales y nunca tocan la base real.
 //
 // Ejecutar:  npm run test --workspace apps/server
 
@@ -14,10 +14,13 @@ import { PGlite } from '@electric-sql/pglite';
 import { aplicar, migracion, type Paso } from './helpers/instalacionPersonal';
 import {
     FASE_1,
+    FASE_2,
     RECONCILIACION,
     REVERSA_FASE_1,
+    REVERSA_FASE_2,
     REVERSA_RECONCILIACION,
     SOLO_PRODUCCION,
+    VISTA_PREVIA_FASE_2,
     esquemaDe,
     rutaProyectoDesdeCero,
     rutaProyectoHasta,
@@ -26,6 +29,7 @@ import {
 } from './helpers/instalacionProyecto';
 
 const HASTA_LA_RECONCILIACION = () => rutaProyectoHasta('20261202120000_reconciliar_esquema_con_supabase.sql');
+const HASTA_LA_FASE_1 = () => rutaProyectoHasta('20261202130000_limpieza_fase1.sql');
 
 /** Las 10 tablas y la vista que elimina la Fase 1 (D3). */
 const ELIMINADAS = ['components', 'inventory_components', 'unavailability_inventory', 'vehicles', 'package', 'package_items',
@@ -47,6 +51,15 @@ const cuantasExisten = (pg: PGlite, nombres: string[]) =>
     valor<number>(pg, `select count(*)::int from information_schema.tables
                        where table_schema = 'public' and table_name in (${nombres.map((n) => `'${n}'`).join(', ')})`);
 
+/** Las 9 columnas de logística que events repetía de quote (H2) y que la Fase 2 deja solo en quote. */
+const LOGISTICA = ['client_id', 'event_type', 'venue_id', 'transportation_id', 'date', 'hour', 'address',
+    'venue_nombre_manual', 'venue_direccion_manual'];
+
+const columnasDeLogistica = (pg: PGlite, tabla: 'events' | 'quote') =>
+    valor<number>(pg, `select count(*)::int from information_schema.columns
+                       where table_schema = 'public' and table_name = '${tabla}'
+                         and column_name in (${LOGISTICA.map((c) => `'${c}'`).join(', ')})`);
+
 /** La Fase 1, con la confirmación de que components e inventory_components ya se archivaron en CSV. */
 const FASE_1_CONFIRMADA: Paso = {
     nombre: 'Fase 1 con el archivo confirmado',
@@ -63,15 +76,16 @@ describe('Instalación de la base completa del proyecto', () => {
                                       where table_schema = 'public' and table_name = 'quote' and column_name = 'address'`), 1);
         assert.equal(await valor(pg, `select count(*)::int from information_schema.columns
                                       where table_schema = 'public' and table_name = 'inventory_variants' and column_name like 'price%'`), 0);
-        assert.equal(await valor(pg, `select is_nullable from information_schema.columns
-                                      where table_schema = 'public' and table_name = 'events' and column_name = 'date'`), 'YES');
+        // La logística del evento vive solo en la cotización (Fase 2).
+        assert.equal(await columnasDeLogistica(pg, 'events'), 0);
+        assert.equal(await columnasDeLogistica(pg, 'quote'), 9);
         // La tarea de borrado de eventos vencidos queda programada, como en Supabase (H4, decisión D4).
         assert.equal(await valor(pg, `select count(*)::int from cron.job where command ilike '%event_quote_verification%'`), 1);
     });
 
-    it('una base nueva queda igual a la de Supabase de hoy, que ya tiene la Fase 1', async () => {
+    it('una base nueva queda igual a la de Supabase de hoy (con la Fase 1) después de aplicarle la Fase 2', async () => {
         const nueva = await esquemaDe(await base(rutaProyectoDesdeCero()));
-        const supabase = await esquemaDe(await base(rutaProyectoSupabaseActual()));
+        const supabase = await esquemaDe(await base([...rutaProyectoSupabaseActual(), migracion(FASE_2)]));
 
         assert.deepEqual(nueva, supabase);
     });
@@ -86,7 +100,8 @@ describe('Instalación de la base completa del proyecto', () => {
     });
 
     it('la reconciliación se puede ejecutar dos veces', async () => {
-        const pg = await base(rutaProyectoDesdeCero());
+        // Hasta la Fase 1: desde la Fase 2, events ya no tiene la fecha que la reconciliación vuelve opcional.
+        const pg = await base(HASTA_LA_FASE_1());
         const antes = await esquemaDe(pg);
 
         await aplicar(pg, [migracion(RECONCILIACION)]);
@@ -196,5 +211,191 @@ describe('Fase 1 de la limpieza (20261202130000)', () => {
         await aplicar(pg, [migracion(FASE_1), migracion(REVERSA_FASE_1)]);
 
         assert.deepEqual(await esquemaDe(pg), antes);
+    });
+});
+
+/** La Fase 2, con la confirmación de que events ya se archivó en CSV. */
+const FASE_2_CONFIRMADA: Paso = {
+    nombre: 'Fase 2 con el archivo confirmado',
+    sql: `select set_config('planet.eventos_archivados', 'si', false);\n${migracion(FASE_2).sql}`
+};
+
+/**
+ * Eventos como los de Supabase antes de la Fase 2: una fecha distinta en el evento, la hora 00:00 de
+ * relleno, un evento con datos propios distintos, una sede «Otro» escrita en el evento (el caso de H2) y
+ * un evento antiguo sin logística propia.
+ */
+const EVENTOS_ANTES_DE_LA_FASE_2 = `
+    insert into public.users (id, email, name) values (901, 'ana@correo.co', 'Ana'), (902, 'beto@correo.co', 'Beto');
+    insert into public.venue (id, name) values (901, 'Club Campestre');
+    insert into public.transportation (id, city, price) values (901, 'Medellín', 450000), (902, 'Rionegro', 300000);
+    insert into public.quote (id, client_id, date, hour, event_type, venue_id, transportation_id) values
+        (1, 901, '2026-12-10', null,    'Grado',  901,  901),
+        (2, 901, '2027-01-15', '15:00', 'Grado',  null, 901),
+        (3, 901, '2027-02-01', null,    'Grado',  901,  null),
+        (4, 901, '2027-03-01', '10:00', 'Fiesta', 901,  901),
+        (5, 902, '2027-04-01', null,    'Grado',  null, null);
+    insert into public.events (id, quote_id, client_id, date, hour, event_type, venue_id, transportation_id,
+                               address, venue_nombre_manual, venue_direccion_manual) values
+        (1, 1, 901,  '2026-12-24', '00:00', 'Grado', 901,  901,  null,              null,              null),
+        (2, 2, 902,  '2027-01-15', '18:00', 'Boda',  null, 902,  'Calle 10 # 5-20', null,              null),
+        (3, 3, null, '2027-02-01', '00:00', null,    null, null, null,              'Finca La Prueba', 'Vereda El Rosario'),
+        (4, 4, null, null,         '00:00', '',      null, null, null,              null,              null);`;
+
+interface CotizacionFila {
+    id: number;
+    date: string | null;
+    hour: string | null;
+    event_type: string | null;
+    client_id: number | null;
+    transportation_id: number | null;
+    venue_id: number | null;
+    venue_nombre_manual: string | null;
+    venue_direccion_manual: string | null;
+    address: string | null;
+}
+
+async function cotizaciones(pg: PGlite): Promise<CotizacionFila[]> {
+    return (await pg.query<CotizacionFila>(`
+        select id::int, date::text, hour::text, event_type, client_id::int, transportation_id::int, venue_id::int,
+               venue_nombre_manual, venue_direccion_manual, address
+        from public.quote order by id`)).rows;
+}
+
+describe('Fase 2: la logística del evento vive solo en quote (20261203120000)', () => {
+    it('copia a la cotización lo que el evento tenía distinto (gana el evento, D5) y elimina las 9 columnas de events', async () => {
+        const pg = await base(rutaProyectoSupabaseActual());
+        await pg.exec(EVENTOS_ANTES_DE_LA_FASE_2);
+        const antes = await cotizaciones(pg);
+
+        await aplicar(pg, [FASE_2_CONFIRMADA]);
+
+        const [q1, q2, q3, q4, q5] = await cotizaciones(pg);
+        assert.deepEqual(q1, { ...antes[0], date: '2026-12-24' }); // la hora 00:00 era relleno: no se copia
+        assert.deepEqual(q2, { ...antes[1], hour: '18:00:00', event_type: 'Boda', client_id: 902, transportation_id: 902, address: 'Calle 10 # 5-20' });
+        // El lugar pasa como bloque: la sede «Otro» del evento reemplaza al Club Campestre de la cotización.
+        assert.deepEqual(q3, { ...antes[2], venue_id: null, venue_nombre_manual: 'Finca La Prueba', venue_direccion_manual: 'Vereda El Rosario' });
+        // Un evento sin datos propios no cambia nada; tampoco una cotización sin evento.
+        assert.deepEqual(q4, antes[3]);
+        assert.deepEqual(q5, antes[4]);
+
+        assert.equal(await columnasDeLogistica(pg, 'events'), 0);
+        assert.equal(await valor(pg, `select count(*)::int from public.events`), 4);
+    });
+
+    it('la vista previa cuenta exactamente lo que la migración copia', async () => {
+        const pg = await base(rutaProyectoSupabaseActual());
+        await pg.exec(EVENTOS_ANTES_DE_LA_FASE_2);
+        const vista = (await pg.query<Record<string, number>>(migracion(VISTA_PREVIA_FASE_2).sql)).rows[0];
+        const antes = await cotizaciones(pg);
+
+        await aplicar(pg, [FASE_2_CONFIRMADA]);
+
+        const despues = await cotizaciones(pg);
+        const cambiaron = (...columnas: (keyof CotizacionFila)[]) =>
+            despues.filter((q, i) => columnas.some((c) => q[c] !== antes[i][c])).length;
+        assert.deepEqual(
+            Object.fromEntries(Object.entries(vista).map(([k, v]) => [k, Number(v)])),
+            {
+                eventos: 4,
+                eventos_con_datos: 4,
+                fecha: cambiaron('date'),
+                hora: cambiaron('hour'),
+                horas_de_relleno: 3,
+                tipo: cambiaron('event_type'),
+                cliente: cambiaron('client_id'),
+                transporte: cambiaron('transportation_id'),
+                lugar: cambiaron('venue_id', 'venue_nombre_manual', 'venue_direccion_manual'),
+                direccion: cambiaron('address'),
+                eventos_sin_fecha: 0
+            }
+        );
+        assert.deepEqual([cambiaron('date'), cambiaron('hour'), cambiaron('venue_id', 'venue_nombre_manual', 'venue_direccion_manual')], [1, 1, 1]);
+    });
+
+    it('si events tiene datos, se detiene sin cambiar nada hasta que se confirme su archivo en CSV', async () => {
+        const pg = await base(rutaProyectoSupabaseActual());
+        await pg.exec(EVENTOS_ANTES_DE_LA_FASE_2);
+        const esquema = await esquemaDe(pg);
+        const datos = await cotizaciones(pg);
+
+        await assert.rejects(aplicar(pg, [migracion(FASE_2)]), /4 eventos tienen fecha, hora o lugar propios\. Exporta events a CSV/);
+
+        assert.deepEqual(await esquemaDe(pg), esquema);
+        assert.deepEqual(await cotizaciones(pg), datos);
+    });
+
+    it('se detiene sin cambiar nada si events tiene solo algunas de las 9 columnas', async () => {
+        const pg = await base(rutaProyectoSupabaseActual());
+        await pg.exec(`alter table public.events drop column address`);
+        const esquema = await esquemaDe(pg);
+
+        await assert.rejects(aplicar(pg, [FASE_2_CONFIRMADA]), /events tiene 8 de las 9 columnas/);
+
+        assert.deepEqual(await esquemaDe(pg), esquema);
+    });
+
+    it('se puede ejecutar dos veces', async () => {
+        const pg = await base(rutaProyectoDesdeCero()); // ya la incluye
+        const antes = await esquemaDe(pg);
+
+        await aplicar(pg, [migracion(FASE_2)]);
+
+        assert.deepEqual(await esquemaDe(pg), antes);
+    });
+
+    it('la reversa deja la base de Supabase como estaba antes de la Fase 2 y llena las columnas desde la cotización', async () => {
+        const pg = await base(rutaProyectoSupabaseActual());
+        await pg.exec(EVENTOS_ANTES_DE_LA_FASE_2);
+        const antes = await esquemaDe(pg);
+
+        await aplicar(pg, [FASE_2_CONFIRMADA, migracion(REVERSA_FASE_2)]);
+
+        assert.deepEqual(await esquemaDe(pg), antes);
+        const eventos = (await pg.query<{ id: number; date: string; venue_nombre_manual: string | null; hour: string | null }>(
+            `select id::int, date::text, venue_nombre_manual, hour::text from public.events order by id`)).rows;
+        assert.deepEqual(eventos.map((e) => [e.id, e.date, e.venue_nombre_manual, e.hour]), [
+            [1, '2026-12-24', null, null],
+            [2, '2027-01-15', null, '18:00:00'],
+            [3, '2027-02-01', 'Finca La Prueba', null],
+            [4, '2027-03-01', null, '10:00:00']
+        ]);
+    });
+
+    it('la tarea diaria day_verification borra los mismos eventos que antes, ahora con la fecha de la cotización (D4)', async () => {
+        // Con 365 días: se borran los vencidos sin confirmar o sin pagar completos; se quedan el vencido
+        // pagado, el pasado dentro del plazo y el futuro. El 16 tiene en la cotización otra fecha:
+        // antes valía la del evento, y la Fase 2 la copia a la cotización (D5).
+        const eventos = `
+            insert into public.config (key, value) values ('fecha_maxima_separacion_evento', '365');
+            insert into public.quote (id, total, date) values
+                (11, 1000, current_date - 400), (12, 1000, current_date - 400), (13, 1000, current_date - 400),
+                (14, 1000, current_date - 100), (15, 1000, current_date + 30), (16, 1000, current_date - 10);
+            insert into public.events (id, quote_id, confirmed, total_paid, date) values
+                (11, 11, false, 0, current_date - 400), (12, 12, true, 500, current_date - 400),
+                (13, 13, true, 1000, current_date - 400), (14, 14, false, 0, current_date - 100),
+                (15, 15, false, 0, current_date + 30), (16, 16, false, 0, current_date - 400);`;
+        const quedan = async (conFase2: boolean) => {
+            const pg = await base(rutaProyectoSupabaseActual());
+            await pg.exec(eventos);
+            if (conFase2) await aplicar(pg, [FASE_2_CONFIRMADA]);
+            await pg.exec(`select public.event_quote_verification()`);
+            return (await pg.query<{ id: number }>(`select id::int from public.events order by id`)).rows.map((r) => r.id);
+        };
+
+        assert.deepEqual(await quedan(false), [13, 14, 15]);
+        assert.deepEqual(await quedan(true), [13, 14, 15]);
+    });
+
+    it('la regla de fecha máxima lee la fecha de la cotización, con el mismo mensaje', async () => {
+        const pg = await base(rutaProyectoDesdeCero());
+        await pg.exec(`
+            insert into public.config (key, value) values ('fecha_maxima_separacion_evento', '365');
+            insert into public.quote (id, date) values (21, current_date + 400), (22, current_date + 300);`);
+
+        await assert.rejects(pg.exec(`insert into public.events (quote_id) values (21)`),
+            /La fecha del evento no puede ser mayor a 365 días a partir de hoy/);
+        await pg.exec(`insert into public.events (quote_id) values (22)`);
+        assert.equal(await valor(pg, `select count(*)::int from public.events`), 1);
     });
 });
