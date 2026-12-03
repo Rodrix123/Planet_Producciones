@@ -5,9 +5,10 @@
 -- tiene cada cotización. Devuelve max_date_validation y event_quote_verification a su texto original
 -- (copiado sin cambios de 20260930140400_updated_at_triggers.sql), que lee events.date.
 --
--- Lo que la Fase 2 reemplazó en quote (las fechas y demás datos en los que el evento ganaba) y las
--- horas 00:00 de relleno se recuperan del CSV de events que se exportó antes de aplicarla. Para usarla
--- hace falta el código anterior a la Fase 2, que lee estas columnas.
+-- Lo que la Fase 2 reemplazó en quote (las fechas y demás datos en los que el evento ganaba) se
+-- recupera del CSV de quote, y las horas 00:00 de relleno, del CSV de events; los dos se exportaron
+-- antes de aplicarla. Si en Supabase el texto de las dos funciones no era este, se usa el que se
+-- guardó entonces. Para usarla hace falta el código anterior a la Fase 2, que lee estas columnas.
 
 begin;
 

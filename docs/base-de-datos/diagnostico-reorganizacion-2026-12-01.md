@@ -497,7 +497,7 @@ Antes de cambiar nada comprueba que las 8 tablas sin datos sigan vacías, que la
 2. **Reescribir** `max_date_validation` y `event_quote_verification()` para que lean `quote.date`, con los mismos días (`fecha_maxima_separacion_evento`) y las mismas condiciones. La tarea programada no cambia.
 3. **Eliminar** de `events` las 9 columnas (`client_id`, `event_type`, `venue_id`, `transportation_id`, `date`, `hour`, `address`, `venue_nombre_manual`, `venue_direccion_manual`), sin `CASCADE`.
 
-Antes de cambiar nada comprueba que `quote` tenga las 9 columnas y, si `events` tiene datos en ellas, exige confirmar su archivo en CSV (línea `set_config` del inicio, como la Fase 1). Se puede repetir. La vista previa `packages/db/supabase/consultas/20261203120000_logistica_solo_en_quote.vista_previa.sql` (solo lectura) cuenta qué copiaría, con las mismas condiciones.
+Antes de cambiar nada comprueba que `quote` tenga las 9 columnas y, si `events` tiene datos en ellas, exige confirmar el archivo en CSV de `events` y `quote` (línea `set_config` del inicio, como la Fase 1). Se puede repetir. La vista previa `packages/db/supabase/consultas/20261203120000_logistica_solo_en_quote.vista_previa.sql` (solo lectura) cuenta qué copiaría, con las mismas condiciones.
 
 **Código:** `cotizaciones.routes.ts` (consulta base, `PUT /:id/datos` siempre en `quote`, `POST /:id/finalizar` crea el evento sin copiar nada y sin la hora `00:00`), `consultaClientes.ts`, `logistica.routes.ts`, `contratos.routes.ts`, `asignaciones/servicio.ts` y `packages/db/src/eventos.ts`. Una sola regla para el lugar y la dirección (`apps/server/src/lugarEvento.ts`) sustituye las 5 anteriores; `eventos.ts`, que lee por la API de Supabase, aplica la misma regla. `events` conserva `hora_fin`, los horarios por actividad, la confirmación, los pagos y el contrato.
 
@@ -512,11 +512,11 @@ Antes de cambiar nada comprueba que `quote` tenga las 9 columnas y, si `events` 
 **Cómo aplicarla (con autorización y avisando al equipo):**
 1. Publicar el código de esta fase. Funciona con la base actual, que ya tiene opcionales `events.date` y `events.hour`; mientras tanto, la regla de fecha máxima de la base no revisa los eventos que crea «finalizar» (el formulario de nuevo evento la revisa en el código).
 2. Ejecutar la vista previa y revisar sus cifras.
-3. Exportar `events` a CSV, quitar los guiones de la línea `set_config`, ejecutar la migración y las verificaciones del final.
+3. Exportar `events` y `quote` a CSV y guardar el texto actual de las dos funciones (consulta en el paso 2 del archivo), quitar los guiones de la línea `set_config`, ejecutar la migración y las verificaciones del final.
 
 El orden importa: la versión publicada antes de esta fase lee las columnas de `events` y deja de funcionar en cuanto se eliminan. Las ramas de los compañeros que las usen también deben actualizarse. **Efecto en seguridad:** desaparecen las copias de `address` y `venue_direccion_manual` en `events`, que no están cifradas.
 
-**Reversa:** `respaldos/20261203120000_logistica_solo_en_quote.revertir.sql` recrea las columnas como estaban, las llena desde `quote` y devuelve las dos funciones a su texto original; lo que la copia reemplazó en `quote`, desde el CSV. Solo sirve junto con el código anterior a esta fase.
+**Reversa:** `respaldos/20261203120000_logistica_solo_en_quote.revertir.sql` recrea las columnas como estaban, las llena desde `quote` y devuelve las dos funciones a su texto original; lo que la copia reemplazó en `quote`, desde el CSV de `quote`, y las horas de relleno, desde el de `events`. Solo sirve junto con el código anterior a esta fase.
 
 ### Fase 3 · Precio guardado por línea (H3)
 

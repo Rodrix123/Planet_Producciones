@@ -93,9 +93,9 @@ justo antes de ella, con los cambios que ya se habían hecho desde el panel.
   `quote` y elimina 9 columnas de `events`. El orden importa: primero se publica el código que ya no
   usa esas columnas (funciona con la base actual) y después se aplica la migración, porque la versión
   anterior del servidor deja de funcionar sin ellas. Antes de aplicarla: ejecutar
-  `consultas/20261203120000_logistica_solo_en_quote.vista_previa.sql`, exportar `events` a CSV y quitar
+  `consultas/20261203120000_logistica_solo_en_quote.vista_previa.sql`, exportar `events` y `quote` a CSV y quitar
   los guiones de su línea `set_config`. Su reversa es
-  `respaldos/20261203120000_logistica_solo_en_quote.revertir.sql`, más ese CSV. Después de aplicarla, la
+  `respaldos/20261203120000_logistica_solo_en_quote.revertir.sql`, más esos CSV. Después de aplicarla, la
   reconciliación (paso 22) ya no se puede volver a ejecutar: busca `events.date`, que ya no existe; se
   detiene con un error sin cambiar nada.
 - **Historial de la CLI:** Supabase solo tiene registradas las 6 primeras migraciones de

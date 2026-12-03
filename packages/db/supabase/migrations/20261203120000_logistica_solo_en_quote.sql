@@ -21,9 +21,9 @@
 --      de la dirección del evento, que no estaban cifradas.
 --
 -- Todo va en un solo bloque. Antes de cambiar nada comprueba que quote tenga las 9 columnas y, si
--- events tiene datos en ellas, que se haya confirmado su archivo en CSV. Si algo no se cumple, se
--- detiene con un error y no cambia nada. Se puede ejecutar más de una vez: si las columnas ya no
--- existen, solo vuelve a escribir las dos funciones.
+-- events tiene datos en ellas, que se haya confirmado el archivo de events y quote en CSV. Si algo no
+-- se cumple, se detiene con un error y no cambia nada. Se puede ejecutar más de una vez: si las
+-- columnas ya no existen, solo vuelve a escribir las dos funciones.
 --
 -- El código que lee estas columnas de events deja de funcionar al aplicarla: la versión del servidor
 -- que lee solo quote tiene que estar publicada antes (o justo después) de aplicarla.
@@ -31,13 +31,18 @@
 -- Cómo aplicarla en Supabase (con autorización y avisando al equipo, porque la base es compartida):
 --   1. Ejecuta la vista previa (consultas/20261203120000_logistica_solo_en_quote.vista_previa.sql) y
 --      revisa cuántos datos copiaría.
---   2. Exporta a CSV la tabla events (Table Editor > events > Export to CSV) y guarda el archivo fuera
---      del repositorio.
---   3. Quita los dos guiones de la línea «select set_config(...)» de abajo: confirma ese archivo.
+--   2. Exporta a CSV las tablas events y quote (Table Editor > la tabla > Export to CSV) y guarda los
+--      archivos fuera del repositorio. El de quote conserva los valores que la copia reemplaza (punto
+--      1 de arriba); el de events, las horas 00:00 de relleno, que no se copian. Guarda también el
+--      texto actual de las dos funciones que se reescriben (2 filas):
+--        select proname, pg_get_functiondef(oid) from pg_proc
+--         where pronamespace = 'public'::regnamespace
+--           and proname in ('max_date_validation', 'event_quote_verification');
+--   3. Quita los dos guiones de la línea «select set_config(...)» de abajo: confirma esos archivos.
 --   4. Pega el archivo completo en el SQL Editor y ejecútalo.
 --   5. Ejecuta las consultas de verificación del final.
 -- Para volver atrás: respaldos/20261203120000_logistica_solo_en_quote.revertir.sql (recrea las columnas
--- y las llena desde quote); los valores que la copia reemplazó en quote, desde el CSV.
+-- y las llena desde quote); los valores que la copia reemplazó en quote, desde el CSV de quote.
 
 -- select set_config('planet.eventos_archivados', 'si', false);
 
@@ -73,7 +78,7 @@ begin
          where num_nonnulls(client_id, event_type, venue_id, transportation_id, date, hour,
                             address, venue_nombre_manual, venue_direccion_manual) > 0;
         if con_datos > 0 and coalesce(current_setting('planet.eventos_archivados', true), '') <> 'si' then
-            raise exception 'Fase 2: % eventos tienen fecha, hora o lugar propios. Exporta events a CSV y confirma el archivo (línea set_config del inicio). No se cambió nada.', con_datos;
+            raise exception 'Fase 2: % eventos tienen fecha, hora o lugar propios. Exporta events y quote a CSV y confirma el archivo (línea set_config del inicio). No se cambió nada.', con_datos;
         end if;
 
         -- --------------------------------------------------------------------

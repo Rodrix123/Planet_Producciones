@@ -214,7 +214,7 @@ describe('Fase 1 de la limpieza (20261202130000)', () => {
     });
 });
 
-/** La Fase 2, con la confirmación de que events ya se archivó en CSV. */
+/** La Fase 2, con la confirmación de que events y quote ya se archivaron en CSV. */
 const FASE_2_CONFIRMADA: Paso = {
     nombre: 'Fase 2 con el archivo confirmado',
     sql: `select set_config('planet.eventos_archivados', 'si', false);\n${migracion(FASE_2).sql}`
@@ -319,7 +319,7 @@ describe('Fase 2: la logística del evento vive solo en quote (20261203120000)',
         const esquema = await esquemaDe(pg);
         const datos = await cotizaciones(pg);
 
-        await assert.rejects(aplicar(pg, [migracion(FASE_2)]), /4 eventos tienen fecha, hora o lugar propios\. Exporta events a CSV/);
+        await assert.rejects(aplicar(pg, [migracion(FASE_2)]), /4 eventos tienen fecha, hora o lugar propios\. Exporta events y quote a CSV/);
 
         assert.deepEqual(await esquemaDe(pg), esquema);
         assert.deepEqual(await cotizaciones(pg), datos);
