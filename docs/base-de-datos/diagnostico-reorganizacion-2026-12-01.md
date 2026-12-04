@@ -1,14 +1,15 @@
 # Base de datos de Planet Producciones: diagnóstico actualizado y plan de reorganización
 
-**Fecha:** 1 de diciembre de 2026; actualizado el 2 de diciembre con las consultas del Anexo A2, las decisiones D9 y D2, el cierre de la Fase 0 y las decisiones D3, D4, D8 y D11 y la aplicación de la Fase 1 en Supabase; el 3 de diciembre, con la Fase 2 preparada y aplicada en Supabase · **Rama:** `feature/auditoria-base-datos` (igual a `main` en `24421a8`, después de la fusión del PR #43)
+**Fecha:** 1 de diciembre de 2026; actualizado el 2 de diciembre con las consultas del Anexo A2, las decisiones D9 y D2, el cierre de la Fase 0 y las decisiones D3, D4, D8 y D11 y la aplicación de la Fase 1 en Supabase; el 3 de diciembre, con la Fase 2 preparada y aplicada en Supabase y la Fase 3 preparada y aplicada en Supabase, con la decisión D6 revisada · **Rama:** `feature/auditoria-base-datos` (igual a `main` en `24421a8`, después de la fusión del PR #43)
 **Historia de usuario:** «Organización y reducción de redundancias de la base de datos» (responsabilidad individual).
 **Reemplaza a:** la versión de la mañana del 1-dic y el informe «Base de datos de Planet Producciones: diagnóstico y propuesta de reorganización» (28-nov-2026).
 
-> **Cómo se trabajó con la base real.** Nunca se consultó directamente: las cifras de la base son conteos que midió el usuario con consultas de solo lectura, y las migraciones las aplicó él en el SQL Editor (la Fase 1 el 2-dic y la Fase 2 el 3-dic). Cada fase de implementación requiere tu aprobación (CLAUDE.md lo exige para crear o modificar tablas e insertar datos).
+> **Cómo se trabajó con la base real.** Nunca se consultó directamente: las cifras de la base son conteos que midió el usuario con consultas de solo lectura, y las migraciones las aplicó él en el SQL Editor (la Fase 1 el 2-dic, y las Fases 2 y 3 el 3-dic). Cada fase de implementación requiere tu aprobación (CLAUDE.md lo exige para crear o modificar tablas e insertar datos).
 
 ## Resumen
 
 **Lo prioritario:**
+- **Fase 3 aplicada en Supabase el 3-dic.** Cada cotización guarda lo que cobra por cada parte: `quote_items.precio`, `quote.transporte_precio` y `quote.ajuste_total`, la parte del total que sus partes no explican. Desde ahí el total es la suma de lo guardado y lo mantiene la base. Corrige H3 y H10: sus regresiones ya pasan. D6 cambió el 3-dic: si cambia un precio del catálogo o de un transporte, cambia en todas las cotizaciones salvo las que están en firme (contrato enviado, evento definitivo, algún pago o canceladas). El cambio queda en el historial, con un aviso en el detalle y una marca en la lista hasta que la administradora lo da por visto. La migración `20261203160000_precio_guardado_por_linea.sql` no cambió ningún total, y las cinco verificaciones dieron lo esperado [U]. **Falta publicar el código** (rama local `feature/bd-fase3-precios`, que incluye el de la Fase 2): el código anterior cuenta dos veces un cambio de transporte y deja descuadrado el total de «Nuevo evento».
 - **Fase 2 aplicada en Supabase el 3-dic.** La logística del evento (fecha, hora, tipo, lugar, cliente y transporte) vive solo en `quote`: el servidor ya no lee ni escribe esas columnas de `events`, y la migración `20261203120000_logistica_solo_en_quote.sql` copia a `quote` lo que el evento tenía distinto (D5), hace que la tarea `day_verification` y la regla de fecha máxima lean la fecha de la cotización con la misma regla (D4) y elimina las 9 columnas de `events`. Corrige H2: su prueba de regresión ya pasa. Decidido el 3-dic: todo en una sola migración. Antes se exportaron a CSV `events` y `quote` y se comprobó que nada más en la base usaba esas columnas; las cuatro verificaciones dieron lo esperado [U]. **Falta fusionar y publicar el código:** la versión en línea todavía lee las columnas eliminadas (sección 9, Fase 2).
 - **Resuelto el 2-dic: la versión de migración duplicada (N1).** La migración de horarios pasó de `20261130120000` a `20261130110000`, así que ya no coincide con `20261130120000_rls_en_config.sql` (D9).
 - **Fase 1 aplicada en Supabase el 2-dic.** La migración `20261202130000_limpieza_fase1.sql` eliminó las 10 tablas sin uso y la vista (D3), retiró las tres columnas vacías de `profiles` (D8) y agregó las restricciones que el código da por hechas. Antes se exportaron a CSV `components` e `inventory_components`. Las tres verificaciones dieron lo esperado [U]. La base pasó de 32 a 22 tablas. El trigger roto de `quote_items` (H10) pasó a la Fase 3, y la tarea de borrado se mantiene (D4).
@@ -143,7 +144,7 @@ Se reprodujeron el 1-dic, sobre `8af5634`, con el servidor real sobre PGlite y e
 
 ### 1.6 Pruebas y esquemas de prueba
 
-- **Resultados vigentes** [C] (3-dic): servidor 509 pruebas, 506 que pasan y 3 pendientes (las regresiones de H3 y H10, de la Fase 3), y web 143/143. Todas corren sobre una base que ya incluye las Fases 1 y 2, y la simulación de Supabase también las incluye, como está la base real desde el 3-dic.
+- **Resultados vigentes** [C] (3-dic, con la Fase 3): servidor 519/519, sin pendientes (las regresiones de H3 y H10 ya pasan), y web 143/143. Las pruebas de la API corren sobre una base instalada desde cero, que ya incluye las Fases 1, 2 y 3. La simulación de Supabase incluye las tres fases, como está la base real desde el 3-dic.
 - **Una sola base de pruebas** [C], desde el 2-dic. Todas las pruebas del servidor instalan la base con las migraciones reales (`helpers/instalacionProyecto.ts`): el arnés `helpers/servidor.ts`, consulta, asignaciones, horarios y el modelo de convocatorias. Las que prueban una migración concreta parten de la base como estaba antes de ella, con los cambios que ya se habían hecho desde el panel (`rutaProyectoAntesDe`). Se eliminaron los 4 esquemas escritos a mano (`esquema_cotizaciones.sql`, `esquema_asignacion.sql`, `esquema_base.sql` y `esquema_consulta.sql`, 597 líneas). Solo queda `fixtures/0010_version_anterior.sql`, que es la primera versión real de la 0010.
 - **Lo que los esquemas escritos a mano ocultaban** [P]: claves foráneas a `profiles` y a `auth.users`, las reglas de la 0010 sobre convocatorias y envíos, que `quote_historial.id` es un UUID y que los roles del panel son datos. Las pruebas se ajustaron en su preparación, sin cambiar ninguna aserción.
 - **Lógica de producción ahora probada** [C]: `update_initial_payment`, `max_date_validation`, `event_quote_verification`, `update_total_quote` y `set_updated_at_event_quote` corren en todas las pruebas, porque vienen de las migraciones reales. Por eso H10 ya se detecta (sección 1.5).
@@ -156,14 +157,14 @@ Se reprodujeron el 1-dic, sobre `8af5634`, con el servidor real sobre PGlite y e
 |---|---|---|---|
 | **H1** | El repositorio no reproduce la base real | **Corregido en lo esencial (D2)** | **Corregido el 2-dic:** todo el proyecto se instala desde cero con las migraciones reales de las dos carpetas, en el orden en que se crearon, y queda igual a Supabase en columnas, restricciones, índices, triggers, funciones, políticas y RLS, comparado con la exportación [P]. Lo cierra `20261202120000_reconciliar_esquema_con_supabase.sql`: crea `"PriceVariants"` y `quote.address`, deja opcionales `events.date/hour` y `profiles.nombre`, quita `inventory_variants.price` y quita el `ON DELETE SET NULL` de tres claves de `events`; en Supabase no cambia nada [P]. `esquema.sql`, que no compilaba, pasó a `packages/db/supabase/historico/`. La versión duplicada (N1) también está corregida. **Sigue:** `profiles.key/bank_account/"CC"` solo existen en Supabase (D8); la CLI no puede instalar desde cero (N11); la 0004 no puede aplicarse tras la 0001-0003, por eso la ruta empieza en la 0004 [P]. **Corregido también:** las pruebas ya no usan esquemas escritos a mano |
 | **H2** | `events` repite 9 columnas de `quote` | **Corregido el 3-dic (Fase 2)** | **3-dic:** el servidor lee y escribe la logística solo en `quote`, con una sola regla para el lugar (`apps/server/src/lugarEvento.ts`); la regresión de H2 pasa [P]. La migración `20261203120000` se aplicó en Supabase: `events` ya no tiene las 9 columnas [U]. **Antes (1-dic):** las 9 columnas seguían [E]. 31 lecturas `coalesce(e.x, q.x)` en 5 archivos: `logistica.routes.ts` (13), `cotizaciones.routes.ts` (7), `servicio.ts` (4), `consultaClientes.ts` (4) y `contratos.routes.ts` (3) [C]. Cinco reglas para el lugar: `cotizaciones.routes.ts:52-71`, `consultaClientes.ts:123`, `logistica.routes.ts:36` y `:100`, `servicio.ts:241` y `eventos.ts:187` [C]. El evento nace con hora `00:00:00` (`cotizaciones.routes.ts:644`) [C]. Reproducido [P]. En la base: 2 fechas distintas, 4 horas de relleno y 5 eventos sin sede ni transporte propios; nada más difiere [U] |
-| **H3** | El total no se puede recalcular | **Vigente; concentrado en las cotizaciones sin desglose** | `quote_items` no guarda precio [E]; el trigger `update_total_quote` usa el precio vigente de `"PriceVariants"` [E]; el panel lee precios vigentes (`cotizaciones.routes.ts:170-185`) y el transporte se ajusta con el precio vigente (`:575-583`) [C]. Reproducido en dos variantes [P]. Las 7 cotizaciones con servicios cuadran con los precios vigentes; las 8 que no cuadran están entre las 9 sin servicios (8 de octubre y 1 de noviembre) [U] |
+| **H3** | El total no se puede recalcular | **Corregido en la Fase 3 (aplicada el 3-dic; falta publicar el código).** Antes: vigente y concentrado en las cotizaciones sin desglose | `quote_items` no guarda precio [E]; el trigger `update_total_quote` usa el precio vigente de `"PriceVariants"` [E]; el panel lee precios vigentes (`cotizaciones.routes.ts:170-185`) y el transporte se ajusta con el precio vigente (`:575-583`) [C]. Reproducido en dos variantes [P]. Las 7 cotizaciones con servicios cuadran con los precios vigentes; las 8 que no cuadran están entre las 9 sin servicios (8 de octubre y 1 de noviembre) [U] |
 | **H4** | Cascadas sobre registros históricos | **Activo; se mantiene por decisión D4** | Siguen en `CASCADE` [E]: `transactions.event_id`, `quote_items.variant_id`, `events.quote_id`, `inventory_variants.inventory_id`, `"PriceVariants".id_variant`, `event_staff.event_id/profile_id` y `unavailability_users.id_user`. **La tarea `day_verification` está programada** [U]: borra los eventos cuya fecha pasó hace más de `fecha_maxima_separacion_evento` días y que no están confirmados o no están pagados del todo (`updated_at_triggers.sql:218-241`) [C]. Con 365 días configurados, 4 eventos la cumplirían con el tiempo (1 con pagos y 1 con personal); el primero, el 21-oct-2027 [U]. **Corregido:** `event_staff.convocatoria_id` pasó a `RESTRICT` (0013) [U] |
 | **H5** | 10 tablas sin uso | **Corregido el 2-dic (Fase 1)** | Tenían 0 usos en el código de 59 ramas [C] y 43 de las 98 políticas RLS [E]. 8 estaban vacías; `components` (35) e `inventory_components` (40) eran una copia redundante y se archivaron en CSV antes de eliminarlas. Ya no existen en Supabase, tampoco la vista `events_dispatch` [U] |
 | **H6** | Columnas huérfanas o duplicadas | **Cambió** | **Corregido en la base:** `inventory_variants.price_variants` ya no existe [E], y `AGENTS.md` ya no lo menciona (corregido el 2-dic) [C]. **Corregido el 2-dic (Fase 1):** `profiles.key`, `bank_account` y `"CC"`, vacías y sin uso, se retiraron [U]. **Sigue:** `profiles.correo` copia `auth.users.email`; `packages/db/src/eventos.ts:18` lee el nombre de los metadatos de Auth teniendo `profiles.nombre` [C] |
 | **H7** | Nómina y cuentas unidas por teléfono | **Cambió: ya no bloquea el cifrado** | La unión sigue sin clave foránea, pero ahora se hace en el servidor: `celularDeNomina` y `fichasNomina` (`servicio.ts:271-292`) descifran el teléfono de cada ficha y lo comparan con `auth.users.phone`; lo usan `filasDelEvento` (`:296`) y `listarCandidatos` (`:349`) [C]. Lee toda la nómina en cada consulta. Ningún celular repetido entre empleados activos [U] |
 | **H8** | Restricciones que el código da por hechas | **Corregido en lo esencial (Fase 1)** | **Corregido:** `config` tiene RLS y dos políticas [E]. Desde el 2-dic, `"PriceVariants"` tiene `UNIQUE (id_variant, quantity)` y `CHECK (price >= 0 and quantity >= 1)`, `unavailability_users` tiene `UNIQUE (id_user, date)` y `role` tiene `UNIQUE (name)` [U]. **Sigue:** `"PriceVariants"` con RLS activo y sin políticas (solo la lee el servidor) [E]; `max_date_validation` solo en `INSERT` [E] |
 | **H9** | Ciudad en texto libre | **Vigente** | `apps/web/src/main.ts:160,186` y `apps/web/src/cotizaciones.ts:144,160` emparejan por igualdad de texto [C] |
-| **H10** | Trigger que rompe un `UPDATE` | **Vigente e instalado en producción** | El trigger `set_updated_at` en `quote_items` ejecuta `set_updated_at_event_quote()` [E]. Hoy el código no hace `UPDATE` de líneas [C], así que el fallo está latente. Reproducido [P]. **Se corrige en la Fase 3, no en la 1:** quitar solo este trigger dejaría el total mal, porque `update_total_quote`, en un `UPDATE`, suma la línea nueva completa sin restar la anterior. Pasar de 10 a 12 mesas de $40.000 dejaría $880.000 en vez de $480.000 [P]. Hoy, al fallar, el trigger roto impide esa corrupción |
+| **H10** | Trigger que rompe un `UPDATE` | **Corregido en la Fase 3 (aplicada el 3-dic; falta publicar el código).** Antes: vigente e instalado en producción | El trigger `set_updated_at` en `quote_items` ejecuta `set_updated_at_event_quote()` [E]. Hoy el código no hace `UPDATE` de líneas [C], así que el fallo está latente. Reproducido [P]. **Se corrige en la Fase 3, no en la 1:** quitar solo este trigger dejaría el total mal, porque `update_total_quote`, en un `UPDATE`, suma la línea nueva completa sin restar la anterior. Pasar de 10 a 12 mesas de $40.000 dejaría $880.000 en vez de $480.000 [P]. Hoy, al fallar, el trigger roto impide esa corrupción |
 | **H11** | Nombres inconsistentes | **Vigente** | Sin cambios (`id_variant` / `variant_id`, `creado_en` / `created_at`, `"PriceVariants"`, `profiles.role_id integer` frente a `role.id bigint`) [E] |
 | **H12** | `event_staff` mezcla asignación y convocatoria | **Cambió** | Convocatoria en `RESTRICT` (0013) y políticas mínimas (0014) [U]; 0 convocatorias [U]. El filtro sigue en 3 sitios: `servicio.ts:327` (`cuentaComoAsignado`) y `:437`, y `eventos.ts:153` [C]. Aceptable mientras siga la decisión D7 |
 
@@ -348,13 +349,15 @@ erDiagram
         bigint venue_id FK "única fuente"
         bigint transportation_id FK "única fuente"
         numeric transporte_precio "NUEVO: precio cobrado"
-        numeric total "recalculable desde la Fase 3"
+        numeric ajuste_total "NUEVO: lo que las partes no explican"
+        timestamptz precio_cambiado_en "NUEVO: cambio de precio sin revisar"
+        numeric total "suma de lo guardado desde la Fase 3"
     }
     quote_items {
         bigint quote_id PK
         bigint variant_id PK
         int quantity
-        numeric precio_unitario "NUEVO: precio cotizado"
+        numeric precio "NUEVO: lo que se cobra por la línea"
     }
     events {
         bigint id PK
@@ -389,7 +392,7 @@ erDiagram
 | `profiles.key`, `bank_account`, `"CC"` | ✅ **Eliminadas** el 2-dic (Fase 1; estaban vacías: sin archivo) | Sin uso y sensibles (H6, D8) | 1 |
 | Mensaje de «Cuentas de acceso» al borrar una cuenta con historial | ✅ **Corregido** el 2-dic: responde 409 y explica por qué, sin llamar a Supabase | Decía «Inténtalo de nuevo» aunque reintentar no servía (N3, D11) | — |
 | 9 columnas de logística de `events` | **Eliminar** de `events` (expandir y contraer) | 3FN; 5 reglas de lugar; casos reproducidos (H2) | 2 |
-| `quote_items.precio_unitario`, `quote.transporte_precio` | **Agregar**, sin recalcular las cotizaciones antiguas | Total recalculable desde ahora (H3) | 3 |
+| `quote_items.precio`, `quote.transporte_precio`, `quote.ajuste_total`, `quote.precio_cambiado_en` | **Agregar**, sin cambiar ningún total (lo que no cuadra queda en el ajuste) | Total recalculable desde ahora (H3) | 3 |
 | `quote_items.variant_id`, `inventory_variants.inventory_id` | **Modificar**: `RESTRICT` | Borrar del catálogo no debe vaciar cotizaciones antiguas (H4) | 3 |
 | `empleados.profile_id` | **Agregar** (opcional) | Evita leer y descifrar toda la nómina para unirla con las cuentas (H7) | 4 (con D10) |
 | `venue.city` → `transportation` | **Modificar** (opcional) | Ciudad en texto libre (H9) | 4 (con HU3) |
@@ -462,7 +465,7 @@ Pausarla no toca ninguna tabla y se revierte con una línea. Requiere autorizaci
    - `docs/base-de-datos/instalacion.md` documenta el orden completo, qué no se ejecuta en una base nueva, el estado de Supabase y cómo añadir una migración.
    - `apps/server/test/instalacion-proyecto.test.ts` (7 pruebas) comprueba que una base nueva queda igual a Supabase, que la reconciliación no cambia nada en Supabase y se puede repetir, y que su reversa solo corre en una base nueva.
 4. ✅ **Esquema de pruebas único, hecho el 2-dic.** Todas las pruebas del servidor usan la ruta de `helpers/instalacionProyecto.ts`, sin cambiar ninguna aserción, y se eliminaron los 4 esquemas escritos a mano (sección 1.6, N2).
-5. ✅ **Pruebas de regresión de los 4 casos, hecho el 2-dic** (`apps/server/test/regresiones-base.test.ts`). Fallaban como en la sección 1.5, así que quedaron pendientes (`todo`) de su fase: H2 de la Fase 2, y las dos de H3 y la de H10 de la Fase 3 (la de H10 exige también que el total quede bien). Al cerrar cada fase hay que quitarle la marca `todo` a su prueba. La de H2 ya no la tiene (3-dic).
+5. ✅ **Pruebas de regresión de los 4 casos, hecho el 2-dic** (`apps/server/test/regresiones-base.test.ts`). Fallaban como en la sección 1.5, así que quedaron pendientes (`todo`) de su fase: H2 de la Fase 2, y las dos de H3 y la de H10 de la Fase 3 (la de H10 exige también que el total quede bien). Al cerrar cada fase hay que quitarle la marca `todo` a su prueba. La de H2 ya no la tiene (3-dic), y las de H3 y H10 tampoco, desde la Fase 3 (3-dic).
 6. ✅ **Documentación, hecho el 2-dic:** `AGENTS.md` ya dice que el precio vive en `"PriceVariants"`. Falta avisar al equipo de seguridad de que el inventario de datos personales no menciona el cifrado; ese documento es suyo.
 
 **Criterio de salida:** ✅ cumplido. Una instalación desde cero de todo el proyecto, sobre la que corren todas las pruebas, y las mediciones.
@@ -527,18 +530,78 @@ El orden importa: la versión publicada antes de esta fase lee las columnas de `
 
 **Reversa:** `respaldos/20261203120000_logistica_solo_en_quote.revertir.sql` recrea las columnas como estaban, las llena desde `quote` y devuelve las dos funciones a su texto original; lo que la copia reemplazó en `quote`, desde el CSV de `quote`, y las horas de relleno, desde el de `events`. Solo sirve junto con el código anterior a esta fase.
 
-### Fase 3 · Precio guardado por línea (H3)
+### Fase 3 · Cada cotización guarda lo que cobra (H3, H10) (aplicada el 3-dic)
 
-La medición mostró que los precios no han cambiado desde que se crearon las cotizaciones con servicios: las 7 cuadran exactamente con los precios vigentes. El problema está en las 9 que no tienen servicios guardados, cuyo total es el único dato. Esta fase debe hacerse antes del primer cambio de precios del catálogo, porque desde ese momento ninguna cotización con servicios podría recalcularse.
+Aplicada el 3-dic en Supabase. Antes:
+- La vista previa dio 18 cotizaciones [U]:
+  - Las 8 con servicios cuadran exactamente con los precios vigentes. Sus 87 líneas tienen precio en el catálogo.
+  - Las 8 que no cuadran son todas sin servicios guardados (7 del 10-oct y 1 del 7-nov). La suma de sus ajustes es $6.152.777.
+  - 3 de ellas tienen ajuste negativo: las 14, 18 y 21, recibidas del 10-oct, cuyo total es menor que el precio de su transporte (−$105.000, −$150.000 y −$700.000).
+  - 7 están en firme.
+- Se guardó el texto de las dos funciones que se reescriben, idéntico al de la reversa [U].
 
-1. Añadir `quote_items.precio_unitario` y `quote.transporte_precio`. Llenarlos con el precio vigente en las 7 cotizaciones con servicios, donde coincide con el cotizado. Las 9 sin servicios conservan su `total` tal como está; se reconocen porque no tienen líneas.
-2. Desde esta fase, toda línea nueva o editada guarda su precio, y el trigger `update_total_quote` y el código (`POST /`, `PUT /:id/items`, `PUT /:id/datos`, `obtenerItems`, `crearEvento`) usan lo guardado.
-3. Hoy, si se agregan servicios a una cotización sin desglose, el trigger los suma a un total que probablemente ya los incluía. La pantalla debe mostrar el total recalculado junto al guardado y pedir confirmación a la administradora (D6).
-4. Revisar a mano la cotización sin servicios de noviembre, la única reciente.
-5. `quote_items.variant_id` e `inventory_variants.inventory_id` → `RESTRICT`.
-6. Corregir juntos el trigger roto de `quote_items` (H10) y el cálculo de `update_total_quote` en las ediciones, que debe restar la línea anterior. La prueba de H10 exige que la edición funcione y que el total quede bien.
+Las cinco verificaciones dieron lo esperado: las 4 columnas nuevas, ninguna cotización descuadrada, 8 con ajuste (las mismas de la vista previa), los 4 triggers y las 2 claves en `RESTRICT` [U].
 
-**Reversa:** restaurar la función anterior de `update_total_quote` y quitar las dos columnas.
+Se aplicó antes de publicar el código, como la Fase 2. Hasta que el código de esta rama llegue a `main` y se despliegue, el código anterior cuenta dos veces un cambio de transporte y «Nuevo evento» deja el total descuadrado. Por eso la Fase 2 ya no puede publicarse sola: la rama `feature/bd-fase3-precios` lleva las dos.
+
+La medición mostró que los precios no han cambiado desde que se crearon las cotizaciones con servicios: las 7 cuadran exactamente con los precios vigentes. El problema está en las 9 que no tienen servicios guardados, cuyo total es el único dato. Esta fase debe aplicarse antes del primer cambio de precios del catálogo.
+
+**Decisiones del 3-dic** (reemplazan la recomendación inicial de D6, «respetar lo cotizado»):
+- Si cambia un precio del catálogo o de un transporte, cambia en todas las cotizaciones **salvo las que están en firme**: contrato enviado, evento definitivo, algún pago registrado o canceladas. Esas conservan el precio con el que se cotizaron.
+- El cambio queda en el historial de la cotización, con el precio anterior y el nuevo de cada línea y el total antes y después. Además, un aviso en el detalle y una marca en la lista se quedan hasta que la administradora pulsa «Entendido». No sale en el PDF al cliente.
+- El transporte sigue la misma regla.
+- Si el total de una cotización no cuadra con sus partes, como en las de octubre sin servicios guardados, al editar sus servicios la pantalla muestra el total guardado y el recalculado, y la administradora elige.
+- Se corrige que «Nuevo evento» guardara el total sin el transporte. Los eventos ya creados conservan su total.
+
+**Migración** `20261203160000_precio_guardado_por_linea.sql`, en un solo bloque:
+1. **Columnas nuevas** (autorizadas el 3-dic): `quote_items.precio` (lo que se cobra por la línea), `quote.transporte_precio`, `quote.ajuste_total` (la parte del total que sus partes no explican; 0 si cuadra) y `quote.precio_cambiado_en` (desde cuándo hay un cambio de precio sin revisar).
+2. **Llenarlas sin cambiar ningún total.** Cada línea toma el precio vigente: el tramo exacto de esa cantidad o, si no hay, el precio por unidad por la cantidad. El transporte toma el suyo, y la diferencia con el total guardado queda en `ajuste_total`. Desde ahí, siempre: total = líneas + transporte + elementos adicionales + ajuste.
+3. **Triggers:**
+   - Cada línea nueva toma el precio del catálogo (`precio_linea`).
+   - `update_total_quote` suma y resta lo guardado, también al cambiar una línea.
+   - `set_updated_at_event_quote` ya no toca `events` (H10).
+   - Cambiar el transporte o el ajuste mueve el total (`cuadrar_total`), y un ajuste negativo nunca deja el total por debajo de 0.
+   - Un cambio en `"PriceVariants"` o en el precio de `transportation` actualiza las cotizaciones que no están en firme y lo anota en su historial.
+4. **Reglas de borrado:** `quote_items.variant_id` e `inventory_variants.inventory_id` pasan a `RESTRICT`, así que ya no se puede borrar del catálogo un servicio que está en una cotización.
+5. El historial admite el tipo `cambio_precio`. Las funciones nuevas no se pueden llamar desde la API de Supabase.
+
+Antes de cambiar nada comprueba que existan las tablas y que la base no tenga solo algunas de las columnas nuevas. Se puede repetir. La vista previa `packages/db/supabase/consultas/20261203160000_precio_guardado_por_linea.vista_previa.sql` (solo lectura) cuenta cuántas cotizaciones cuadran, cuántas quedan con ajuste y cuántas de ellas con ajuste negativo, cuántas están en firme y cuántas líneas no tienen precio en el catálogo. Trae además una consulta de detalle, cotización por cotización.
+
+**Código:**
+- `cotizaciones.routes.ts`:
+  - Lee el precio guardado de cada línea y del transporte.
+  - `PUT /:id/items`: en una cotización en firme, lo que sigue igual conserva su precio. Si el total no cuadra, exige elegir cuál queda (`total: 'guardado' | 'recalculado'`).
+  - `PUT /:id/datos` ya no ajusta el transporte a mano: lo hace la base.
+  - Nuevo `POST /:id/precio-revisado`.
+- `consultaClientes.ts` muestra el transporte cobrado.
+- `crearEvento` (`packages/db/src/eventos.ts`) guarda el total con el transporte y ya no lee precios.
+- En la web:
+  - `shared/cambioPrecio.ts`: la marca, el aviso con «Entendido» y la pregunta del total.
+  - `shared/historialCotizacion.ts`: un solo historial para Cotizaciones y Eventos en proceso.
+
+**Pruebas:**
+- `instalacion-proyecto.test.ts` usa una base como la de Supabase con cotizaciones de cada caso. Comprueba que:
+  - Ningún total cambia al aplicar la migración, y la vista previa cuenta exactamente lo que deja.
+  - Un cambio de precio del catálogo o del transporte solo actualiza las cotizaciones que no están en firme, y queda anotado.
+  - El total es siempre la suma de sus partes, y un ajuste negativo no impide cambiar un precio.
+  - Ya no se puede borrar un servicio usado.
+  - La migración se detiene si la base tiene solo algunas columnas, y se puede repetir.
+  - La reversa deja el esquema como estaba sin cambiar ningún total.
+- `precios-cotizacion.test.ts` prueba la API.
+- Las regresiones de H3 y H10 ya no están pendientes.
+
+**Cómo aplicarla (con autorización y avisando al equipo):**
+1. Ejecutar la vista previa y revisar sus cifras. Con la consulta de detalle, revisar una por una las cotizaciones que quedan con ajuste, empezando por la de noviembre sin servicios, la única reciente.
+2. Guardar el texto actual de `update_total_quote` y `set_updated_at_event_quote` (consulta en el paso 2 del archivo).
+3. Ejecutar la migración y las verificaciones del final, **justo antes de publicar el código de esta fase**. El código de esta fase necesita las columnas nuevas. Con el código anterior, un cambio de transporte se contaría dos veces y «Nuevo evento» dejaría el total descuadrado. El código de esta rama incluye el de la Fase 2, que también falta publicar.
+4. ✅ Agregar la Fase 3 a la simulación de Supabase de las pruebas (`rutaProyectoSupabaseActual()`), hecho el 3-dic.
+
+**Reversa:** `respaldos/20261203160000_precio_guardado_por_linea.revertir.sql`:
+- Quita los triggers, las funciones y las columnas nuevas.
+- Devuelve `update_total_quote` y `set_updated_at_event_quote` a su texto anterior, y las reglas de borrado a `CASCADE`.
+- Convierte las entradas `cambio_precio` del historial en comentarios.
+
+Los totales quedan como estén en ese momento. Solo sirve junto con el código anterior a esta fase.
 
 ### Fase 4 · Opcionales, cada una con su aprobación
 
@@ -569,7 +632,7 @@ La mayor parte del trabajo de seguridad ya está en `main`. Esta tabla resume en
 2. ✅ Fase 0: esquema y pruebas (hecho el 2-dic).
 3. ✅ Fase 1: aplicada en Supabase el 2-dic.
 4. ✅ Fase 2: aplicada en Supabase el 3-dic; falta fusionar y publicar el código.
-5. Fase 3, antes del primer cambio de precios del catálogo.
+5. ✅ Fase 3: aplicada en Supabase el 3-dic; falta publicar el código, junto con el de la Fase 2.
 6. Fase 4, según las decisiones.
 
 El cifrado de los datos existentes lo decide el equipo de seguridad y puede hacerse en cualquier momento, siempre que no coincida con la aplicación de una fase.
@@ -585,7 +648,7 @@ El cifrado de los datos existentes lo decide el equipo de seguridad y puede hace
 | **D3** | Eliminar `components` e `inventory_components` (35 y 40 filas), además de las 8 tablas vacías | ✅ Decidido y aplicado el 2-dic (Fase 1), con archivo CSV previo. La empresa tiene vehículos propios, pero las tablas de vehículos y despachos están vacías, ningún código las usa y no reflejan cómo trabaja: el manejo de vehículos se diseñará con información de la empresa (sección 11) |
 | **D4** | Qué hacer con los eventos vencidos sin pagar | ✅ Decidido el 2-dic: la tarea se mantiene sin cambios. El 3-dic, para la Fase 2: pasa a leer la fecha de la cotización con la misma regla, porque `events.date` desaparece. Riesgo aceptado: desde el 21-oct-2027 borrará eventos vencidos sin pago completo, con sus pagos y su personal. Si se revisa más adelante: no tocar los confirmados con saldo (cuentas por cobrar) y marcar como cancelados los nunca confirmados, lo que exige un cambio de código (`estadoCotizacion.ts`) |
 | **D5** | Cuando `quote` y `events` difieren, qué valor vale | ✅ Gana el del evento, que es el que mostraban las pantallas (Fase 2, 3-dic). La hora `00:00` de relleno no se copia |
-| **D6** | Al editar una cotización: respetar los precios cotizados o actualizarlos al vigente | Respetar lo cotizado; en las 9 sin desglose, mostrar el total recalculado y pedir confirmación |
+| **D6** | Al editar una cotización: respetar los precios cotizados o actualizarlos al vigente | ✅ Decidido el 3-dic, en lugar de la recomendación inicial («respetar lo cotizado»). El precio sigue al catálogo en todas las cotizaciones salvo las que están en firme (contrato enviado, evento definitivo, algún pago o canceladas), y el transporte también. El cambio queda en el historial, con un aviso en el detalle y una marca en la lista hasta que la administradora lo da por visto, y no sale en el PDF. En las que no cuadran, se muestran el total guardado y el recalculado y elige la administradora (Fase 3) |
 | **D7** | WhatsApp: mantener o retirar (`convocatorias`, `mensajes_*`, 7 columnas de `event_staff`) | Mantener mientras siga aplazado; decidir antes de la Fase 4 |
 | **D8** | Retirar `profiles.key/bank_account/"CC"`, coordinado con HS1 | ✅ Aprobado y aplicado el 2-dic (Fase 1); también verificas la seguridad del personal |
 | **D9** | Versión duplicada `20261130120000` | ✅ Aprobada y hecha el 2-dic: la migración de horarios pasó a `20261130110000`, sin tocar el trabajo de seguridad |

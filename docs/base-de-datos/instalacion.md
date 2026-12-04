@@ -51,6 +51,7 @@ Supabase.
    | 22 | `packages/db/supabase/migrations/20261202120000_reconciliar_esquema_con_supabase.sql` |
    | 23 | `packages/db/supabase/migrations/20261202130000_limpieza_fase1.sql` |
    | 24 | `packages/db/supabase/migrations/20261203120000_logistica_solo_en_quote.sql` |
+   | 25 | `packages/db/supabase/migrations/20261203160000_precio_guardado_por_linea.sql` |
 
 3. **No se ejecutan** las tres migraciones de datos de octubre:
    `20261012120000_variantes_sin_cantidades_price_variants.sql`, `20261012130000_cargar_price_variants.sql`
@@ -76,7 +77,7 @@ justo antes de ella, con los cambios que ya se habían hecho desde el panel.
 
 ## Base actual de Supabase
 
-- Tiene aplicadas todas las migraciones de la lista hasta la 21, la 23 y las tres migraciones de datos
+- Tiene aplicadas todas las migraciones de la lista hasta la 21, de la 23 a la 25 y las tres migraciones de datos
   de octubre. La 22 no hace falta allí (ver el punto siguiente).
 - La reconciliación (paso 22) **no cambia nada en Supabase**: cada paso comprueba antes si hace falta.
   Lo prueba `instalacion-proyecto.test.ts` sobre una simulación de la base de Supabase. Aplicarla allí
@@ -98,6 +99,15 @@ justo antes de ella, con los cambios que ya se habían hecho desde el panel.
   `respaldos/20261203120000_logistica_solo_en_quote.revertir.sql`, más esos CSV. Después de aplicarla, la
   reconciliación (paso 22) ya no se puede volver a ejecutar: busca `events.date`, que ya no existe; se
   detiene con un error sin cambiar nada.
+- **La Fase 3 (paso 25) se aplicó el 2026-12-03** y sus cinco verificaciones dieron lo esperado: las 4
+  columnas nuevas, ninguna cotización descuadrada, 8 con ajuste (las mismas de la vista previa), los 4
+  triggers y las 2 claves en `RESTRICT`. Cada cotización guarda lo que cobra por cada parte
+  (`quote_items.precio`, `quote.transporte_precio`, `quote.ajuste_total`) y la base mantiene el total
+  como su suma; no cambió ningún total. Antes se ejecutó
+  `consultas/20261203160000_precio_guardado_por_linea.vista_previa.sql` y se guardó el texto de las dos
+  funciones que reescribe, idéntico al de la reversa. El servidor anterior a esta fase cuenta dos veces
+  un cambio de transporte y deja descuadrado el total de «Nuevo evento». Su reversa es
+  `respaldos/20261203160000_precio_guardado_por_linea.revertir.sql`.
 - **Historial de la CLI:** Supabase solo tiene registradas las 6 primeras migraciones de
   `packages/db/supabase/migrations`, de la `20260925150600` a la `20261012140000`. Las demás se
   aplicaron a mano. **No usar `supabase db push`** contra Supabase sin reparar antes ese historial:
