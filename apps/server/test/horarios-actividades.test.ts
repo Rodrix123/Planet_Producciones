@@ -1,15 +1,14 @@
 // Pruebas del horario de cada actividad del evento (Carga, Organización y Desmonte): PUT
 // /api/eventos/:id/horarios y cómo lo leen la consulta del personal y la asignación.
 //
-// Igual que asignaciones.test.ts: rutas reales sobre un Postgres embebido (PGlite) con el esquema real
-// más las migraciones de la asignación de personal y la de horarios por actividad
-// (packages/db/supabase/migrations/20261130120000_...). No necesitan internet ni tocan la base real.
+// Igual que asignaciones.test.ts: rutas reales sobre un Postgres embebido (PGlite) instalado con las
+// migraciones reales del proyecto (test/helpers/instalacionProyecto.ts), entre ellas la de horarios
+// por actividad (packages/db/supabase/migrations/20261130110000_...). No necesitan internet ni tocan
+// la base real.
 //
 // Ejecutar:  npm run test --workspace apps/server
 
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { after, before, describe, it } from 'node:test';
@@ -22,13 +21,8 @@ process.env.JWT_SECRET = JWT_SECRET;
 
 import type { BaseDeDatos } from '../src/asignaciones/conexion';
 import { configurarCuentas } from '../src/cuentaSesion';
-
-const RAIZ_REPO = path.resolve(__dirname, '..', '..', '..');
-const leer = (...partes: string[]): string => fs.readFileSync(path.join(RAIZ_REPO, ...partes), 'utf8');
-const SQL_ESQUEMA = fs.readFileSync(path.join(__dirname, 'fixtures', 'esquema_asignacion.sql'), 'utf8');
-const SQL_0011 = leer('supabase', 'migrations', '0011_asignacion_personal.sql');
-const SQL_0012 = leer('supabase', 'migrations', '0012_etapas_personal.sql');
-const SQL_HORARIOS = leer('packages', 'db', 'supabase', 'migrations', '20261130120000_horarios_por_actividad_en_eventos.sql');
+import { aplicar } from './helpers/instalacionPersonal';
+import { rutaProyectoDesdeCero } from './helpers/instalacionProyecto';
 
 function baseDePglite(pg: PGlite): BaseDeDatos {
     return {
@@ -88,8 +82,8 @@ async function crearEvento(pg: PGlite, dias: number, nombre: string, hora: strin
     );
     const { id } = await uno<{ id: number }>(
         pg,
-        `insert into events (quote_id, confirmed, hour, hora_fin) values ($1, true, $2::time, $3::time) returning id`,
-        [quoteId, hora, horaFin]
+        `insert into events (quote_id, confirmed, hora_fin) values ($1, true, $2::time) returning id`,
+        [quoteId, horaFin]
     );
     return Number(id);
 }
@@ -126,10 +120,7 @@ describe('Horario de cada actividad del evento', () => {
 
     before(async () => {
         pg = new PGlite();
-        await pg.exec(SQL_ESQUEMA);
-        await pg.exec(SQL_0011);
-        await pg.exec(SQL_0012);
-        await pg.exec(SQL_HORARIOS);
+        await aplicar(pg, rutaProyectoDesdeCero());
         hoyMasUnaSemana = (await uno<{ f: string }>(pg, `select ((now() at time zone 'America/Bogota')::date + 7)::text as f`)).f;
 
         const express = (await import('express')).default;
@@ -188,8 +179,8 @@ describe('Horario de cada actividad del evento', () => {
         const manana = (await uno<{ f: string }>(pg, `select ($1::date + 1)::text as f`, [hoyMasUnaSemana])).f;
         assert.equal(await horaDe(pg, 'desmonte_fin', id), `${manana} 01:00`);
         assert.equal((await uno(pg, `select to_char(hora_fin, 'HH24:MI') as h from events where id = $1`, [id])).h, '01:00');
-        // events.hour (la hora del evento) no se toca
-        assert.equal((await uno(pg, `select to_char(hour, 'HH24:MI') as h from events where id = $1`, [id])).h, '10:00');
+        // La hora del evento (la de su cotización) no se toca
+        assert.equal((await uno(pg, `select to_char(q.hour, 'HH24:MI') as h from events e join quote q on q.id = e.quote_id where e.id = $1`, [id])).h, '10:00');
         // Y la consulta lo lee igual en una petición nueva
         assert.deepEqual((await consultar(id)).json.evento.horarios.desmonte, H('22:00', '01:00'));
     });

@@ -2,8 +2,9 @@
 // con su cotización y sus servicios.
 //
 // Un evento siempre nace con su propia cotización (events.quote_id es obligatorio y único). Los
-// datos de logística (fecha, hora, lugar, cliente) existen tanto en el evento como en su cotización;
-// al mostrarlos se usa primero el del evento y, si falta, el de la cotización.
+// datos de logística (fecha, hora, tipo, lugar, cliente y transporte) viven solo en la cotización
+// desde la Fase 2 de la base (migración 20261203120000); el evento guarda lo suyo: confirmación,
+// pagos, contrato y horarios.
 
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { esDocumentoValido, esTelefonoValido, MENSAJE_DOCUMENTO, MENSAJE_TELEFONO } from "./contacto.js";
@@ -56,9 +57,9 @@ export interface Evento {
 }
 
 /**
- * Cuándo, dónde y para quién es el evento. public.events y public.quote guardan
- * las mismas columnas; todas son opcionales en la base (un evento o una cotización
- * puede no tener fecha u hora todavía).
+ * Cuándo, dónde y para quién es el evento, tal como lo guarda public.quote. Todas
+ * las columnas son opcionales en la base (una cotización puede no tener fecha u
+ * hora todavía).
  */
 interface Logistica {
   date: string | null;
@@ -83,7 +84,7 @@ interface FilaCotizacion extends Logistica {
 }
 
 /** public.events: estado del evento (confirmación, pagos, contrato) y su cotización. */
-interface FilaEvento extends Logistica {
+interface FilaEvento {
   id: number;
   confirmed: boolean;
   initial_payment: boolean;
@@ -96,7 +97,7 @@ interface FilaEvento extends Logistica {
   event_staff: { profile_id: string; estado_respuesta: string | null }[] | null;
 }
 
-// Columnas de logística que comparten events y quote (se piden juntas a la base).
+// Columnas de logística de la cotización (se piden juntas a la base).
 const LOGISTICA = [
   "date, hour, event_type, address, venue_nombre_manual, venue_direccion_manual",
   "venue(name, city)",
@@ -108,7 +109,6 @@ const LOGISTICA = [
 const COLUMNAS = [
   "id, confirmed, initial_payment, total_paid",
   "contrato_enviado_en, contrato_firmado_subido_en, updated_at",
-  LOGISTICA,
   `quote(total, cliente_nombre, cliente_telefono, cliente_documento, ${LOGISTICA})`,
   "event_staff(profile_id, estado_respuesta)",
 ].join(", ");
@@ -163,39 +163,32 @@ type DatosEvento = Pick<
 >;
 
 /**
- * Cuándo, dónde y para quién es el evento. Cada dato sale del propio evento y, si
- * falta ahí, de su cotización: el evento tiene su logística desde que se confirma y
- * antes (o en eventos anteriores) solo la tiene la cotización.
+ * Cuándo, dónde y para quién es el evento: todo sale de su cotización. El lugar es la
+ * sede registrada o el escrito a mano, y la dirección, la del evento o la de ese lugar
+ * (la misma regla que lugarEvento.ts del servidor).
  */
-function datosDelEvento(f: Logistica & { quote: Logistica | null }): DatosEvento {
-  const fuentes = f.quote ? [f, f.quote] : [f];
-  const primero = <T>(leer: (l: Logistica) => T | null | undefined): T | null => {
-    for (const l of fuentes) {
-      const valor = leer(l);
-      if (valor !== null && valor !== undefined && valor !== "") return valor;
-    }
-    return null;
-  };
-  const cliente = primero((l) => l.client);
-  // Nombre y teléfono: los de la cotización (lo que dio esta persona); el cliente compartido
-  // por correo solo sirve de respaldo para cotizaciones antiguas.
-  const propios = f.quote as FilaCotizacion | null;
+function datosDelEvento(q: (Logistica & Partial<FilaCotizacion>) | null): DatosEvento {
+  const dato = <T>(valor: T | null | undefined): T | null =>
+    valor === null || valor === undefined || valor === "" ? null : valor;
+  const cliente = q?.client ?? null;
   return {
-    fecha: primero((l) => l.date),
-    hora: primero((l) => l.hour),
-    tipo: primero((l) => l.event_type),
-    lugar: primero((l) => l.venue?.name ?? l.venue_nombre_manual),
-    ciudad: primero((l) => l.venue?.city),
-    direccion: primero((l) => l.address ?? l.venue_direccion_manual),
+    fecha: dato(q?.date),
+    hora: dato(q?.hour),
+    tipo: dato(q?.event_type),
+    lugar: dato(q?.venue?.name || q?.venue_nombre_manual),
+    ciudad: dato(q?.venue?.city),
+    direccion: dato(q?.address || q?.venue_direccion_manual),
+    // Nombre y teléfono: los de la cotización (lo que dio esta persona); el cliente compartido
+    // por correo solo sirve de respaldo para cotizaciones antiguas.
     cliente: cliente
       ? {
-          nombre: propios?.cliente_nombre || cliente.name,
+          nombre: q?.cliente_nombre || cliente.name,
           email: cliente.email,
           // El teléfono se guarda cifrado (ver cifrado.ts).
-          telefono: descifrar(propios?.cliente_telefono || cliente.phone),
+          telefono: descifrar(q?.cliente_telefono || cliente.phone),
         }
       : null,
-    transporte: primero((l) => l.transportation?.city),
+    transporte: dato(q?.transportation?.city),
   };
 }
 
@@ -205,7 +198,7 @@ function datosDelEvento(f: Logistica & { quote: Logistica | null }): DatosEvento
 function aEvento(f: FilaEvento, nombrePorPerfil: Map<string, string>): Evento {
   return {
     id: f.id,
-    ...datosDelEvento(f),
+    ...datosDelEvento(f.quote),
     total: f.quote ? Number(f.quote.total) : null,
     totalPagado: Number(f.total_paid),
     confirmado: f.confirmed,
@@ -380,7 +373,7 @@ export interface NuevoEvento {
   venueId?: number | null;
   lugarManual?: string;
   direccionLugarManual?: string;
-  /** address (events y quote) */
+  /** quote.address */
   direccion?: string;
   transporteId?: number | null;
   cliente: {
@@ -467,12 +460,12 @@ const formatearHora = (hora: string): string => {
  * a la misma hora del mismo día. La cotización no entra en esta regla: solo el evento.
  */
 async function mensajeDeSolape(supabase: SupabaseClient, fecha: string, hora: string): Promise<string | null> {
-  // La fecha puede estar en el evento o solo en su cotización, así que se comparan en código.
-  const { data, error } = await supabase.from("events").select(`id, ${LOGISTICA}, quote(${LOGISTICA})`);
+  // Fecha y hora son las de la cotización de cada evento; se comparan en código.
+  const { data, error } = await supabase.from("events").select(`id, quote(${LOGISTICA})`);
   if (error) throw error;
 
-  const existente = (data as unknown as (Logistica & { quote: Logistica | null })[])
-    .map(datosDelEvento)
+  const existente = (data as unknown as { quote: Logistica | null }[])
+    .map((f) => datosDelEvento(f.quote))
     .find((d) => d.fecha === fecha && d.hora?.slice(0, 5) === hora.slice(0, 5));
   if (!existente) return null;
 
@@ -543,12 +536,22 @@ function idOpcional(valor: unknown, campo: string): number | null {
 }
 
 /**
- * Lanza ErrorEvento si la sede o el transporte indicado no existe.
+ * Lanza ErrorEvento si la sede indicada no existe.
  */
-async function existeFila(supabase: SupabaseClient, tabla: "venue" | "transportation", id: number, nombre: string) {
+async function existeFila(supabase: SupabaseClient, tabla: "venue", id: number, nombre: string) {
   const { data, error } = await supabase.from(tabla).select("id").eq("id", id).maybeSingle();
   if (error) throw error;
   if (!data) throw new ErrorEvento(`${nombre} no existe.`);
+}
+
+/**
+ * Precio vigente del transporte indicado. Lanza ErrorEvento si no existe.
+ */
+async function precioDelTransporte(supabase: SupabaseClient, id: number): Promise<number> {
+  const { data, error } = await supabase.from("transportation").select("price").eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new ErrorEvento("El transporte no existe.");
+  return Number(data.price);
 }
 
 /**
@@ -581,12 +584,10 @@ export async function listarOpcionesEvento(supabase: SupabaseClient): Promise<Op
   };
 }
 
-// Un servicio ya identificado en el catálogo, con su precio vigente.
+// Un servicio ya identificado en el catálogo. Su precio lo pone la base al guardarlo (quote_items.precio).
 interface ItemResuelto {
   varianteId: number;
   cantidad: number;
-  /** Precio unitario vigente en "PriceVariants". */
-  precio: number;
   nota: string | null;
 }
 
@@ -600,16 +601,10 @@ interface FilaVariante {
   inventory: { type: string } | null;
 }
 
-interface FilaTramo {
-  id_variant: number;
-  quantity: number;
-  price: number | string;
-}
-
 /**
  * Convierte los servicios elegidos (categoría + nombre) en variantes del
- * catálogo de la base, con su precio actual. Los precios que importan son los
- * de la base, no los que mostró el navegador.
+ * catálogo de la base. El precio no viaja desde el navegador: al guardar cada
+ * servicio, la base le pone el del catálogo (trigger precio_linea, Fase 3).
  */
 async function resolverItems(supabase: SupabaseClient, items: unknown): Promise<ItemResuelto[]> {
   if (!Array.isArray(items) || items.length === 0) {
@@ -621,23 +616,6 @@ async function resolverItems(supabase: SupabaseClient, items: unknown): Promise<
     .from("inventory_variants")
     .select("id, simple_description, inventory(type)");
   if (error) throw error;
-
-  // El precio vive en "PriceVariants": un tramo exacto para (variante, cantidad) ya es el
-  // precio TOTAL de ese tramo; sin tramo exacto se usa el tramo base (quantity=1) por unidad.
-  const tramos = await supabase.from("PriceVariants").select("id_variant, quantity, price");
-  if (tramos.error) throw tramos.error;
-  const tramosPorVariante = new Map<number, FilaTramo[]>();
-  for (const t of tramos.data as FilaTramo[]) {
-    const lista = tramosPorVariante.get(t.id_variant) ?? [];
-    lista.push(t);
-    tramosPorVariante.set(t.id_variant, lista);
-  }
-  const precioUnitario = (varianteId: number, cantidad: number): number => {
-    const lista = tramosPorVariante.get(varianteId) ?? [];
-    const exacto = lista.find((t) => Number(t.quantity) === cantidad);
-    if (exacto) return Number(exacto.price) / cantidad;
-    return Number(lista.find((t) => Number(t.quantity) === 1)?.price ?? 0);
-  };
 
   const variantes = new Map<string, { id: number }>();
   const variantesPorId = new Map<number, { id: number }>();
@@ -669,7 +647,6 @@ async function resolverItems(supabase: SupabaseClient, items: unknown): Promise<
     porVariante.set(variante.id, {
       varianteId: variante.id,
       cantidad: total,
-      precio: precioUnitario(variante.id, total),
       nota: previo?.nota || nota || null,
     });
   }
@@ -714,10 +691,10 @@ async function obtenerCliente(
 /**
  * Crea un evento nuevo. events.quote_id es obligatorio y único, así que cada
  * evento lleva su propia cotización (public.quote) con sus servicios
- * (public.quote_items); el total sale de esos servicios. Los datos del evento
- * (fecha, hora, tipo, lugar, dirección, cliente y transporte) se guardan en las dos
- * tablas: la cotización los conserva y el evento los hereda al crearse. Así la
- * regla de fecha máxima de la base (trigger sobre events.date) también se aplica.
+ * (public.quote_items); el total es el transporte más esos servicios. Los datos del evento
+ * (fecha, hora, tipo, lugar, dirección, cliente y transporte) se guardan solo en la
+ * cotización, que se crea primero: la regla de fecha máxima de la base (trigger
+ * max_date_validation, al crear el evento) revisa la fecha de la cotización.
  * Al crearlo no se asigna ningún pago: events.total_paid empieza en 0 y sube con
  * las transacciones.
  *
@@ -759,10 +736,11 @@ export async function crearEvento(supabase: SupabaseClient, datos: NuevoEvento):
   if (documento && !esDocumentoValido(documento)) throw new ErrorEvento(MENSAJE_DOCUMENTO);
 
   const items = await resolverItems(supabase, datos.items);
-  const totalEsperado = Math.round(items.reduce((suma, i) => suma + i.precio * i.cantidad, 0) * 100) / 100;
 
   if (venueId !== null) await existeFila(supabase, "venue", venueId, "La sede");
-  if (transporteId !== null) await existeFila(supabase, "transportation", transporteId, "El transporte");
+  // El total arranca en el transporte, como en el cotizador, que lo muestra incluido; antes se guardaba
+  // sin él. Cada servicio se suma al guardarlo (trigger update_total_quote).
+  const transporte = transporteId !== null ? await precioDelTransporte(supabase, transporteId) : 0;
 
   const cliente = await obtenerCliente(supabase, { nombre, email, telefono, documento });
   let quoteId: number | null = null;
@@ -773,7 +751,6 @@ export async function crearEvento(supabase: SupabaseClient, datos: NuevoEvento):
   };
 
   try {
-    // events y quote usan los mismos nombres de columna para esta información.
     const logistica = {
       client_id: cliente.id,
       event_type: tipo,
@@ -790,6 +767,7 @@ export async function crearEvento(supabase: SupabaseClient, datos: NuevoEvento):
       .from("quote")
       .insert({
         ...logistica,
+        total: transporte,
         cliente_nombre: nombre,
         cliente_telefono: cifrar(telefono || null),
         cliente_documento: cifrar(documento || null),
@@ -801,7 +779,7 @@ export async function crearEvento(supabase: SupabaseClient, datos: NuevoEvento):
 
     const evento = await supabase
       .from("events")
-      .insert({ quote_id: quoteId, confirmed: datos.confirmado === true, ...logistica })
+      .insert({ quote_id: quoteId, confirmed: datos.confirmado === true })
       .select("id")
       .single();
     if (evento.error) throw evento.error;
@@ -812,15 +790,6 @@ export async function crearEvento(supabase: SupabaseClient, datos: NuevoEvento):
         items.map((i) => ({ quote_id: quoteId, variant_id: i.varianteId, quantity: i.cantidad, nota: i.nota })),
       );
     if (servicios.error) throw servicios.error;
-
-    // Un trigger de la base suma cada servicio al total de la cotización. Si el
-    // total no coincide con la suma de los precios vigentes, se corrige.
-    const total = await supabase.from("quote").select("total").eq("id", quoteId).single();
-    if (total.error) throw total.error;
-    if (Number(total.data.total) !== totalEsperado) {
-      const ajuste = await supabase.from("quote").update({ total: totalEsperado }).eq("id", quoteId);
-      if (ajuste.error) throw ajuste.error;
-    }
 
     return await cargarEvento(supabase, evento.data.id as number);
   } catch (error) {

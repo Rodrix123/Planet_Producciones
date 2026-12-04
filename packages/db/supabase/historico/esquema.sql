@@ -1,3 +1,9 @@
+-- ARCHIVADO el 2026-12-02 (decisión D2): NO es una migración y no se ejecuta.
+-- Es un borrador anterior de migrations/20260925150600_esquema.sql, que es la versión que se aplicó.
+-- Estaba en la carpeta de migraciones sin versión en el nombre y no compila (en profiles falta una coma
+-- después de role_id y sobra una después de title). Se conserva solo como historia. Orden de instalación de la base:
+-- docs/base-de-datos/instalacion.md.
+--
 -- Esquema inicial - Planet Producciones
 -- Los triggers y funciones almacenadas se crean directamente en el servidor.
 

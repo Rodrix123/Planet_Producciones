@@ -1,7 +1,8 @@
 // Montaje común de las pruebas de integración: el servidor real (rutas de cotizaciones,
-// contratos y logística) sobre un Postgres embebido (PGlite) con el esquema, las restricciones
-// y los triggers de producción. Nunca toca la base real, no manda correos y guarda los
-// archivos subidos en una carpeta temporal.
+// contratos y logística) sobre un Postgres embebido (PGlite) instalado con las migraciones reales
+// del proyecto (test/helpers/instalacionProyecto.ts), con las restricciones y los triggers de
+// producción. Nunca toca la base real, no manda correos y guarda los archivos subidos en una
+// carpeta temporal.
 
 import fs from 'node:fs';
 import http from 'node:http';
@@ -9,19 +10,15 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { PGlite, types } from '@electric-sql/pglite';
+import { aplicar } from './instalacionPersonal';
+import { rutaProyectoDesdeCero } from './instalacionProyecto';
 
 const RAIZ_REPO = path.resolve(__dirname, '..', '..', '..', '..');
 
-export const SQL_ESQUEMA = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'esquema_cotizaciones.sql'), 'utf8');
 export const SQL_MIGRACION = fs.readFileSync(
     path.join(RAIZ_REPO, 'packages', 'db', 'supabase', 'migrations', '20261101120000_datos_del_cliente_en_cotizacion.sql'),
     'utf8'
 );
-// Columnas de texto para los datos cifrados (packages/db/src/cifrado.ts), como en producción.
-export const SQL_COLUMNAS_CIFRADAS = fs.readFileSync(
-    path.join(RAIZ_REPO, 'packages', 'db', 'supabase', 'migrations', '20261201120000_columnas_para_datos_cifrados.sql'),
-    'utf8'
-).replace(/^NOTIFY .*$/m, '');
 export const SQL_REVERSA = fs.readFileSync(
     path.join(RAIZ_REPO, 'packages', 'db', 'supabase', 'respaldos', '20261101120000_datos_del_cliente_en_cotizacion.revertir.sql'),
     'utf8'
@@ -46,6 +43,22 @@ export const SEDE = 1;
 export const ID_ADMIN = '00000000-0000-0000-0000-0000000000a1';
 export const ID_SECRETARIA = '00000000-0000-0000-0000-0000000000b2';
 export const ID_LOGISTICA = '00000000-0000-0000-0000-0000000000c3';
+
+/**
+ * Las cuentas de las tres sesiones de prueba, como existen en Supabase: usuario de Auth, rol y
+ * perfil. Hacen falta porque el historial y las PQRS guardan quién hizo cada cosa con una clave
+ * foránea a profiles, y profiles exige su usuario en auth.users.
+ */
+export const SQL_CUENTAS_DE_SESION = `
+    INSERT INTO role (id, name) VALUES (1, 'administrador'), (2, 'secretaria'), (3, 'jefe_logistica');
+    SELECT setval(pg_get_serial_sequence('public.role', 'id'), 3);
+    INSERT INTO auth.users (id, email) VALUES
+        ('${ID_ADMIN}', 'administrador@prueba.co'), ('${ID_SECRETARIA}', 'secretaria@prueba.co'), ('${ID_LOGISTICA}', 'jefe_logistica@prueba.co');
+    INSERT INTO profiles (id, role_id, nombre, correo) VALUES
+        ('${ID_ADMIN}', 1, 'Maritza', 'administrador@prueba.co'),
+        ('${ID_SECRETARIA}', 2, 'Mariana', 'secretaria@prueba.co'),
+        ('${ID_LOGISTICA}', 3, 'Andrés', 'jefe_logistica@prueba.co');
+`;
 
 export interface CorreoEnviado {
     to?: string;
@@ -146,9 +159,7 @@ export async function iniciarServidor(): Promise<void> {
     process.env.UPLOADS_DIR = ctx.carpetaSubidas;
 
     ctx.db = await crearBase();
-    await ctx.db.exec(SQL_ESQUEMA);
-    await ctx.db.exec(SQL_MIGRACION);
-    await ctx.db.exec(SQL_COLUMNAS_CIFRADAS);
+    await aplicar(ctx.db, rutaProyectoDesdeCero());
     instalarPoolFalso();
 
     // El envío de correos se sustituye a nivel del transporte de nodemailer.
@@ -218,10 +229,15 @@ export async function detenerServidor(): Promise<void> {
     fs.rmSync(ctx.carpetaSubidas, { recursive: true, force: true });
 }
 
-/** Deja la base con solo el catálogo de prueba, la carpeta de subidas vacía y el correo normal. */
-export async function reiniciarDatos(): Promise<void> {
+/**
+ * Deja la base con solo el catálogo de prueba y las cuentas de las tres sesiones, la carpeta de
+ * subidas vacía y el correo normal. Las pruebas que arman su propio juego de cuentas piden
+ * `{ cuentas: false }`.
+ */
+export async function reiniciarDatos(opciones: { cuentas?: boolean } = {}): Promise<void> {
     await ctx.db.exec('TRUNCATE auth.users, users, venue, transportation, inventory, quote, pqrs, empleados, unavailability_users, profiles, role RESTART IDENTITY CASCADE');
     await ctx.db.exec(SQL_CATALOGO);
+    if (opciones.cuentas !== false) await ctx.db.exec(SQL_CUENTAS_DE_SESION);
     const firmados = path.join(ctx.carpetaSubidas, 'contratos-firmados');
     fs.mkdirSync(firmados, { recursive: true });
     for (const f of fs.readdirSync(firmados)) fs.rmSync(path.join(firmados, f), { recursive: true, force: true });

@@ -29,6 +29,7 @@ export const SUPABASE: Paso = {
             id uuid primary key default gen_random_uuid(),
             email text unique,
             phone text unique,
+            raw_app_meta_data jsonb not null default '{}'::jsonb,
             raw_user_meta_data jsonb not null default '{}'::jsonb,
             last_sign_in_at timestamptz
         );
@@ -68,7 +69,7 @@ const MODULO = [
     'supabase/migrations/0012_etapas_personal.sql',
     'supabase/migrations/0013_proteger_asignaciones_personal.sql',
     'supabase/migrations/0014_permisos_personal.sql',
-    'packages/db/supabase/migrations/20261130120000_horarios_por_actividad_en_eventos.sql'
+    'packages/db/supabase/migrations/20261130110000_horarios_por_actividad_en_eventos.sql'
 ];
 
 /** La ruta documentada para instalar el módulo desde cero. */

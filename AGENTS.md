@@ -27,9 +27,12 @@ eventos (Manizales, Caldas). Monorepo con dos workspaces:
   cambio también en la lógica de `apps/web/src/catalogo.ts`. Los nombres y
   precios deben coincidir con `inventory` / `inventory_variants` en la base:
   un evento nuevo guarda sus servicios buscándolos por categoría (`data-tag`)
-  y nombre. El precio de cada variante está en `inventory_variants.price_variants`
-  (antes `price`); las variantes que solo cambiaban por cantidad de piezas ya no
-  existen: la cantidad se pone al cotizar (`quote_items.quantity`).
+  y nombre. El precio de cada variante está en la tabla `"PriceVariants"`
+  (`id_variant`, `quantity`, `price`): una fila con `quantity = 1` es el precio por
+  unidad y las demás son tramos por cantidad con su precio total.
+  `inventory_variants` ya no tiene precio (ni `price` ni `price_variants`). Las
+  variantes que solo cambiaban por cantidad de piezas ya no existen: la cantidad
+  se pone al cotizar (`quote_items.quantity`).
 - Un evento nuevo se crea desde la página de cotizaciones: el formulario de
   `eventos.html` solo recoge los datos del evento (queda como borrador en
   `sessionStorage`) y `cotizador.html` lo guarda junto con la cotización.
@@ -41,15 +44,29 @@ eventos (Manizales, Caldas). Monorepo con dos workspaces:
 - La cotización no depende del inventario: se puede hacer siempre, haya o no
   stock en bodega de lo cotizado. La única restricción es del evento: no puede
   solaparse con otro.
-- Modelo de eventos y cotizaciones: `quote` y `events` guardan las mismas columnas de
-  logística (fecha, hora, tipo de evento, sede `venue_id` o lugar escrito a mano con
-  `venue_nombre_manual` / `venue_direccion_manual`, dirección, cliente y transporte).
-  Todas son opcionales: un evento o una cotización puede no tener fecha u hora todavía.
-  `quote` además tiene su `estado` (`recibida`, `en_revision`, `finalizada`, `cancelada`) y sus
-  servicios (`quote_items`, con `nota` opcional); `events` guarda lo propio del evento
-  (confirmación, pagos, contrato) y apunta a su cotización con `events.quote_id`.
-  Al leer, cada dato sale del evento y, si falta ahí, de su cotización; al crear un evento
-  se escribe en las dos tablas (así los triggers de la base sobre `events` también aplican).
+- Modelo de eventos y cotizaciones: la logística (fecha, hora, tipo de evento, sede `venue_id`
+  o lugar escrito a mano con `venue_nombre_manual` / `venue_direccion_manual`, dirección,
+  cliente y transporte) vive solo en `quote`, también cuando ya es un evento (Fase 2 de la
+  base, migración `20261203120000`). Todas son opcionales: una cotización puede no tener fecha
+  u hora todavía. `quote` además tiene su `estado` (`recibida`, `en_revision`, `finalizada`,
+  `cancelada`) y sus servicios (`quote_items`, con `nota` opcional); `events` guarda lo propio
+  del evento (confirmación, pagos, contrato, `hora_fin` y horarios por actividad) y apunta a su
+  cotización con `events.quote_id`. El lugar se lee con una sola regla
+  (`apps/server/src/lugarEvento.ts`): la sede registrada o, si no hay, el lugar escrito a mano.
+  La regla de fecha máxima (`max_date_validation`) y la tarea `day_verification` leen
+  `quote.date`.
+- Precio de una cotización (Fase 3 de la base, migración `20261203160000`): cada cotización
+  guarda lo que cobra. `quote_items.precio` es el precio de la línea (el tramo exacto de esa
+  cantidad o el precio por unidad por la cantidad), `quote.transporte_precio` el del transporte y
+  `quote.ajuste_total` lo que el total tiene y sus partes no explican (0 si cuadra). El total es
+  siempre servicios + transporte + elementos adicionales + ajuste, y lo mantienen los triggers de
+  la base: el código no fija el total a mano. Una línea nueva sin precio toma el del catálogo.
+  Si cambia un precio en `"PriceVariants"` o en `transportation`, la base lo actualiza en las
+  cotizaciones que no están en firme (`cotizacion_congelada`: contrato enviado, evento definitivo,
+  algún pago o cancelada), lo anota en `quote_historial` (tipo `cambio_precio`) y marca
+  `quote.precio_cambiado_en` hasta que la administradora lo da por visto
+  (`POST /api/cotizaciones/:id/precio-revisado`). Si el ajuste no es 0, `PUT /:id/items` exige
+  `total: 'guardado' | 'recalculado'`.
 - El menú de eventos solo muestra los eventos vigentes: `listarEventos` devuelve los
   de hoy en adelante (hora de Colombia) más los que aún no tienen fecha; los que ya pasaron
   no se envían al navegador. Un evento de hoy sigue vigente todo el día. Los eventos sin

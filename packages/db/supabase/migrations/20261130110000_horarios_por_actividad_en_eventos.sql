@@ -24,7 +24,10 @@
 -- políticas RLS de events ya cubren las columnas nuevas. No inserta ni cambia datos.
 --
 -- Es idempotente: se puede ejecutar más de una vez.
--- Para volver atrás: respaldos/20261130120000_horarios_por_actividad_en_eventos.revertir.sql
+-- Versión: antes se llamaba 20261130120000, igual que 20261130120000_rls_en_config.sql. Cambió el
+-- 2026-12-02 para que no se repita. Es la misma migración y ya está aplicada en Supabase: no hace
+-- falta volver a ejecutarla (si se ejecuta, no cambia nada).
+-- Para volver atrás: respaldos/20261130110000_horarios_por_actividad_en_eventos.revertir.sql
 
 ALTER TABLE public.events
     ADD COLUMN IF NOT EXISTS carga_inicio        TIMESTAMPTZ,
@@ -34,19 +37,35 @@ ALTER TABLE public.events
     ADD COLUMN IF NOT EXISTS desmonte_inicio     TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS desmonte_fin        TIMESTAMPTZ;
 
--- Completa o vacía, y el fin después del inicio. (Un CHECK con NULL se cumple: por eso el par se
--- exige aparte con la igualdad de los dos IS NULL.)
+-- Completa o vacía (par) y el fin después del inicio (orden): dos restricciones por actividad, con
+-- los nombres que tiene Supabase. (Un CHECK con NULL se cumple: por eso el par se exige aparte, con
+-- la igualdad de los dos IS NULL.)
+-- Hasta el 2026-12-02 este archivo creaba una sola restricción por actividad (events_*_horario_chk),
+-- equivalente a estas dos, pero en Supabase se aplicó la versión de dos. Si una base tiene las
+-- antiguas, se quitan.
 ALTER TABLE public.events DROP CONSTRAINT IF EXISTS events_carga_horario_chk;
-ALTER TABLE public.events ADD CONSTRAINT events_carga_horario_chk
-    CHECK ((carga_inicio IS NULL) = (carga_fin IS NULL) AND (carga_fin IS NULL OR carga_fin > carga_inicio));
+ALTER TABLE public.events DROP CONSTRAINT IF EXISTS events_carga_par_chk;
+ALTER TABLE public.events ADD CONSTRAINT events_carga_par_chk
+    CHECK ((carga_inicio IS NULL) = (carga_fin IS NULL));
+ALTER TABLE public.events DROP CONSTRAINT IF EXISTS events_carga_orden_chk;
+ALTER TABLE public.events ADD CONSTRAINT events_carga_orden_chk
+    CHECK (carga_inicio IS NULL OR carga_fin IS NULL OR carga_fin > carga_inicio);
 
 ALTER TABLE public.events DROP CONSTRAINT IF EXISTS events_organizacion_horario_chk;
-ALTER TABLE public.events ADD CONSTRAINT events_organizacion_horario_chk
-    CHECK ((organizacion_inicio IS NULL) = (organizacion_fin IS NULL) AND (organizacion_fin IS NULL OR organizacion_fin > organizacion_inicio));
+ALTER TABLE public.events DROP CONSTRAINT IF EXISTS events_organizacion_par_chk;
+ALTER TABLE public.events ADD CONSTRAINT events_organizacion_par_chk
+    CHECK ((organizacion_inicio IS NULL) = (organizacion_fin IS NULL));
+ALTER TABLE public.events DROP CONSTRAINT IF EXISTS events_organizacion_orden_chk;
+ALTER TABLE public.events ADD CONSTRAINT events_organizacion_orden_chk
+    CHECK (organizacion_inicio IS NULL OR organizacion_fin IS NULL OR organizacion_fin > organizacion_inicio);
 
 ALTER TABLE public.events DROP CONSTRAINT IF EXISTS events_desmonte_horario_chk;
-ALTER TABLE public.events ADD CONSTRAINT events_desmonte_horario_chk
-    CHECK ((desmonte_inicio IS NULL) = (desmonte_fin IS NULL) AND (desmonte_fin IS NULL OR desmonte_fin > desmonte_inicio));
+ALTER TABLE public.events DROP CONSTRAINT IF EXISTS events_desmonte_par_chk;
+ALTER TABLE public.events ADD CONSTRAINT events_desmonte_par_chk
+    CHECK ((desmonte_inicio IS NULL) = (desmonte_fin IS NULL));
+ALTER TABLE public.events DROP CONSTRAINT IF EXISTS events_desmonte_orden_chk;
+ALTER TABLE public.events ADD CONSTRAINT events_desmonte_orden_chk
+    CHECK (desmonte_inicio IS NULL OR desmonte_fin IS NULL OR desmonte_fin > desmonte_inicio);
 
 COMMENT ON COLUMN public.events.carga_inicio        IS 'Inicio de la actividad Carga (momento completo). Nulo = sin asignar.';
 COMMENT ON COLUMN public.events.carga_fin           IS 'Fin de la actividad Carga; siempre posterior a su inicio.';

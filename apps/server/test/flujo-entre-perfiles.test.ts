@@ -24,7 +24,8 @@ beforeEach(reiniciarDatos);
 const carpetaFirmados = () => path.join(ctx.carpetaSubidas, 'contratos-firmados');
 const archivosFirmados = () => fs.readdirSync(carpetaFirmados());
 const estado = async (id: number, token = ctx.tokenAdmin) => (await api('GET', `/api/cotizaciones/${id}`, undefined, token)).json.estado;
-const historial = async (id: number) => (await ctx.db.query('SELECT tipo, estado_antes, estado_despues, profile_nombre FROM quote_historial WHERE quote_id = $1 ORDER BY id', [id])).rows as any[];
+// En orden de creación, como lo lee el servidor (GET /:id/historial). El id es un UUID aleatorio, no sirve para ordenar.
+const historial = async (id: number) => (await ctx.db.query('SELECT tipo, estado_antes, estado_despues, profile_nombre FROM quote_historial WHERE quote_id = $1 ORDER BY creado_en', [id])).rows as any[];
 
 /** Deja sin documento a los clientes y cotizaciones que ya existen. */
 async function quitarDocumentos(): Promise<void> {
@@ -44,11 +45,13 @@ describe('finalizar la cotización (agendar el evento)', () => {
         assert.equal(r.json.estado, 'finalizada');
         assert.equal(await contar('events'), 1);
         assert.deepEqual(await historial(id), [{ tipo: 'cambio_estado', estado_antes: 'recibida', estado_despues: 'finalizada', profile_nombre: 'Maritza' }]);
-        const ev = (await ctx.db.query('SELECT date, hour, confirmed, total_paid, client_id, venue_id FROM events')).rows[0] as any;
+        // El evento guarda su estado; fecha, hora y sede siguen en la cotización y no se inventa una hora.
+        const ev = (await ctx.db.query('SELECT q.date, q.hour, q.venue_id, e.confirmed, e.total_paid FROM events e JOIN quote q ON q.id = e.quote_id')).rows[0] as any;
         assert.equal(ev.date, '2026-12-05');
+        assert.equal(ev.hour, null);
         assert.equal(ev.confirmed, false);
         assert.equal(Number(ev.total_paid), 0);
-        assert.equal(ev.venue_id, 1);
+        assert.equal(Number(ev.venue_id), 1);
     });
 
     it('sin fecha del evento no se puede finalizar y no deja nada creado', async () => {

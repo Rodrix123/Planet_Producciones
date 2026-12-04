@@ -23,7 +23,10 @@ before(async () => {
     for (const m of ['createUser', 'updateUserById', 'deleteUser', 'listUsers']) originales[m] = admin[m];
     admin.createUser = async (...args: any[]) => {
         llamadas.push({ metodo: 'createUser', args });
-        return errorAlCrear ? { data: { user: null }, error: errorAlCrear } : { data: { user: { id: siguienteUsuario } }, error: null };
+        if (errorAlCrear) return { data: { user: null }, error: errorAlCrear };
+        // Como Supabase: el usuario queda en auth.users, que es a lo que apunta profiles.id.
+        await ctx.db.query('INSERT INTO auth.users (id) VALUES ($1) ON CONFLICT (id) DO NOTHING', [siguienteUsuario]);
+        return { data: { user: { id: siguienteUsuario } }, error: null };
     };
     admin.updateUserById = async (...args: any[]) => {
         llamadas.push({ metodo: 'updateUserById', args });
@@ -42,13 +45,14 @@ after(async () => {
     await detenerServidor();
 });
 beforeEach(async () => {
-    await reiniciarDatos();
+    await reiniciarDatos({ cuentas: false }); // estas pruebas arman su propio juego de cuentas
     llamadas.length = 0;
     errorAlCrear = null;
     errorAlActualizar = null;
     siguienteUsuario = 'aaaaaaaa-0000-4000-8000-000000000001';
     await ctx.db.exec(`
         INSERT INTO role (id, name) VALUES (1, 'administrador'), (2, 'secretaria'), (3, 'jefe_logistica');
+        INSERT INTO auth.users (id) VALUES ('${ID_ADMIN}'), ('bbbbbbbb-0000-4000-8000-000000000002');
         INSERT INTO profiles (id, role_id, nombre, correo, debe_cambiar_password) VALUES
             ('${ID_ADMIN}', 1, 'Maritza', 'maritza@prueba.co', false),
             ('bbbbbbbb-0000-4000-8000-000000000002', 2, 'Mariana', 'mariana@prueba.co', false);
@@ -188,6 +192,18 @@ describe('borrar una cuenta', () => {
     it('un id que no es uuid: 404 sin llamar a Auth', async () => {
         assert.equal((await api('DELETE', '/api/cuentas-acceso/abc')).status, 404);
         assert.equal(veces('deleteUser'), 0);
+    });
+    it('quien aparece en el historial no se borra: lo explica (409) sin llamar a Auth', async () => {
+        // Antes Supabase rechazaba el borrado y la página decía «Inténtalo de nuevo», aunque reintentar no servía.
+        await ctx.db.exec(`
+            INSERT INTO quote (id, total) VALUES (900, 0);
+            INSERT INTO quote_historial (quote_id, profile_id, tipo, comentario) VALUES (900, '${OTRA}', 'comentario', 'Revisada');
+        `);
+        const r = await api('DELETE', `/api/cuentas-acceso/${OTRA}`);
+        assert.equal(r.status, 409);
+        assert.match(r.json.message, /no se puede eliminar porque aparece en el historial/);
+        assert.equal(veces('deleteUser'), 0);
+        assert.ok(await perfil(OTRA), 'la cuenta sigue ahí');
     });
 });
 

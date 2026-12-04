@@ -10,6 +10,8 @@ import { apiFetch, apiUrl, conManejoDeErrores, exigirSesion } from './shared/api
 import { initPanelLayout } from './shared/layout';
 import { iniciarBarraFiltros } from './shared/barraFiltros';
 import { filtrarCotizaciones } from './shared/filtrosCotizaciones';
+import { renderHistorial as dibujarHistorial, type HistorialEntry } from './shared/historialCotizacion';
+import { elegirTotal, marcaPrecioCambiado, renderAvisoPrecio } from './shared/cambioPrecio';
 import {
     acotarCantidad,
     activarSelectoresCantidad,
@@ -60,19 +62,13 @@ interface Cotizacion {
     items: ItemSeleccionado[];
     extras?: ExtraCotizacion[];
     total: number;
+    // Lo que la cotización tiene guardado: el precio del transporte y la diferencia que sus partes no
+    // explican (0 si cuadra). precioCambiadoEn: un cambio de precio del catálogo que falta revisar.
+    transportePrecio: number;
+    ajusteTotal: number;
+    precioCambiadoEn: string | null;
     estado: string;
     creadaEn: string;
-}
-
-// Una entrada del historial: comentario, edición de servicios o cambio de estado.
-interface HistorialEntry {
-    id: string;
-    tipo: 'comentario' | 'edicion' | 'cambio_estado';
-    comentario: string | null;
-    estadoAntes: string | null;
-    estadoDespues: string | null;
-    usuarioNombre: string | null;
-    creadoEn: string;
 }
 
 const formatterCOP = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 });
@@ -92,11 +88,17 @@ const ESTADO_LABEL: Record<string, string> = {
 let itemsEnEdicion: ItemSeleccionado[] = [];
 let extrasEnEdicion: ExtraCotizacion[] = [];
 let cotizacionActualId: string | null = null;
+// La cotización abierta tal como está guardada (su total, transporte y ajuste).
+let cotizacionAbierta: Cotizacion | null = null;
 let itemsManualesPendientes: ItemSeleccionado[] = [];
 let catalogo: Catalogo | null = null;
+// La ciudad con que se abrió la cotización (o con que se guardó la última vez). Si se cambia, también hay
+// que elegir el lugar: si no, quedaría la sede anterior con el transporte de la ciudad nueva.
+let ciudadGuardada = '';
 
 const listaCotizacionesEl = document.getElementById('listaCotizaciones') as HTMLElement;
 const detalleEl = document.getElementById('detalleCotizacion') as HTMLElement;
+const avisoPrecioEl = document.getElementById('avisoPrecio') as HTMLElement;
 // El "+" de nueva cotización solo se ve con la lista, no dentro de una cotización abierta.
 const nuevaCotizacionEl = document.getElementById('nuevaCotizacion') as HTMLElement;
 const editorCatalogoEl = document.getElementById('editorCatalogo') as HTMLElement;
@@ -170,6 +172,16 @@ function actualizarTransporteHint() {
             : 'Esta ciudad no tiene costo de transporte registrado.';
 }
 
+// Ciudad de la cotización guardada: la de su sede del catálogo o, si no tiene (sede "Otro", ninguna o una
+// sede sin ciudad), la de su transporte. Antes quedaba sin ciudad y «Guardar datos» quitaba el transporte.
+function ciudadDeCotizacion(cotizacion: Cotizacion): string {
+    const venue = cotizacion.venueId ? catalogo?.venues.find((v) => v.id === cotizacion.venueId) : undefined;
+    const transporte = cotizacion.transportationId
+        ? catalogo?.transportation.find((t) => t.id === cotizacion.transportationId)
+        : undefined;
+    return venue?.city || transporte?.city || '';
+}
+
 // Nombre con la cantidad por delante cuando es más de una unidad: "4 x Parlante".
 function nombreItem(item: ItemSeleccionado): string {
     return item.cantidad > 1 ? `${item.cantidad} x ${item.nombre}` : item.nombre;
@@ -202,7 +214,7 @@ function renderLista() {
         card.className = 'item-card';
         card.innerHTML = `
             <div class="item-card-main">
-                <h3>${esc(c.clienteNombre)} <span class="badge">${ESTADO_LABEL[c.estado] || c.estado}</span></h3>
+                <h3>${esc(c.clienteNombre)} <span class="badge">${ESTADO_LABEL[c.estado] || c.estado}</span>${marcaPrecioCambiado(c)}</h3>
                 <p>Ref: ${esc(c.numeroReferencia)} · ${esc(c.tipoEvento || 'Tipo de evento sin definir')} · ${c.fechaEvento ? new Date(c.fechaEvento + 'T00:00:00').toLocaleDateString('es-CO') : 'Sin fecha definida'}</p>
             </div>
             <div class="item-card-side">
@@ -226,6 +238,7 @@ async function abrirDetalle(id: string) {
     const historial = (await resHistorial.json()) as HistorialEntry[];
 
     cotizacionActualId = cotizacion.id;
+    cotizacionAbierta = cotizacion;
     itemsEnEdicion = cotizacion.items.map((i) => ({ ...i }));
     extrasEnEdicion = (cotizacion.extras || []).map((e) => ({ ...e }));
 
@@ -240,21 +253,18 @@ async function abrirDetalle(id: string) {
     lugarOtroDireccionInput.value = '';
     lugarOtroWrap.style.display = 'none';
 
+    const ciudad = ciudadDeCotizacion(cotizacion);
+    ciudadSelect.value = ciudad;
+    ciudadGuardada = ciudadSelect.value;
+    poblarLugarParaCiudad(ciudad || null);
     if (cotizacion.venueId) {
-        const venue = catalogo?.venues.find((v) => v.id === cotizacion.venueId);
-        ciudadSelect.value = venue?.city || '';
-        poblarLugarParaCiudad(venue?.city || null);
         lugarSelect.value = String(cotizacion.venueId);
     } else if (cotizacion.venueNombreManual) {
-        ciudadSelect.value = '';
-        poblarLugarParaCiudad(null);
         lugarSelect.value = OTRO_VALUE;
         lugarOtroNombreInput.value = cotizacion.venueNombreManual;
         lugarOtroDireccionInput.value = cotizacion.venueDireccionManual || '';
         lugarOtroWrap.style.display = 'grid';
     } else {
-        ciudadSelect.value = '';
-        poblarLugarParaCiudad(null);
         lugarSelect.value = '';
     }
     actualizarTransporteHint();
@@ -264,6 +274,7 @@ async function abrirDetalle(id: string) {
     renderItemsDetalle();
     renderExtrasDetalle();
     renderHistorial(historial);
+    renderAvisoPrecio(avisoPrecioEl, cotizacion, historial, (revisada) => { cotizacionAbierta = revisada; });
 
     editorCatalogoEl.classList.add('hidden');
     barraFiltros.mostrar(false);
@@ -350,11 +361,56 @@ function conectarCantidadFila(row: HTMLElement, max: number, aplicar: (cantidad:
     });
 }
 
-// Total que se muestra junto a los botones: servicios del catálogo más elementos adicionales.
-function actualizarTotalDetalle() {
-    const total = itemsEnEdicion.reduce((acc, i) => acc + i.precioUnit * i.cantidad, 0)
+// Servicios del catálogo más elementos adicionales en edición.
+function totalServiciosEnEdicion(): number {
+    return itemsEnEdicion.reduce((acc, i) => acc + i.precioUnit * i.cantidad, 0)
         + extrasEnEdicion.reduce((acc, e) => acc + e.precioUnit * e.cantidad, 0);
-    (document.getElementById('totalDetalle') as HTMLElement).textContent = formatterCOP.format(total);
+}
+
+// Total que se muestra junto a los botones: servicios del catálogo y elementos adicionales en edición, más
+// el transporte y el ajuste que la cotización tiene guardados. Sin cambios es el mismo total de la lista y
+// del PDF.
+function actualizarTotalDetalle() {
+    const transporte = cotizacionAbierta?.transportePrecio ?? 0;
+    const ajuste = cotizacionAbierta?.ajusteTotal ?? 0;
+    renderLineasTotal(transporte, ajuste);
+    (document.getElementById('totalDetalle') as HTMLElement).textContent = formatterCOP.format(totalServiciosEnEdicion() + transporte + ajuste);
+}
+
+// Encima del total, el transporte y el ajuste guardados. No se editan aquí: el transporte cambia con la
+// ciudad del evento («Guardar datos») y el ajuste, al elegir qué total queda («Guardar cambios»).
+function renderLineasTotal(transporte: number, ajuste: number) {
+    const cont = document.getElementById('lineasTotalDetalle') as HTMLElement;
+    const lineas: string[] = [];
+    if (cotizacionAbierta?.transportationId || transporte !== 0) {
+        const ciudad = catalogo?.transportation.find((t) => t.id === cotizacionAbierta?.transportationId)?.city;
+        lineas.push(lineaTotal(
+            ciudad ? `Transporte (${ciudad})` : 'Transporte',
+            'Cambia con la ciudad del evento, al pulsar «Guardar datos».',
+            transporte
+        ));
+    }
+    if (ajuste !== 0) {
+        lineas.push(lineaTotal(
+            'Ajuste del total',
+            'El total guardado de esta cotización no coincide con lo que suman sus partes. Al guardar los servicios eliges cuál queda.',
+            ajuste
+        ));
+    }
+    cont.innerHTML = lineas.join('');
+    cont.classList.toggle('hidden', lineas.length === 0);
+}
+
+function lineaTotal(nombre: string, detalle: string, valor: number): string {
+    return `
+        <div class="detail-row">
+            <div>
+                <div class="detail-row-main"><strong>${esc(nombre)}</strong></div>
+                <div class="detail-row-sub">${esc(detalle)}</div>
+            </div>
+            <div class="detail-row-acciones"><div class="detail-row-price">${formatterCOP.format(valor)}</div></div>
+        </div>
+    `;
 }
 
 // Dibuja los elementos adicionales (los que se consiguen aparte), con su proveedor y su costo, y el resumen
@@ -516,34 +572,13 @@ async function pedirExtra(actual?: ExtraCotizacion): Promise<ExtraCotizacion | n
 
 // Dibuja el historial de la cotización (del más antiguo al más nuevo).
 function renderHistorial(historial: HistorialEntry[]) {
-    const cont = document.getElementById('listaHistorial') as HTMLElement;
-    cont.innerHTML = '';
-
-    if (historial.length === 0) {
-        cont.innerHTML = '<p style="color:var(--text-muted); font-size:0.9rem;">Todavía no hay comentarios ni cambios registrados.</p>';
-        return;
-    }
-
-    historial.forEach((h) => {
-        const fecha = new Date(h.creadoEn).toLocaleString('es-CO');
-        let texto = '';
-        if (h.tipo === 'comentario') texto = h.comentario || '';
-        else if (h.tipo === 'edicion') texto = 'Se editaron los servicios de la cotización.';
-        else texto = `Cambio de estado: ${ESTADO_LABEL[h.estadoAntes || ''] || h.estadoAntes} → ${ESTADO_LABEL[h.estadoDespues || ''] || h.estadoDespues}`;
-
-        const div = document.createElement('div');
-        div.className = 'comment-item';
-        div.innerHTML = `
-            <div class="comment-meta">${esc(h.usuarioNombre || 'Sistema')} · ${fecha}</div>
-            <div>${esc(texto)}</div>
-        `;
-        cont.appendChild(div);
-    });
+    dibujarHistorial(document.getElementById('listaHistorial') as HTMLElement, historial);
 }
 
 // Vuelve del detalle a la lista y la recarga.
 function volverALista() {
     cotizacionActualId = null;
+    cotizacionAbierta = null;
     detalleEl.classList.add('hidden');
     barraFiltros.mostrar(true);
     listaCotizacionesEl.classList.remove('hidden');
@@ -620,6 +655,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('btnGuardarDatos')?.addEventListener('click', conManejoDeErrores(async () => {
         if (!cotizacionActualId) return;
         const esLugarManual = lugarSelect.value === OTRO_VALUE;
+        // Sin estas dos comprobaciones la cotización se quedaba con el lugar anterior, sin avisar.
+        if (esLugarManual && !lugarOtroNombreInput.value.trim()) {
+            await Swal.fire({ icon: 'warning', title: 'Falta el nombre del lugar', text: 'Escribe el nombre del lugar donde será el evento.', confirmButtonColor: '#f97316' });
+            lugarOtroNombreInput.focus();
+            return;
+        }
+        const teniaLugar = !!(cotizacionAbierta?.venueId || cotizacionAbierta?.venueNombreManual);
+        if (teniaLugar && ciudadSelect.value !== ciudadGuardada && !lugarSelect.value) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Elige el lugar del evento',
+                text: ciudadSelect.value
+                    ? `Cambiaste la ciudad del evento. Elige una sede de ${ciudadSelect.value} o «Otro (no está en la lista)» y escribe el lugar; si no, la cotización se quedaría con el lugar anterior.`
+                    : 'Quitaste la ciudad del evento. Elige «Otro (no está en la lista)» y escribe el lugar, o vuelve a elegir la ciudad; si no, la cotización se quedaría con el lugar anterior.',
+                confirmButtonColor: '#f97316'
+            });
+            return;
+        }
         const res = await apiFetch(`/api/cotizaciones/${cotizacionActualId}/datos`, {
             method: 'PUT',
             body: JSON.stringify({
@@ -638,6 +691,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (res.ok) {
             // El nombre se muestra tal como quedó guardado (el servidor le pone las mayúsculas).
             const guardada = (await res.json()) as Cotizacion;
+            cotizacionAbierta = guardada; // el transporte nuevo cambia el total guardado
+            ciudadGuardada = ciudadSelect.value;
+            actualizarTotalDetalle();
             (document.getElementById('inpClienteNombre') as HTMLInputElement).value = guardada.clienteNombre;
             Swal.fire({ icon: 'success', title: 'Datos guardados', confirmButtonColor: '#f97316', timer: 1400, showConfirmButton: false });
         } else {
@@ -646,14 +702,24 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }));
 
-    // Guarda los servicios y los elementos adicionales editados; el total lo recalcula el servidor.
+    // Guarda los servicios y los elementos adicionales editados; el total lo recalcula el servidor. Si el
+    // total guardado no cuadra con sus partes (cotizaciones de antes de guardar el precio de cada servicio),
+    // primero la administradora elige si lo conserva o usa el recalculado.
     document.getElementById('btnGuardarItems')?.addEventListener('click', conManejoDeErrores(async () => {
         if (!cotizacionActualId) return;
+        let total: 'guardado' | 'recalculado' | undefined;
+        if (cotizacionAbierta && cotizacionAbierta.ajusteTotal !== 0) {
+            const eleccion = await elegirTotal(cotizacionAbierta.total, totalServiciosEnEdicion() + cotizacionAbierta.transportePrecio);
+            if (!eleccion) return;
+            total = eleccion;
+        }
         const res = await apiFetch(`/api/cotizaciones/${cotizacionActualId}/items`, {
             method: 'PUT',
-            body: JSON.stringify({ items: itemsEnEdicion, extras: extrasEnEdicion })
+            body: JSON.stringify({ items: itemsEnEdicion, extras: extrasEnEdicion, total })
         });
         if (res.ok) {
+            cotizacionAbierta = (await res.json()) as Cotizacion;
+            actualizarTotalDetalle(); // con el ajuste que quedó, si se eligió el total
             Swal.fire({ icon: 'success', title: 'Servicios actualizados', confirmButtonColor: '#f97316', timer: 1400, showConfirmButton: false });
         } else {
             const datos = await res.json();

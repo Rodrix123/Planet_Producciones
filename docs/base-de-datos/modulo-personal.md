@@ -22,8 +22,9 @@ Supabase; ninguna herramienta lleva su historial.
 | `0013_proteger_asignaciones_personal.sql` | Borrar una convocatoria ya no borra asignaciones (`RESTRICT`); correo opcional; 3 tipos de contrato también en bases nuevas; `quote.hour` |
 | `0014_permisos_personal.sql` | Permisos mínimos de `event_staff`, `convocatorias` y `mensajes_whatsapp_entrantes` |
 
-El módulo también usa `packages/db/supabase/migrations/20261130120000_horarios_por_actividad_en_eventos.sql`
-(horario de cada actividad).
+El módulo también usa `packages/db/supabase/migrations/20261130110000_horarios_por_actividad_en_eventos.sql`
+(horario de cada actividad). Antes se llamaba `20261130120000`; cambió de versión el 2026-12-02 porque
+coincidía con `20261130120000_rls_en_config.sql`. Es la misma migración, ya aplicada.
 
 La integración con WhatsApp, Meta y n8n está aplazada. Su modelo de datos (0010) se conserva porque
 la asignación lo usa, pero no hay rutas ni servicios de WhatsApp.
@@ -38,15 +39,16 @@ No se renombran porque ya están aplicados.
 1. Lo que trae un proyecto de Supabase: esquema `auth` y roles `anon`, `authenticated` y `service_role`.
 2. `packages/db/supabase/migrations/20260925150600_esquema.sql` y `20260926140400_rls_policies.sql`.
 3. Todas las de `supabase/migrations/` desde la `0004`, en orden de nombre, hasta la `0014`.
-4. `packages/db/supabase/migrations/20261130120000_horarios_por_actividad_en_eventos.sql`.
+4. `packages/db/supabase/migrations/20261130110000_horarios_por_actividad_en_eventos.sql`.
 
 `apps/server/test/instalacion-personal.test.ts` ejecuta exactamente esta ruta con los archivos
 reales; la lista está en `apps/server/test/helpers/instalacionPersonal.ts`. Esto instala **el
-módulo de personal**, no el proyecto completo (ver "Problemas conocidos").
+módulo de personal**, no el proyecto completo. Para toda la base, ver `instalacion.md`.
 
 ### Base actual de Supabase
 
-Tiene aplicadas todas las del módulo: de la 0004 a la 0014 y la 20261130120000. No falta ninguna.
+Tiene aplicadas todas las del módulo: de la 0004 a la 0014 y la 20261130110000 (aplicada cuando se
+llamaba 20261130120000). No falta ninguna.
 
 La 0013 y la 0014 se aplicaron el 2026-12-01, en este orden:
 
@@ -125,28 +127,31 @@ autorización. Si existe con un tipo distinto de `time`, la 0013 se detiene sin 
 
 ## Problemas conocidos fuera de este módulo (no corregidos)
 
-- **`event_quote_verification()`** borra los eventos pasados sin confirmar o sin pagar del todo y,
+- **`event_quote_verification()`** (desde la Fase 2 de la base lee la fecha de la cotización, con la
+  misma regla) borra los eventos pasados sin confirmar o sin pagar del todo y,
   por la cascada, también su personal asignado, incluso confirmado. Si alguno de esos eventos tiene
   convocatorias, falla entera. El 2026-12-01 ningún evento con personal cumplía la condición.
-- **Permisos globales:** `TRUNCATE` concedido a `anon` en 30 tablas y a `authenticated` en 32.
-  `anon` tiene todos los privilegios sobre `profiles`, `role` y `empleados`; RLS frena las
-  consultas, pero no `TRUNCATE`.
+- **Permisos globales:** resuelto. `20261201130000_sin_acceso_publico_a_tablas.sql`, aplicada en
+  Supabase (comprobado el 2026-12-02), quitó todos los permisos de `anon` y `authenticated` sobre las
+  tablas, también para las tablas futuras.
 - **`is_staff()`** vale para cualquier cuenta con perfil, incluido `trabajador`. La usan 36
   políticas en 19 tablas: catálogo, despachos, stock, pagos y otras. Ejemplo:
   `unavailability_users_staff_select` deja a cualquier cuenta leer los días no disponibles de todos.
+  Desde la `20261201130000` estas políticas ya no dan acceso por la API, porque esos roles no tienen
+  permisos; quedan como segunda barrera.
 - **Precios de las cotizaciones:**
   - `set_updated_at_event_quote()` usa `NEW.event_id`, que `quote_items` no tiene.
   - `update_total_quote()` suma el valor nuevo en un `UPDATE` sin restar el anterior.
-  - Ninguna migración crea `PriceVariants`.
-- **Diferencias entre las migraciones y la base de Supabase:**
-  - La 0004 no puede aplicarse después de la 0001-0003: borra un tipo que siguen usando.
-  - `events.date` y `events.hour` son obligatorias en las migraciones y opcionales en Supabase.
-  - `quote.address` y `profiles.key`, `bank_account` y `CC` no las crea ninguna migración.
+  - `PriceVariants` la crea, en una base nueva, la reconciliación `20261202120000` (ver `instalacion.md`).
+- **Diferencias entre las migraciones y la base de Supabase:** resueltas por la reconciliación
+  `20261202120000`, salvo `profiles.key`, `bank_account` y `CC`, que solo existen en Supabase y la
+  historia propone retirar (decisión D8). La 0004 sigue sin poder aplicarse después de la 0001-0003,
+  por eso la ruta empieza en la 0004.
 - **Historial de Supabase:** solo registra 6 migraciones de `packages/db`. La 20261101, la 20261107
   y la 20261130 están aplicadas pero sin registrar. **No usar `supabase db push`** sin decidir antes
   cómo reparar ese historial: volvería a ejecutarlas, y la 20261101 volvería a copiar datos.
 
-Por todo esto el proyecto completo todavía no se puede instalar desde cero. El módulo de personal sí.
+Desde el 2026-12-02 el proyecto completo también se puede instalar desde cero: ver `instalacion.md`.
 
 ## Pruebas
 

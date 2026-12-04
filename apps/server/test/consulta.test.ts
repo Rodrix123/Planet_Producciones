@@ -1,28 +1,27 @@
 // Pruebas del directorio de clientes (GET /api/consulta/clientes, /clientes/:id,
 // /clientes/:id/registros y /clientes/:id/registros/:cotizacionId).
 //
-// Montan la ruta real sobre un Postgres embebido (PGlite) con las columnas reales de Supabase
-// (test/fixtures/esquema_consulta.sql). No necesitan Docker, internet ni credenciales, y nunca
-// tocan la base real.
+// Montan la ruta real sobre un Postgres embebido (PGlite) instalado con las migraciones reales del
+// proyecto (test/helpers/instalacionProyecto.ts). No necesitan Docker, internet ni credenciales, y
+// nunca tocan la base real.
 //
 // Ejecutar:  npm run test --workspace apps/server
 
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
-import path from 'node:path';
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { cifrar, estaCifrado } from '@my-app/db/cifrado';
 import type { ClienteFicha, Paginacion, RegistroConsulta, ResumenCliente } from '../src/routes/consulta.routes';
+import { aplicar } from './helpers/instalacionPersonal';
+import { rutaProyectoDesdeCero } from './helpers/instalacionProyecto';
 
 // Clave de prueba para guardar teléfonos y documentos cifrados, como en la base real.
 process.env.CLAVE_CIFRADO_DATOS ??= Buffer.alloc(32, 7).toString('base64');
 
-const SQL_ESQUEMA = fs.readFileSync(path.join(__dirname, 'fixtures', 'esquema_consulta.sql'), 'utf8');
 const TABLAS = ['users', 'venue', 'transportation', 'quote', 'events'];
 
 interface RespuestaDirectorio {
@@ -132,7 +131,7 @@ before(async () => {
     })}`;
 
     db = await PGlite.create();
-    await db.exec(SQL_ESQUEMA);
+    await aplicar(db, rutaProyectoDesdeCero());
 
     const app = express();
     const { protegerCsrf, tokenCsrf } = await import('../src/csrf');
@@ -273,7 +272,7 @@ describe('Directorio', () => {
 });
 
 describe('Asociación de eventos con su cliente', () => {
-    it('un evento con events.client_id nulo queda bajo el cliente de su cotización', async () => {
+    it('un evento queda bajo el cliente de su cotización', async () => {
         const ana = await crearCliente('Ana');
         const otra = await crearCliente('Otra Persona');
         const evento = await insertar('events', { quote_id: await insertar('quote', { client_id: ana }) });
@@ -282,14 +281,16 @@ describe('Asociación de eventos con su cliente', () => {
         assert.deepEqual(await todosLosRegistros(otra), []);
     });
 
-    it('si el evento tiene su propio cliente, ese es el que cuenta', async () => {
-        const deLaCotizacion = await crearCliente('De La Cotizacion');
-        const delEvento = await crearCliente('Del Evento');
-        await insertar('events', { quote_id: await insertar('quote', { client_id: deLaCotizacion }), client_id: delEvento });
+    it('si la cotización cambia de cliente, su evento pasa al cliente nuevo', async () => {
+        const anterior = await crearCliente('Cliente Anterior');
+        const nuevo = await crearCliente('Cliente Nuevo');
+        const cotizacion = await insertar('quote', { client_id: anterior });
+        await insertar('events', { quote_id: cotizacion });
+        await db.query('update quote set client_id = $1 where id = $2', [nuevo, cotizacion]);
 
-        assert.equal((await todosLosRegistros(delEvento)).length, 1);
-        assert.deepEqual(await todosLosRegistros(deLaCotizacion), []);
-        assert.equal(filaDe(await directorio(), 'Del Evento').eventos, 1);
+        assert.equal((await todosLosRegistros(nuevo)).length, 1);
+        assert.deepEqual(await todosLosRegistros(anterior), []);
+        assert.equal(filaDe(await directorio(), 'Cliente Nuevo').eventos, 1);
     });
 
     it('cada cotización sale una sola vez y sin mezclarse entre clientes', async () => {
@@ -356,14 +357,13 @@ describe('Perfil del cliente', () => {
 });
 
 describe('Datos de cada registro', () => {
-    it('toma del evento lo que tiene y de la cotización lo que le falta', async () => {
+    it('fecha, hora, tipo y lugar de un evento son los de su cotización', async () => {
         const ana = await crearCliente('Ana');
-        const sedeCotizacion = await insertar('venue', { name: 'Sede vieja', city: 'Pereira' });
-        const sedeEvento = await insertar('venue', { name: 'Sede nueva', city: 'Manizales' });
+        const sede = await insertar('venue', { name: 'Sede nueva', city: 'Manizales' });
         const cotizacion = await insertar('quote', {
-            client_id: ana, event_type: 'Grado', date: '2026-12-10', hour: '18:00', venue_id: sedeCotizacion
+            client_id: ana, event_type: 'Grado', date: '2026-12-24', hour: '18:00', venue_id: sede, address: 'Calle 10 # 5-20'
         });
-        await insertar('events', { quote_id: cotizacion, date: '2026-12-24', venue_id: sedeEvento });
+        await insertar('events', { quote_id: cotizacion });
 
         const registro = await unicoRegistro(ana);
         assert.equal(registro.fecha, '2026-12-24');
@@ -371,50 +371,34 @@ describe('Datos de cada registro', () => {
         assert.equal(registro.tipoEvento, 'Grado');
         assert.equal(registro.lugar, 'Sede nueva');
         assert.equal(registro.ciudad, 'Manizales');
+        assert.equal(registro.direccion, 'Calle 10 # 5-20');
     });
 
-    it('un evento sin fecha ni hora propias usa las de su cotización', async () => {
+    it('un evento sin hora en su cotización no muestra hora', async () => {
         const ana = await crearCliente('Ana');
-        await insertar('events', { quote_id: await insertar('quote', { client_id: ana, date: '2026-11-20', hour: '20:30' }) });
-
-        const registro = await unicoRegistro(ana);
-        assert.equal(registro.fecha, '2026-11-20');
-        assert.equal(registro.hora, '20:30:00');
-    });
-
-    it('la hora 00:00 de relleno de "finalizar" no se muestra como hora real', async () => {
-        const ana = await crearCliente('Ana');
-        const cotizacion = await insertar('quote', { client_id: ana, date: '2026-11-20' });
-        await insertar('events', { quote_id: cotizacion, date: '2026-11-20', hour: '00:00:00' });
+        await insertar('events', { quote_id: await insertar('quote', { client_id: ana, date: '2026-11-20' }) });
 
         assert.equal((await unicoRegistro(ana)).hora, null);
     });
 
-    it('si hay hora 00:00 de relleno y la cotización tiene hora, gana la de la cotización', async () => {
+    it('un evento a medianoche conserva su hora', async () => {
         const ana = await crearCliente('Ana');
-        await insertar('events', { quote_id: await insertar('quote', { client_id: ana, hour: '15:00' }), hour: '00:00:00' });
-
-        assert.equal((await unicoRegistro(ana)).hora, '15:00:00');
-    });
-
-    it('un evento creado de verdad a medianoche conserva su hora', async () => {
-        const ana = await crearCliente('Ana');
-        await insertar('events', { quote_id: await insertar('quote', { client_id: ana, hour: '00:00:00' }), hour: '00:00:00' });
+        await insertar('events', { quote_id: await insertar('quote', { client_id: ana, hour: '00:00:00' }) });
 
         assert.equal((await unicoRegistro(ana)).hora, '00:00:00');
     });
 
-    it('un lugar escrito a mano en el evento gana a la sede anterior de la cotización', async () => {
+    it('un lugar escrito a mano se muestra con su dirección', async () => {
         const ana = await crearCliente('Ana');
-        const sede = await insertar('venue', { name: 'Sede anterior', city: 'Pereira' });
         await insertar('events', {
-            quote_id: await insertar('quote', { client_id: ana, venue_id: sede }),
-            venue_nombre_manual: 'Finca Los Cedros',
-            venue_direccion_manual: 'Km 4 vía al Magdalena'
+            quote_id: await insertar('quote', {
+                client_id: ana, venue_nombre_manual: 'Finca Los Cedros', venue_direccion_manual: 'Km 4 vía al Magdalena'
+            })
         });
 
         const registro = await unicoRegistro(ana);
         assert.equal(registro.lugar, 'Finca Los Cedros');
+        assert.equal(registro.ciudad, null);
         assert.equal(registro.direccion, 'Km 4 vía al Magdalena');
     });
 
@@ -582,7 +566,7 @@ describe('Solo lectura', () => {
     beforeEach(async () => {
         ana = await crearCliente('Ana');
         cotizacion = await insertar('quote', { client_id: ana, total: 1000 });
-        await insertar('events', { quote_id: cotizacion, hour: '00:00:00' });
+        await insertar('events', { quote_id: cotizacion });
         antes = await volcado();
     });
 
