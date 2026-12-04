@@ -120,7 +120,7 @@ const SQL_REGISTROS = `
         v.city as ciudad,
         ${DIRECCION_SQL} as direccion,
         t.city as transporte_ciudad,
-        t.price as transporte_precio,
+        q.transporte_precio,
         e.id as event_id,
         e.confirmed,
         e.initial_payment,

@@ -536,12 +536,22 @@ function idOpcional(valor: unknown, campo: string): number | null {
 }
 
 /**
- * Lanza ErrorEvento si la sede o el transporte indicado no existe.
+ * Lanza ErrorEvento si la sede indicada no existe.
  */
-async function existeFila(supabase: SupabaseClient, tabla: "venue" | "transportation", id: number, nombre: string) {
+async function existeFila(supabase: SupabaseClient, tabla: "venue", id: number, nombre: string) {
   const { data, error } = await supabase.from(tabla).select("id").eq("id", id).maybeSingle();
   if (error) throw error;
   if (!data) throw new ErrorEvento(`${nombre} no existe.`);
+}
+
+/**
+ * Precio vigente del transporte indicado. Lanza ErrorEvento si no existe.
+ */
+async function precioDelTransporte(supabase: SupabaseClient, id: number): Promise<number> {
+  const { data, error } = await supabase.from("transportation").select("price").eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new ErrorEvento("El transporte no existe.");
+  return Number(data.price);
 }
 
 /**
@@ -574,12 +584,10 @@ export async function listarOpcionesEvento(supabase: SupabaseClient): Promise<Op
   };
 }
 
-// Un servicio ya identificado en el catálogo, con su precio vigente.
+// Un servicio ya identificado en el catálogo. Su precio lo pone la base al guardarlo (quote_items.precio).
 interface ItemResuelto {
   varianteId: number;
   cantidad: number;
-  /** Precio unitario vigente en "PriceVariants". */
-  precio: number;
   nota: string | null;
 }
 
@@ -593,16 +601,10 @@ interface FilaVariante {
   inventory: { type: string } | null;
 }
 
-interface FilaTramo {
-  id_variant: number;
-  quantity: number;
-  price: number | string;
-}
-
 /**
  * Convierte los servicios elegidos (categoría + nombre) en variantes del
- * catálogo de la base, con su precio actual. Los precios que importan son los
- * de la base, no los que mostró el navegador.
+ * catálogo de la base. El precio no viaja desde el navegador: al guardar cada
+ * servicio, la base le pone el del catálogo (trigger precio_linea, Fase 3).
  */
 async function resolverItems(supabase: SupabaseClient, items: unknown): Promise<ItemResuelto[]> {
   if (!Array.isArray(items) || items.length === 0) {
@@ -614,23 +616,6 @@ async function resolverItems(supabase: SupabaseClient, items: unknown): Promise<
     .from("inventory_variants")
     .select("id, simple_description, inventory(type)");
   if (error) throw error;
-
-  // El precio vive en "PriceVariants": un tramo exacto para (variante, cantidad) ya es el
-  // precio TOTAL de ese tramo; sin tramo exacto se usa el tramo base (quantity=1) por unidad.
-  const tramos = await supabase.from("PriceVariants").select("id_variant, quantity, price");
-  if (tramos.error) throw tramos.error;
-  const tramosPorVariante = new Map<number, FilaTramo[]>();
-  for (const t of tramos.data as FilaTramo[]) {
-    const lista = tramosPorVariante.get(t.id_variant) ?? [];
-    lista.push(t);
-    tramosPorVariante.set(t.id_variant, lista);
-  }
-  const precioUnitario = (varianteId: number, cantidad: number): number => {
-    const lista = tramosPorVariante.get(varianteId) ?? [];
-    const exacto = lista.find((t) => Number(t.quantity) === cantidad);
-    if (exacto) return Number(exacto.price) / cantidad;
-    return Number(lista.find((t) => Number(t.quantity) === 1)?.price ?? 0);
-  };
 
   const variantes = new Map<string, { id: number }>();
   const variantesPorId = new Map<number, { id: number }>();
@@ -662,7 +647,6 @@ async function resolverItems(supabase: SupabaseClient, items: unknown): Promise<
     porVariante.set(variante.id, {
       varianteId: variante.id,
       cantidad: total,
-      precio: precioUnitario(variante.id, total),
       nota: previo?.nota || nota || null,
     });
   }
@@ -707,7 +691,7 @@ async function obtenerCliente(
 /**
  * Crea un evento nuevo. events.quote_id es obligatorio y único, así que cada
  * evento lleva su propia cotización (public.quote) con sus servicios
- * (public.quote_items); el total sale de esos servicios. Los datos del evento
+ * (public.quote_items); el total es el transporte más esos servicios. Los datos del evento
  * (fecha, hora, tipo, lugar, dirección, cliente y transporte) se guardan solo en la
  * cotización, que se crea primero: la regla de fecha máxima de la base (trigger
  * max_date_validation, al crear el evento) revisa la fecha de la cotización.
@@ -752,10 +736,11 @@ export async function crearEvento(supabase: SupabaseClient, datos: NuevoEvento):
   if (documento && !esDocumentoValido(documento)) throw new ErrorEvento(MENSAJE_DOCUMENTO);
 
   const items = await resolverItems(supabase, datos.items);
-  const totalEsperado = Math.round(items.reduce((suma, i) => suma + i.precio * i.cantidad, 0) * 100) / 100;
 
   if (venueId !== null) await existeFila(supabase, "venue", venueId, "La sede");
-  if (transporteId !== null) await existeFila(supabase, "transportation", transporteId, "El transporte");
+  // El total arranca en el transporte, como en el cotizador, que lo muestra incluido; antes se guardaba
+  // sin él. Cada servicio se suma al guardarlo (trigger update_total_quote).
+  const transporte = transporteId !== null ? await precioDelTransporte(supabase, transporteId) : 0;
 
   const cliente = await obtenerCliente(supabase, { nombre, email, telefono, documento });
   let quoteId: number | null = null;
@@ -782,6 +767,7 @@ export async function crearEvento(supabase: SupabaseClient, datos: NuevoEvento):
       .from("quote")
       .insert({
         ...logistica,
+        total: transporte,
         cliente_nombre: nombre,
         cliente_telefono: cifrar(telefono || null),
         cliente_documento: cifrar(documento || null),
@@ -804,15 +790,6 @@ export async function crearEvento(supabase: SupabaseClient, datos: NuevoEvento):
         items.map((i) => ({ quote_id: quoteId, variant_id: i.varianteId, quantity: i.cantidad, nota: i.nota })),
       );
     if (servicios.error) throw servicios.error;
-
-    // Un trigger de la base suma cada servicio al total de la cotización. Si el
-    // total no coincide con la suma de los precios vigentes, se corrige.
-    const total = await supabase.from("quote").select("total").eq("id", quoteId).single();
-    if (total.error) throw total.error;
-    if (Number(total.data.total) !== totalEsperado) {
-      const ajuste = await supabase.from("quote").update({ total: totalEsperado }).eq("id", quoteId);
-      if (ajuste.error) throw ajuste.error;
-    }
 
     return await cargarEvento(supabase, evento.data.id as number);
   } catch (error) {

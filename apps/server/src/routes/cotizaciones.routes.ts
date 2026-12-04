@@ -45,10 +45,18 @@ const CONDICION_SQL: Record<EstadoCotizacion, string> = {
 // transporte) es siempre la de la cotización, también cuando ya es un evento (ver lugarEvento.ts); del
 // evento solo se leen su estado y su contrato. Nombre, teléfono y documento salen de la propia
 // cotización y solo si faltan (cotizaciones antiguas) del cliente.
+//
+// El total es la suma de sus partes, guardadas en la base (Fase 3, migración 20261203160000): el precio
+// de cada servicio (quote_items.precio), el del transporte (transporte_precio), los elementos adicionales
+// y un ajuste con lo que el total tenga y sus partes no expliquen (las cotizaciones de octubre sin
+// servicios guardados). Lo mantienen los triggers de la base; aquí nunca se fija a mano.
 const SELECT_BASE = `
     select
         q.id,
         q.total,
+        q.transporte_precio,
+        q.ajuste_total,
+        q.precio_cambiado_en,
         q.created_at,
         q.estado as quote_estado,
         q.event_type,
@@ -77,6 +85,11 @@ const SELECT_BASE = `
 interface FilaCotizacion {
     id: number;
     total: string;
+    transporte_precio: string;
+    /** Lo que el total tiene y sus partes no explican (0 si cuadra). */
+    ajuste_total: string;
+    /** Desde cuándo hay un cambio de precio del catálogo sin revisar (null si no hay). */
+    precio_cambiado_en: string | null;
     created_at: string;
     quote_estado: EstadoCotizacion;
     event_type: string | null;
@@ -142,6 +155,9 @@ function mapCotizacion(fila: FilaCotizacion, items: ItemGuardado[] = [], extras:
         transportationId: fila.transportation_id,
         fechaEvento: fila.fecha_evento,
         total: Number(fila.total),
+        transportePrecio: Number(fila.transporte_precio),
+        ajusteTotal: Number(fila.ajuste_total),
+        precioCambiadoEn: fila.precio_cambiado_en,
         estado: derivarEstado(fila),
         creadaEn: fila.created_at,
         items,
@@ -173,37 +189,27 @@ const CAMPOS_CIFRADOS = ['cliente_telefono', 'cliente_documento'] as const;
 const descifrarFila = (fila: FilaCotizacion): FilaCotizacion => descifrarCampos(fila, CAMPOS_CIFRADOS);
 
 async function obtenerItems(quoteId: string | number): Promise<ItemGuardado[]> {
-    // El precio vive en "PriceVariants": un tramo exacto para (variante, cantidad)
-    // ya es el precio TOTAL de ese tramo (ej. x8 = $3.700.000); si no hay tramo exacto
-    // (cantidades libres como sillas/mesas), se usa el tramo base (quantity=1) como
-    // precio por unidad.
+    // Cada línea guarda lo que se cobra por ella (quote_items.precio): el tramo exacto de "PriceVariants"
+    // para esa cantidad o el precio por unidad por la cantidad. Es el precio con que se cotizó, o el del
+    // último cambio del catálogo si la cotización no estaba en firme. Aquí se muestra por unidad.
     const { rows } = await pool.query(
-        `select qi.variant_id, qi.quantity, qi.nota, iv.simple_description, iv.detailed_description, i.type,
-                exact.price as precio_tramo_exacto,
-                base.price as precio_base
+        `select qi.variant_id, qi.quantity, qi.nota, qi.precio, iv.simple_description, iv.detailed_description, i.type
          from quote_items qi
          join inventory_variants iv on iv.id = qi.variant_id
          join inventory i on i.id = iv.inventory_id
-         left join "PriceVariants" exact on exact.id_variant = qi.variant_id and exact.quantity = qi.quantity
-         left join "PriceVariants" base on base.id_variant = qi.variant_id and base.quantity = 1
          where qi.quote_id = $1
          order by i.type, iv.simple_description`,
         [quoteId]
     );
-    return rows.map((r) => {
-        const precioUnit = r.precio_tramo_exacto !== null
-            ? Number(r.precio_tramo_exacto) / r.quantity
-            : Number(r.precio_base) || 0;
-        return {
-            variantId: Number(r.variant_id),
-            cantidad: r.quantity,
-            tag: r.type,
-            nombre: r.simple_description,
-            descripcion: r.detailed_description || '',
-            precioUnit,
-            nota: r.nota
-        };
-    });
+    return rows.map((r) => ({
+        variantId: Number(r.variant_id),
+        cantidad: r.quantity,
+        tag: r.type,
+        nombre: r.simple_description,
+        descripcion: r.detailed_description || '',
+        precioUnit: Number(r.precio) / r.quantity,
+        nota: r.nota
+    }));
 }
 
 /** Elementos adicionales (externos) de una cotización, en el orden en que se agregaron. */
@@ -277,11 +283,10 @@ cotizacionesRouter.post('/', limiteCotizar, asyncHandler(async (req, res) => {
         // Lo que escribió esta persona queda guardado en la propia cotización.
         // El `do update` que no cambia nada solo sirve para que `returning id` devuelva el cliente.
         //
-        // `total` arranca en solo el transporte (lo único que esta ruta no deriva de
-        // quote_items): la tabla `quote` tiene un trigger propio (update_total_quote) que
-        // suma/resta automáticamente el precio de cada quote_items al insertarlo/borrarlo,
-        // así que el total de los servicios NUNCA se fija a mano — eso es lo que provocaba
-        // que total quedara desincronizado (y hasta negativo) frente al constraint de la BD.
+        // `total` arranca en solo el transporte (la base guarda su precio en transporte_precio): el
+        // trigger update_total_quote de quote_items suma el precio de cada servicio al insertarlo, así
+        // que el total de los servicios NUNCA se fija a mano — eso es lo que provocaba que total
+        // quedara desincronizado (y hasta negativo) frente al constraint de la BD.
         const { rows } = await pool.query<{ id: string; created_at: string }>(
             `with cliente as (
                  insert into users (email, name, phone, documento) values ($1, $2, $3, $4)
@@ -401,18 +406,47 @@ cotizacionesRouter.put('/:id/items', requireRole('administrador'), asyncHandler(
         return res.status(400).json({ status: 'error', message: 'La lista de elementos adicionales no es válida. Revisa el nombre, la cantidad y el precio de cada uno.' });
     }
 
+    // Una cotización cuyo total no cuadra con sus partes (ajuste distinto de 0, como las de octubre sin
+    // servicios guardados) no se edita sin que la administradora elija qué total queda: el guardado, que
+    // ya incluía lo que se cobró, o el recalculado con los servicios elegidos (decisión del 3-dic).
+    const totalElegido = (req.body as { total?: unknown }).total;
+    if (totalElegido !== undefined && totalElegido !== 'guardado' && totalElegido !== 'recalculado') {
+        return res.status(400).json({ status: 'error', message: 'El total elegido no es válido' });
+    }
+
     const [fila, itemsAntes, extrasAntes] = await Promise.all([obtenerFilaCotizacion(req.params.id), obtenerItems(req.params.id), obtenerExtras(req.params.id)]);
     if (!fila) return res.status(404).json({ status: 'error', message: 'Cotización no encontrada' });
+    if (Number(fila.ajuste_total) !== 0 && totalElegido === undefined) {
+        return res.status(400).json({
+            status: 'error',
+            message: 'El total guardado de esta cotización no coincide con sus servicios. Elige si conservas el total guardado o usas el recalculado.'
+        });
+    }
 
     const nuevoEstado = fila.quote_estado === 'recibida' ? 'en_revision' : fila.quote_estado;
 
     // Todo o nada: antes los servicios se borraban y se insertaban por separado, y si la
     // inserción fallaba (p. ej. un servicio que ya no existe) la cotización se quedaba SIN servicios.
-    // `quote.total` lo mantiene el trigger update_total_quote() con cada insert/delete de
-    // quote_items — no se recalcula ni se fija a mano aquí (ver nota en POST / más arriba).
+    // `quote.total` lo mantienen los triggers de la base con el precio guardado de cada línea: no se
+    // recalcula ni se fija a mano aquí (ver nota en POST / más arriba).
     const db = await pool.connect();
     try {
         await db.query('begin');
+        const { rows: [actual] } = await db.query<{ total: string; en_firme: boolean }>(
+            'select total, public.cotizacion_congelada(id) as en_firme from quote where id = $1 for update',
+            [fila.id]
+        );
+        // En firme (contrato enviado, evento definitivo, algún pago): los servicios que siguen con la misma
+        // cantidad conservan el precio con que se cotizaron; los nuevos entran con el precio de hoy. Si no
+        // está en firme, todos llevan el precio de hoy, que es el que ya tienen guardado.
+        const preciosAntes = new Map<string, string>();
+        if (actual.en_firme) {
+            const { rows } = await db.query<{ variant_id: string; quantity: number; precio: string }>(
+                'select variant_id, quantity, precio from quote_items where quote_id = $1',
+                [fila.id]
+            );
+            for (const r of rows) preciosAntes.set(`${r.variant_id}:${r.quantity}`, r.precio);
+        }
         await db.query('delete from quote_items where quote_id = $1', [fila.id]);
         if (extras !== undefined) {
             // El trigger update_total_quote_extra resta cada elemento al borrarlo y suma los nuevos al insertarlos.
@@ -433,22 +467,34 @@ cotizacionesRouter.put('/:id/items', requireRole('administrador'), asyncHandler(
             }
         }
         if (items.length > 0) {
+            // Sin precio (null), la base pone el del catálogo (trigger precio_linea).
             await db.query(
-                `insert into quote_items (quote_id, variant_id, quantity, nota)
-                 select $1, s.variante, s.cantidad, s.nota
-                 from unnest($2::bigint[], $3::int[], $4::text[]) as s(variante, cantidad, nota)`,
-                [fila.id, items.map((i) => i.variantId), items.map((i) => i.cantidad), items.map((i) => i.nota ?? null)]
+                `insert into quote_items (quote_id, variant_id, quantity, nota, precio)
+                 select $1, s.variante, s.cantidad, s.nota, s.precio
+                 from unnest($2::bigint[], $3::int[], $4::text[], $5::numeric[]) as s(variante, cantidad, nota, precio)`,
+                [
+                    fila.id, items.map((i) => i.variantId), items.map((i) => i.cantidad), items.map((i) => i.nota ?? null),
+                    items.map((i) => preciosAntes.get(`${i.variantId}:${i.cantidad}`) ?? null)
+                ]
             );
+        }
+        // El total guardado se conserva moviendo la diferencia al ajuste; el recalculado deja el ajuste en 0.
+        if (totalElegido === 'guardado') {
+            await db.query('update quote set ajuste_total = ajuste_total + ($2::numeric - total) where id = $1', [fila.id, actual.total]);
+        } else if (totalElegido === 'recalculado') {
+            await db.query('update quote set ajuste_total = 0 where id = $1', [fila.id]);
         }
         await db.query(
             `with estado as (update quote set estado = $1, updated_at = now() where id = $2 returning id)
-             insert into quote_historial (quote_id, profile_id, profile_nombre, tipo, items_antes, items_despues, estado_antes, estado_despues)
-             values ($2, $3, $4, 'edicion', $5, $6, $7, $1)`,
+             insert into quote_historial (quote_id, profile_id, profile_nombre, tipo, comentario, items_antes, items_despues, estado_antes, estado_despues)
+             values ($2, $3, $4, 'edicion', $8, $5, $6, $7, $1)`,
             [
                 nuevoEstado, fila.id, req.usuario!.id, req.usuario!.nombre,
                 JSON.stringify([...itemsAntes, ...resumenExtras(extrasAntes)]),
                 JSON.stringify([...items, ...(extras === undefined ? resumenExtras(extrasAntes) : extras.map((e) => ({ externo: true, tag: e.tag, nombre: e.nombre, cantidad: e.cantidad, precioUnit: e.precioUnit })))]),
-                fila.quote_estado
+                fila.quote_estado,
+                totalElegido === 'guardado' ? 'Se conservó el total guardado.'
+                    : totalElegido === 'recalculado' ? 'El total se recalculó con los servicios elegidos.' : null
             ]
         );
         await db.query('commit');
@@ -573,19 +619,17 @@ cotizacionesRouter.put('/:id/datos', requireRole('administrador'), asyncHandler(
         ]
     );
 
-    // El transporte no pasa por quote_items, así que a diferencia de los servicios
-    // (que el trigger update_total_quote mantiene solo) hay que ajustar `quote.total`
-    // a mano por la diferencia exacta cuando cambia (incluyendo el caso de quitarlo del todo).
-    // El transporte anterior es el que se acaba de reemplazar en la misma tabla: antes, con el
-    // evento, se leía de una copia que volvía a aparecer y se descontaba dos veces (H2).
-    if (transportationIdProvisto && nuevoTransportationId !== fila.transportation_id) {
-        const [precioNuevo, precioViejo] = await Promise.all([
-            precioTransporte(nuevoTransportationId),
-            precioTransporte(fila.transportation_id)
-        ]);
-        await pool.query('update quote set total = total + $1 where id = $2', [precioNuevo - precioViejo, fila.id]);
-    }
+    // Al cambiar el transporte, la base cambia su precio guardado y el total por la diferencia (trigger
+    // cuadrar_total, Fase 3), también al quitarlo del todo. Antes se ajustaba aquí a mano, y con el
+    // evento se leía de una copia que volvía a aparecer y se descontaba dos veces (H2).
+    res.json(await cargarCotizacion(req.params.id));
+}));
 
+// La administradora da por visto el cambio de precio del catálogo: se quitan el aviso del detalle y la
+// marca de la lista. El cambio sigue en el historial.
+cotizacionesRouter.post('/:id/precio-revisado', requireRole('administrador'), asyncHandler(async (req, res) => {
+    const { rowCount } = await pool.query('update quote set precio_cambiado_en = null where id = $1', [req.params.id]);
+    if (!rowCount) return res.status(404).json({ status: 'error', message: 'Cotización no encontrada' });
     res.json(await cargarCotizacion(req.params.id));
 }));
 

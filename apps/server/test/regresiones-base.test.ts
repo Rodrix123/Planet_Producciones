@@ -1,9 +1,9 @@
 // Regresiones de los cuatro casos documentados en el diagnóstico de la base de datos
 // (docs/base-de-datos/diagnostico-reorganizacion-2026-12-01.md, sección 1.5).
 //
-// Los casos que siguen abiertos están marcados como pendientes (todo) de la fase que los corrige: se
-// ejecutan y se reportan, pero no hacen fallar la suite. Cuando una fase corrige su caso, la prueba
-// pasa y se le quita la marca para que vuelva a proteger. H2 se corrigió en la Fase 2.
+// Mientras un caso seguía abierto, su prueba estaba marcada como pendiente (todo) de la fase que lo
+// corrige. Ya no queda ninguno: H2 se corrigió en la Fase 2; H3 y H10, en la Fase 3 (cada línea guarda
+// su precio y el total es la suma de lo guardado).
 //
 // Corren sobre el servidor real y una base instalada con las migraciones reales (helpers/servidor.ts),
 // con sus triggers de producción. Nunca tocan la base real.
@@ -45,35 +45,36 @@ describe('Regresiones de la base de datos (casos del diagnóstico)', () => {
         assert.equal(c.transportationId, null);
     });
 
-    it('H3: quitar un servicio cuyo precio subió después de cotizar descuenta lo que se cotizó',
-        { todo: 'Fase 3: precio guardado por línea (D6)' }, async () => {
+    it('H3: quitar un servicio cuyo precio subió después de cotizar descuenta lo que la cotización tiene guardado',
+        async () => {
             const id = await cotizacionCompleta();
             await subirPrecioDelPiso(4000000);
 
             const r = await api('PUT', `/api/cotizaciones/${id}/items`, { items: [{ variantId: MESA, cantidad: 10 }] });
 
             assert.equal(r.status, 200);
-            assert.equal(r.json.total, SIN_EL_PISO); // hoy descuenta $4.000.000 y deja $650.000
+            // Antes de la Fase 3 restaba el precio de ese momento sin haber sumado la subida: dejaba $650.000.
+            assert.equal(r.json.total, SIN_EL_PISO);
         });
 
     it('H3: si el precio subió mucho, quitar el servicio no responde un error 500',
-        { todo: 'Fase 3: precio guardado por línea (D6)' }, async () => {
+        async () => {
             const id = await cotizacionCompleta();
             await subirPrecioDelPiso(9000000);
 
             const r = await api('PUT', `/api/cotizaciones/${id}/items`, { items: [{ variantId: MESA, cantidad: 10 }] });
 
-            assert.equal(r.status, 200); // hoy el total queda negativo y falla quote_total_check
+            assert.equal(r.status, 200); // antes de la Fase 3 el total quedaba negativo y fallaba quote_total_check
             assert.equal(r.json.total, SIN_EL_PISO);
         });
 
     it('H10: cambiar la cantidad de una línea de la cotización en la base no falla y el total queda bien',
-        { todo: 'Fase 3: el trigger roto y update_total_quote se corrigen juntos' }, async () => {
+        async () => {
             const id = await cotizacionCompleta();
 
-            // Hoy el trigger set_updated_at de quote_items usa NEW.event_id, que esa tabla no tiene, y el
-            // UPDATE falla. Quitarlo solo no basta: update_total_quote, en un UPDATE, suma la línea nueva
-            // completa sin restar la anterior, y el total quedaría mal sin que nadie lo note.
+            // Antes de la Fase 3 el trigger set_updated_at de quote_items usaba NEW.event_id, que esa tabla
+            // no tiene, y el UPDATE fallaba. Quitarlo solo no bastaba: update_total_quote, en un UPDATE,
+            // sumaba la línea nueva completa sin restar la anterior.
             await ctx.db.query('UPDATE quote_items SET quantity = 12 WHERE quote_id = $1 AND variant_id = $2', [id, MESA]);
 
             const fila = await ctx.db.query<{ quantity: number }>('SELECT quantity FROM quote_items WHERE quote_id = $1 AND variant_id = $2', [id, MESA]);

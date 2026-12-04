@@ -69,11 +69,15 @@ export const FASE_2 = 'packages/db/supabase/migrations/20261203120000_logistica_
 export const REVERSA_FASE_2 = 'packages/db/supabase/respaldos/20261203120000_logistica_solo_en_quote.revertir.sql';
 /** Consulta de solo lectura que cuenta lo que copiaría la Fase 2 (para ejecutarla antes en Supabase). */
 export const VISTA_PREVIA_FASE_2 = 'packages/db/supabase/consultas/20261203120000_logistica_solo_en_quote.vista_previa.sql';
+export const FASE_3 = 'packages/db/supabase/migrations/20261203160000_precio_guardado_por_linea.sql';
+export const REVERSA_FASE_3 = 'packages/db/supabase/respaldos/20261203160000_precio_guardado_por_linea.revertir.sql';
+/** Consulta de solo lectura que cuenta cómo quedarían las cotizaciones con la Fase 3. */
+export const VISTA_PREVIA_FASE_3 = 'packages/db/supabase/consultas/20261203160000_precio_guardado_por_linea.vista_previa.sql';
 
 /** La ruta documentada para instalar la base del proyecto desde cero. */
 export function rutaProyectoDesdeCero(): Paso[] {
     return [SUPABASE, PG_CRON, ...RUTA.map((f) => sinExtensionPgCron(migracion(f))), migracion(RECONCILIACION), migracion(FASE_1),
-        migracion(FASE_2)];
+        migracion(FASE_2), migracion(FASE_3)];
 }
 
 /** La ruta desde cero hasta la migración `archivo` incluida (su nombre, sin carpeta). */
@@ -162,11 +166,19 @@ export function rutaProyectoSupabaseAntesDeLaFase2(): Paso[] {
 }
 
 /**
- * Una base como la de Supabase hoy: la Fase 1 se aplicó el 2026-12-02 y la Fase 2 el 2026-12-03 (las
- * dos verificadas con las consultas del final de cada migración).
+ * Una base como la de Supabase antes de la Fase 3 (hasta el 2026-12-03): con las Fases 1 y 2 ya
+ * aplicadas. Sirve para probar la Fase 3 tal como la encontró.
+ */
+export function rutaProyectoSupabaseAntesDeLaFase3(): Paso[] {
+    return [...rutaProyectoSupabaseAntesDeLaFase2(), migracion(FASE_2)];
+}
+
+/**
+ * Una base como la de Supabase hoy: la Fase 1 se aplicó el 2026-12-02, y las Fases 2 y 3 el
+ * 2026-12-03 (las tres verificadas con las consultas del final de cada migración).
  */
 export function rutaProyectoSupabaseActual(): Paso[] {
-    return [...rutaProyectoSupabaseAntesDeLaFase2(), migracion(FASE_2)];
+    return [...rutaProyectoSupabaseAntesDeLaFase3(), migracion(FASE_3)];
 }
 
 /** Todo lo que define el esquema public, en un formato que se puede comparar entre dos bases. */

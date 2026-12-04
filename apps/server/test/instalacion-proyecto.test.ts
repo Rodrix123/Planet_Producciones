@@ -15,18 +15,22 @@ import { aplicar, migracion, type Paso } from './helpers/instalacionPersonal';
 import {
     FASE_1,
     FASE_2,
+    FASE_3,
     RECONCILIACION,
     REVERSA_FASE_1,
     REVERSA_FASE_2,
+    REVERSA_FASE_3,
     REVERSA_RECONCILIACION,
     SOLO_PRODUCCION,
     VISTA_PREVIA_FASE_2,
+    VISTA_PREVIA_FASE_3,
     esquemaDe,
     rutaProyectoDesdeCero,
     rutaProyectoHasta,
     rutaProyectoSupabaseActual,
     rutaProyectoSupabaseAntesDeLaFase1,
-    rutaProyectoSupabaseAntesDeLaFase2
+    rutaProyectoSupabaseAntesDeLaFase2,
+    rutaProyectoSupabaseAntesDeLaFase3
 } from './helpers/instalacionProyecto';
 
 const HASTA_LA_RECONCILIACION = () => rutaProyectoHasta('20261202120000_reconciliar_esquema_con_supabase.sql');
@@ -80,11 +84,15 @@ describe('Instalación de la base completa del proyecto', () => {
         // La logística del evento vive solo en la cotización (Fase 2).
         assert.equal(await columnasDeLogistica(pg, 'events'), 0);
         assert.equal(await columnasDeLogistica(pg, 'quote'), 9);
+        // Cada cotización guarda lo que cobra por cada parte (Fase 3).
+        assert.equal(await valor(pg, `select count(*)::int from information_schema.columns
+                                      where table_schema = 'public' and (table_name, column_name) in
+                                        (('quote_items', 'precio'), ('quote', 'transporte_precio'), ('quote', 'ajuste_total'), ('quote', 'precio_cambiado_en'))`), 4);
         // La tarea de borrado de eventos vencidos queda programada, como en Supabase (H4, decisión D4).
         assert.equal(await valor(pg, `select count(*)::int from cron.job where command ilike '%event_quote_verification%'`), 1);
     });
 
-    it('una base nueva queda igual a la de Supabase de hoy (con las Fases 1 y 2)', async () => {
+    it('una base nueva queda igual a la de Supabase de hoy (con las Fases 1, 2 y 3)', async () => {
         const nueva = await esquemaDe(await base(rutaProyectoDesdeCero()));
         const supabase = await esquemaDe(await base(rutaProyectoSupabaseActual()));
 
@@ -399,5 +407,217 @@ describe('Fase 2: la logística del evento vive solo en quote (20261203120000)',
             /La fecha del evento no puede ser mayor a 365 días a partir de hoy/);
         await pg.exec(`insert into public.events (quote_id) values (22)`);
         assert.equal(await valor(pg, `select count(*)::int from public.events`), 1);
+    });
+});
+
+/**
+ * Cotizaciones como las de Supabase antes de la Fase 3, creadas con los triggers de entonces (el total
+ * suma el precio vigente de cada servicio al guardarlo):
+ *   1 recibida, con transporte y dos servicios        5 evento con un pago (en firme)
+ *   2 evento finalizado, tramo exacto de 8 mesas      6 evento creado desde «Nuevo evento»: transporte sin cobrar
+ *   3 contrato enviado (en firme)                     7 cancelada (en firme)
+ *   4 de octubre, sin servicios guardados             8 con un elemento adicional
+ */
+const COTIZACIONES_ANTES_DE_LA_FASE_3 = `
+    insert into public.inventory (id, name, type) values (901, 'Piso', 'PISO'), (902, 'Mesas', 'MOBILIARIO');
+    insert into public.inventory_variants (id, inventory_id, simple_description) values (901, 901, '5 x 5'), (902, 902, 'Mesa cóctel');
+    insert into public."PriceVariants" (id_variant, quantity, price) values (901, 1, 3800000), (902, 1, 40000), (902, 8, 280000);
+    insert into public.transportation (id, city, price) values (901, 'Manizales', 450000);
+    insert into public.quote (id, total, estado, transportation_id) values
+        (1, 450000, 'en_revision', 901), (2, 0, 'finalizada', null), (3, 450000, 'finalizada', 901),
+        (4, 2500000, 'en_revision', 901), (5, 0, 'finalizada', null), (6, 0, 'finalizada', 901),
+        (7, 0, 'cancelada', null), (8, 0, 'en_revision', null);
+    insert into public.quote_items (quote_id, variant_id, quantity) values
+        (1, 901, 1), (1, 902, 10), (2, 902, 8), (3, 901, 1), (5, 902, 10), (6, 901, 1), (7, 902, 10), (8, 902, 10);
+    insert into public.quote_extra_items (quote_id, name, quantity, unit_price) values (8, 'Planta eléctrica', 2, 500000);
+    insert into public.events (id, quote_id, contrato_enviado_en, total_paid) values
+        (2, 2, null, 0), (3, 3, now(), 0), (5, 5, null, 100000), (6, 6, null, 0);`;
+
+/** Los totales de las 8 cotizaciones de COTIZACIONES_ANTES_DE_LA_FASE_3, en orden. */
+const TOTALES_ANTES_DE_LA_FASE_3 = [4650000, 280000, 4250000, 2500000, 400000, 3800000, 400000, 1400000];
+
+const totales = async (pg: PGlite) =>
+    (await pg.query<{ total: string }>(`select total from public.quote order by id`)).rows.map((r) => Number(r.total));
+
+/** Cotizaciones cuyo total no es la suma de sus partes guardadas (debe ser 0 siempre). */
+const sinCuadrar = (pg: PGlite) => valor<number>(pg, `
+    select count(*)::int from public.quote q
+     where q.total <> q.transporte_precio + q.ajuste_total
+           + coalesce((select sum(precio) from public.quote_items where quote_id = q.id), 0)
+           + coalesce((select sum(quantity * unit_price) from public.quote_extra_items where quote_id = q.id), 0)`);
+
+/** Una base como la de Supabase antes de la Fase 3, con cotizaciones de cada caso, y la Fase 3 aplicada. */
+async function baseConLaFase3(): Promise<PGlite> {
+    const pg = await base(rutaProyectoSupabaseAntesDeLaFase3());
+    await pg.exec(COTIZACIONES_ANTES_DE_LA_FASE_3);
+    await aplicar(pg, [migracion(FASE_3)]);
+    return pg;
+}
+
+describe('Fase 3: cada cotización guarda lo que cobra (20261203160000)', () => {
+    it('guarda el precio de cada parte sin cambiar ningún total; lo que no se explica queda como ajuste', async () => {
+        const pg = await baseConLaFase3();
+
+        assert.deepEqual(await totales(pg), TOTALES_ANTES_DE_LA_FASE_3);
+        const partes = (await pg.query<{ id: number; transporte: string; ajuste: string; cambiado: string | null }>(
+            `select id::int, transporte_precio as transporte, ajuste_total as ajuste, precio_cambiado_en as cambiado
+             from public.quote order by id`)).rows;
+        assert.deepEqual(partes.map((q) => [q.id, Number(q.transporte), Number(q.ajuste), q.cambiado]), [
+            [1, 450000, 0, null], [2, 0, 0, null], [3, 450000, 0, null],
+            [4, 450000, 2050000, null], // de octubre: sin servicios guardados, su total es casi todo ajuste
+            [5, 0, 0, null], [6, 450000, -450000, null], // «Nuevo evento» no cobraba el transporte
+            [7, 0, 0, null], [8, 0, 0, null]
+        ]);
+        const lineas = (await pg.query<{ quote_id: number; precio: string }>(
+            `select quote_id::int, precio from public.quote_items where quote_id in (1, 2) order by quote_id, variant_id`)).rows;
+        assert.deepEqual(lineas.map((l) => [l.quote_id, Number(l.precio)]), [[1, 3800000], [1, 400000], [2, 280000]]);
+        assert.equal(await sinCuadrar(pg), 0);
+    });
+
+    it('la vista previa cuenta exactamente cómo quedan las cotizaciones', async () => {
+        const pg = await base(rutaProyectoSupabaseAntesDeLaFase3());
+        await pg.exec(COTIZACIONES_ANTES_DE_LA_FASE_3);
+        const vista = (await pg.query<Record<string, number>>(migracion(VISTA_PREVIA_FASE_3).sql)).rows[0];
+
+        await aplicar(pg, [migracion(FASE_3)]);
+
+        assert.deepEqual(Object.fromEntries(Object.entries(vista).map(([k, v]) => [k, Number(v)])), {
+            cotizaciones: 8,
+            con_servicios: await valor<number>(pg, `select count(distinct quote_id)::int from public.quote_items`),
+            cuadran: await valor<number>(pg, `select count(*)::int from public.quote where ajuste_total = 0`),
+            sin_cuadrar: await valor<number>(pg, `select count(*)::int from public.quote where ajuste_total <> 0`),
+            sin_servicios_con_ajuste: 1,
+            ajuste_negativo: await valor<number>(pg, `select count(*)::int from public.quote where ajuste_total < 0`),
+            suma_ajustes: await valor<number>(pg, `select sum(ajuste_total)::int from public.quote`),
+            en_firme: await valor<number>(pg, `select count(*)::int from public.quote q where public.cotizacion_congelada(q.id)`),
+            lineas: 8,
+            lineas_sin_precio: 0
+        });
+        assert.deepEqual([vista.sin_cuadrar, vista.ajuste_negativo, vista.en_firme].map(Number), [2, 1, 3]);
+    });
+
+    it('si cambia un precio del catálogo, lo actualiza en las que no están en firme y lo anota en su historial', async () => {
+        const pg = await baseConLaFase3();
+
+        await pg.exec(`update public."PriceVariants" set price = 4000000 where id_variant = 901 and quantity = 1`);
+
+        // Sube $200.000 en la recibida (1) y en el evento sin contrato ni pagos (6); el contrato enviado (3) se queda.
+        assert.deepEqual(await totales(pg), [4850000, 280000, 4250000, 2500000, 400000, 4000000, 400000, 1400000]);
+        const historial = (await pg.query<{ quote_id: number; antes: { total: number; lineas: { nombre: string; precio: number }[] }; despues: { total: number; lineas: { precio: number }[] } }>(
+            `select quote_id::int, items_antes as antes, items_despues as despues from public.quote_historial
+             where tipo = 'cambio_precio' order by quote_id`)).rows;
+        assert.deepEqual(historial.map((h) => [h.quote_id, h.antes.total, h.despues.total, h.antes.lineas[0].nombre, h.antes.lineas[0].precio, h.despues.lineas[0].precio]), [
+            [1, 4650000, 4850000, '5 x 5', 3800000, 4000000],
+            [6, 3800000, 4000000, '5 x 5', 3800000, 4000000]
+        ]);
+        assert.equal(await valor(pg, `select count(*)::int from public.quote where precio_cambiado_en is not null`), 2);
+
+        // Un tramo exacto solo toca las líneas de esa cantidad; el precio por unidad, las demás.
+        await pg.exec(`update public."PriceVariants" set price = 300000 where id_variant = 902 and quantity = 8`);
+        await pg.exec(`update public."PriceVariants" set price = 50000 where id_variant = 902 and quantity = 1`);
+        // 1 y 8 suben $100.000 (10 mesas); 2 sube $20.000 (tramo de 8); el pago (5) y la cancelada (7) se quedan.
+        assert.deepEqual(await totales(pg), [4950000, 300000, 4250000, 2500000, 400000, 4000000, 400000, 1500000]);
+        assert.equal(await sinCuadrar(pg), 0);
+    });
+
+    it('si cambia el precio de un transporte, lo actualiza con la misma regla', async () => {
+        const pg = await baseConLaFase3();
+
+        await pg.exec(`update public.transportation set price = 500000 where id = 901`);
+
+        // Suben $50.000 la 1, la 4 y la 6; el contrato enviado (3) conserva su transporte.
+        assert.deepEqual(await totales(pg), [4700000, 280000, 4250000, 2550000, 400000, 3850000, 400000, 1400000]);
+        assert.equal(await valor(pg, `select count(*)::int from public.quote_historial where tipo = 'cambio_precio'`), 3);
+        assert.equal(await sinCuadrar(pg), 0);
+    });
+
+    it('el total siempre es la suma de sus partes: servicios, transporte, adicionales y ajuste (H3, H10)', async () => {
+        const pg = await baseConLaFase3();
+
+        // Quitar un servicio cuyo precio subió resta lo que se cobró (H3).
+        await pg.exec(`update public."PriceVariants" set price = 9000000 where id_variant = 901 and quantity = 1`);
+        await pg.exec(`delete from public.quote_items where quote_id = 3 and variant_id = 901`);
+        assert.equal(await valor(pg, `select total::int from public.quote where id = 3`), 450000);
+        // Cambiar la cantidad de una línea ya no falla y cobra la nueva cantidad (H10).
+        await pg.exec(`update public.quote_items set quantity = 12 where quote_id = 8 and variant_id = 902`);
+        assert.equal(await valor(pg, `select precio::int from public.quote_items where quote_id = 8`), 480000);
+        // Cambiar o quitar el transporte, el ajuste o los adicionales ajusta el total.
+        await pg.exec(`update public.quote set transportation_id = null where id = 1`);
+        await pg.exec(`update public.quote set ajuste_total = 0 where id = 4`);
+        await pg.exec(`delete from public.quote_extra_items where quote_id = 8`);
+        assert.deepEqual((await totales(pg)).filter((_, i) => [0, 3, 7].includes(i)), [9850000 - 450000, 450000, 480000]);
+        // Una cotización nueva guarda su transporte y lo demás de su total queda como ajuste.
+        await pg.exec(`insert into public.quote (id, total, transportation_id) values (9, 450000, 901)`);
+        await pg.exec(`insert into public.quote_items (quote_id, variant_id, quantity) values (9, 902, 8)`);
+        assert.deepEqual(Object.values((await pg.query(`select total::int, transporte_precio::int, ajuste_total::int from public.quote where id = 9`)).rows[0]),
+            [730000, 450000, 0]);
+        assert.equal(await sinCuadrar(pg), 0);
+    });
+
+    it('un ajuste negativo nunca deja el total por debajo de 0 ni impide cambiar un precio', async () => {
+        const pg = await base(rutaProyectoSupabaseAntesDeLaFase3());
+        await pg.exec(COTIZACIONES_ANTES_DE_LA_FASE_3);
+        // La 10 se cotizó con 10 mesas a $40.000 y después la mesa subió a $50.000: queda con ajuste -$100.000.
+        await pg.exec(`insert into public.quote (id, total, estado) values (10, 0, 'en_revision')`);
+        await pg.exec(`insert into public.quote_items (quote_id, variant_id, quantity) values (10, 902, 10)`);
+        await pg.exec(`update public."PriceVariants" set price = 50000 where id_variant = 902 and quantity = 1`);
+        await aplicar(pg, [migracion(FASE_3)]);
+        assert.equal(await valor(pg, `select ajuste_total::int from public.quote where id = 10`), -100000);
+
+        // Bajar la mesa a $5.000 la dejaría en -$50.000: el cambio de precio se guarda y su total queda en 0.
+        await pg.exec(`update public."PriceVariants" set price = 5000 where id_variant = 902 and quantity = 1`);
+        assert.deepEqual(Object.values((await pg.query(`select total::int, ajuste_total::int from public.quote where id = 10`)).rows[0]), [0, -50000]);
+        // Quitar todos los servicios del evento de «Nuevo evento» (ajuste -$450.000) tampoco falla.
+        await pg.exec(`delete from public.quote_items where quote_id = 6`);
+        assert.equal(await valor(pg, `select total::int from public.quote where id = 6`), 0);
+        assert.equal(await sinCuadrar(pg), 0);
+    });
+
+    it('ya no se puede borrar un servicio del catálogo que está en una cotización', async () => {
+        const pg = await baseConLaFase3();
+
+        await assert.rejects(pg.exec(`delete from public.inventory_variants where id = 901`), /quote_items_variant_id_fkey/);
+        await assert.rejects(pg.exec(`delete from public.inventory where id = 902`), /inventory_variants_inventory_id_fkey/);
+        assert.equal(await valor(pg, `select count(*)::int from public.quote_items`), 8);
+    });
+
+    it('se detiene sin cambiar nada si la base tiene solo algunas de las columnas nuevas', async () => {
+        const pg = await base(rutaProyectoSupabaseAntesDeLaFase3());
+        await pg.exec(`alter table public.quote add column ajuste_total numeric(10, 2) not null default 0`);
+        const antes = await esquemaDe(pg);
+
+        await assert.rejects(aplicar(pg, [migracion(FASE_3)]), /tiene 1 de las 4 columnas nuevas/);
+
+        assert.deepEqual(await esquemaDe(pg), antes);
+    });
+
+    it('se puede ejecutar dos veces sin volver a llenar los precios', async () => {
+        const pg = await baseConLaFase3();
+        await pg.exec(`update public."PriceVariants" set price = 4000000 where id_variant = 901 and quantity = 1`);
+        const esquema = await esquemaDe(pg);
+        const datos = await totales(pg);
+
+        await aplicar(pg, [migracion(FASE_3)]);
+
+        assert.deepEqual(await esquemaDe(pg), esquema);
+        assert.deepEqual(await totales(pg), datos);
+        // El contrato enviado conserva su precio cotizado aunque la migración se repita.
+        assert.equal(await valor(pg, `select precio::int from public.quote_items where quote_id = 3`), 3800000);
+    });
+
+    it('la reversa deja la base como estaba antes de la Fase 3 y no cambia ningún total', async () => {
+        const pg = await base(rutaProyectoSupabaseAntesDeLaFase3());
+        await pg.exec(COTIZACIONES_ANTES_DE_LA_FASE_3);
+        const antes = await esquemaDe(pg);
+
+        await aplicar(pg, [migracion(FASE_3)]);
+        await pg.exec(`update public.transportation set price = 500000 where id = 901`);
+        const conLaFase3 = await totales(pg);
+        await aplicar(pg, [migracion(REVERSA_FASE_3)]);
+
+        assert.deepEqual(await esquemaDe(pg), antes);
+        assert.deepEqual(await totales(pg), conLaFase3);
+        // Los cambios de precio quedan en el historial como comentarios.
+        assert.equal(await valor(pg, `select count(*)::int from public.quote_historial where tipo = 'comentario' and comentario like 'Cambio de precio del catálogo%'`), 3);
     });
 });
