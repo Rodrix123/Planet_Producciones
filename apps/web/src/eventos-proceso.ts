@@ -12,6 +12,8 @@ import { initPanelLayout } from './shared/layout';
 import { conCarga } from './shared/carga';
 import { iniciarBarraFiltros } from './shared/barraFiltros';
 import { filtrarCotizaciones } from './shared/filtrosCotizaciones';
+import { renderHistorial as dibujarHistorial, type HistorialEntry } from './shared/historialCotizacion';
+import { marcaPrecioCambiado, renderAvisoPrecio } from './shared/cambioPrecio';
 
 declare const Swal: any;
 
@@ -41,18 +43,9 @@ interface Cotizacion {
     // Elementos adicionales: no salen de la bodega, se consiguen aparte; se muestran como un servicio más.
     extras?: { tag: string; nombre: string; descripcion: string; cantidad: number; precioUnit: number; nota?: string | null }[];
     total: number;
+    // Un cambio de precio del catálogo que la administradora no ha revisado.
+    precioCambiadoEn: string | null;
     estado: string;
-}
-
-// Una entrada del historial: comentario, edición de servicios o cambio de estado.
-interface HistorialEntry {
-    id: string;
-    tipo: 'comentario' | 'edicion' | 'cambio_estado';
-    comentario: string | null;
-    estadoAntes: string | null;
-    estadoDespues: string | null;
-    usuarioNombre: string | null;
-    creadoEn: string;
 }
 
 // Estado del contrato que devuelve /api/contratos/:id.
@@ -69,6 +62,7 @@ let cotizacionActual: Cotizacion | null = null;
 
 const listaEl = document.getElementById('listaEventos') as HTMLElement;
 const detalleEl = document.getElementById('detalleEvento') as HTMLElement;
+const avisoPrecioEl = document.getElementById('avisoPrecio') as HTMLElement;
 
 // Cómo se rotula cada estado en la tarjeta (un texto por estado: ninguno se deduce del otro).
 const ETIQUETA_ESTADO: Record<string, string> = {
@@ -107,7 +101,7 @@ function renderLista() {
         card.className = 'item-card';
         card.innerHTML = `
             <div class="item-card-main">
-                <h3>${esc(c.clienteNombre)} <span class="badge">${ETIQUETA_ESTADO[c.estado] || c.estado}</span></h3>
+                <h3>${esc(c.clienteNombre)} <span class="badge">${ETIQUETA_ESTADO[c.estado] || c.estado}</span>${marcaPrecioCambiado(c)}</h3>
                 <p>Ref: ${esc(c.numeroReferencia)} · ${esc(c.tipoEvento || 'Tipo de evento sin definir')} · ${c.fechaEvento ? new Date(c.fechaEvento + 'T00:00:00').toLocaleDateString('es-CO') : 'Sin fecha'}</p>
             </div>
             <div class="item-card-side">
@@ -157,6 +151,7 @@ async function abrirDetalle(id: string) {
     (document.getElementById('linkVerPdfCotizacion') as HTMLAnchorElement).href = apiUrl(`/api/cotizaciones/${id}/pdf`);
 
     renderHistorial(historial);
+    renderAvisoPrecio(avisoPrecioEl, cotizacion, historial, (revisada) => { cotizacionActual = revisada; });
     renderContrato(cotizacion, contrato);
 
     barraFiltros.mostrar(false);
@@ -202,27 +197,7 @@ function renderContrato(cotizacion: Cotizacion, contrato: ContratoInfo) {
 
 // Dibuja el historial de la cotización (del más antiguo al más nuevo).
 function renderHistorial(historial: HistorialEntry[]) {
-    const ESTADO_LABEL: Record<string, string> = {
-        recibida: 'Recibida', en_revision: 'En revisión', finalizada: 'Finalizada',
-        contrato_enviado: 'Contrato enviado', programada: 'Programada', cancelada: 'Cancelada'
-    };
-    const cont = document.getElementById('listaHistorial')!;
-    cont.innerHTML = '';
-    if (historial.length === 0) {
-        cont.innerHTML = '<p style="color:var(--text-muted); font-size:0.9rem;">Todavía no hay comentarios ni cambios registrados.</p>';
-        return;
-    }
-    historial.forEach((h) => {
-        const fecha = new Date(h.creadoEn).toLocaleString('es-CO');
-        let texto = '';
-        if (h.tipo === 'comentario') texto = h.comentario || '';
-        else if (h.tipo === 'edicion') texto = 'Se editaron los servicios de la cotización.';
-        else texto = `Cambio de estado: ${ESTADO_LABEL[h.estadoAntes || ''] || h.estadoAntes} → ${ESTADO_LABEL[h.estadoDespues || ''] || h.estadoDespues}`;
-        const div = document.createElement('div');
-        div.className = 'comment-item';
-        div.innerHTML = `<div class="comment-meta">${esc(h.usuarioNombre || 'Sistema')} · ${fecha}</div><div>${esc(texto)}</div>`;
-        cont.appendChild(div);
-    });
+    dibujarHistorial(document.getElementById('listaHistorial')!, historial);
 }
 
 // Vuelve del detalle a la lista y la recarga.

@@ -10,6 +10,8 @@ import { apiFetch, apiUrl, conManejoDeErrores, exigirSesion } from './shared/api
 import { initPanelLayout } from './shared/layout';
 import { iniciarBarraFiltros } from './shared/barraFiltros';
 import { filtrarCotizaciones } from './shared/filtrosCotizaciones';
+import { renderHistorial as dibujarHistorial, type HistorialEntry } from './shared/historialCotizacion';
+import { elegirTotal, marcaPrecioCambiado, renderAvisoPrecio } from './shared/cambioPrecio';
 import {
     acotarCantidad,
     activarSelectoresCantidad,
@@ -60,19 +62,13 @@ interface Cotizacion {
     items: ItemSeleccionado[];
     extras?: ExtraCotizacion[];
     total: number;
+    // Lo que la cotización tiene guardado: el precio del transporte y la diferencia que sus partes no
+    // explican (0 si cuadra). precioCambiadoEn: un cambio de precio del catálogo que falta revisar.
+    transportePrecio: number;
+    ajusteTotal: number;
+    precioCambiadoEn: string | null;
     estado: string;
     creadaEn: string;
-}
-
-// Una entrada del historial: comentario, edición de servicios o cambio de estado.
-interface HistorialEntry {
-    id: string;
-    tipo: 'comentario' | 'edicion' | 'cambio_estado';
-    comentario: string | null;
-    estadoAntes: string | null;
-    estadoDespues: string | null;
-    usuarioNombre: string | null;
-    creadoEn: string;
 }
 
 const formatterCOP = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 });
@@ -92,11 +88,14 @@ const ESTADO_LABEL: Record<string, string> = {
 let itemsEnEdicion: ItemSeleccionado[] = [];
 let extrasEnEdicion: ExtraCotizacion[] = [];
 let cotizacionActualId: string | null = null;
+// La cotización abierta tal como está guardada (su total, transporte y ajuste).
+let cotizacionAbierta: Cotizacion | null = null;
 let itemsManualesPendientes: ItemSeleccionado[] = [];
 let catalogo: Catalogo | null = null;
 
 const listaCotizacionesEl = document.getElementById('listaCotizaciones') as HTMLElement;
 const detalleEl = document.getElementById('detalleCotizacion') as HTMLElement;
+const avisoPrecioEl = document.getElementById('avisoPrecio') as HTMLElement;
 // El "+" de nueva cotización solo se ve con la lista, no dentro de una cotización abierta.
 const nuevaCotizacionEl = document.getElementById('nuevaCotizacion') as HTMLElement;
 const editorCatalogoEl = document.getElementById('editorCatalogo') as HTMLElement;
@@ -202,7 +201,7 @@ function renderLista() {
         card.className = 'item-card';
         card.innerHTML = `
             <div class="item-card-main">
-                <h3>${esc(c.clienteNombre)} <span class="badge">${ESTADO_LABEL[c.estado] || c.estado}</span></h3>
+                <h3>${esc(c.clienteNombre)} <span class="badge">${ESTADO_LABEL[c.estado] || c.estado}</span>${marcaPrecioCambiado(c)}</h3>
                 <p>Ref: ${esc(c.numeroReferencia)} · ${esc(c.tipoEvento || 'Tipo de evento sin definir')} · ${c.fechaEvento ? new Date(c.fechaEvento + 'T00:00:00').toLocaleDateString('es-CO') : 'Sin fecha definida'}</p>
             </div>
             <div class="item-card-side">
@@ -226,6 +225,7 @@ async function abrirDetalle(id: string) {
     const historial = (await resHistorial.json()) as HistorialEntry[];
 
     cotizacionActualId = cotizacion.id;
+    cotizacionAbierta = cotizacion;
     itemsEnEdicion = cotizacion.items.map((i) => ({ ...i }));
     extrasEnEdicion = (cotizacion.extras || []).map((e) => ({ ...e }));
 
@@ -264,6 +264,7 @@ async function abrirDetalle(id: string) {
     renderItemsDetalle();
     renderExtrasDetalle();
     renderHistorial(historial);
+    renderAvisoPrecio(avisoPrecioEl, cotizacion, historial, (revisada) => { cotizacionAbierta = revisada; });
 
     editorCatalogoEl.classList.add('hidden');
     barraFiltros.mostrar(false);
@@ -350,11 +351,15 @@ function conectarCantidadFila(row: HTMLElement, max: number, aplicar: (cantidad:
     });
 }
 
+// Servicios del catálogo más elementos adicionales en edición.
+function totalServiciosEnEdicion(): number {
+    return itemsEnEdicion.reduce((acc, i) => acc + i.precioUnit * i.cantidad, 0)
+        + extrasEnEdicion.reduce((acc, e) => acc + e.precioUnit * e.cantidad, 0);
+}
+
 // Total que se muestra junto a los botones: servicios del catálogo más elementos adicionales.
 function actualizarTotalDetalle() {
-    const total = itemsEnEdicion.reduce((acc, i) => acc + i.precioUnit * i.cantidad, 0)
-        + extrasEnEdicion.reduce((acc, e) => acc + e.precioUnit * e.cantidad, 0);
-    (document.getElementById('totalDetalle') as HTMLElement).textContent = formatterCOP.format(total);
+    (document.getElementById('totalDetalle') as HTMLElement).textContent = formatterCOP.format(totalServiciosEnEdicion());
 }
 
 // Dibuja los elementos adicionales (los que se consiguen aparte), con su proveedor y su costo, y el resumen
@@ -516,34 +521,13 @@ async function pedirExtra(actual?: ExtraCotizacion): Promise<ExtraCotizacion | n
 
 // Dibuja el historial de la cotización (del más antiguo al más nuevo).
 function renderHistorial(historial: HistorialEntry[]) {
-    const cont = document.getElementById('listaHistorial') as HTMLElement;
-    cont.innerHTML = '';
-
-    if (historial.length === 0) {
-        cont.innerHTML = '<p style="color:var(--text-muted); font-size:0.9rem;">Todavía no hay comentarios ni cambios registrados.</p>';
-        return;
-    }
-
-    historial.forEach((h) => {
-        const fecha = new Date(h.creadoEn).toLocaleString('es-CO');
-        let texto = '';
-        if (h.tipo === 'comentario') texto = h.comentario || '';
-        else if (h.tipo === 'edicion') texto = 'Se editaron los servicios de la cotización.';
-        else texto = `Cambio de estado: ${ESTADO_LABEL[h.estadoAntes || ''] || h.estadoAntes} → ${ESTADO_LABEL[h.estadoDespues || ''] || h.estadoDespues}`;
-
-        const div = document.createElement('div');
-        div.className = 'comment-item';
-        div.innerHTML = `
-            <div class="comment-meta">${esc(h.usuarioNombre || 'Sistema')} · ${fecha}</div>
-            <div>${esc(texto)}</div>
-        `;
-        cont.appendChild(div);
-    });
+    dibujarHistorial(document.getElementById('listaHistorial') as HTMLElement, historial);
 }
 
 // Vuelve del detalle a la lista y la recarga.
 function volverALista() {
     cotizacionActualId = null;
+    cotizacionAbierta = null;
     detalleEl.classList.add('hidden');
     barraFiltros.mostrar(true);
     listaCotizacionesEl.classList.remove('hidden');
@@ -638,6 +622,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (res.ok) {
             // El nombre se muestra tal como quedó guardado (el servidor le pone las mayúsculas).
             const guardada = (await res.json()) as Cotizacion;
+            cotizacionAbierta = guardada; // el transporte nuevo cambia el total guardado
             (document.getElementById('inpClienteNombre') as HTMLInputElement).value = guardada.clienteNombre;
             Swal.fire({ icon: 'success', title: 'Datos guardados', confirmButtonColor: '#f97316', timer: 1400, showConfirmButton: false });
         } else {
@@ -646,14 +631,23 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }));
 
-    // Guarda los servicios y los elementos adicionales editados; el total lo recalcula el servidor.
+    // Guarda los servicios y los elementos adicionales editados; el total lo recalcula el servidor. Si el
+    // total guardado no cuadra con sus partes (cotizaciones de antes de guardar el precio de cada servicio),
+    // primero la administradora elige si lo conserva o usa el recalculado.
     document.getElementById('btnGuardarItems')?.addEventListener('click', conManejoDeErrores(async () => {
         if (!cotizacionActualId) return;
+        let total: 'guardado' | 'recalculado' | undefined;
+        if (cotizacionAbierta && cotizacionAbierta.ajusteTotal !== 0) {
+            const eleccion = await elegirTotal(cotizacionAbierta.total, totalServiciosEnEdicion() + cotizacionAbierta.transportePrecio);
+            if (!eleccion) return;
+            total = eleccion;
+        }
         const res = await apiFetch(`/api/cotizaciones/${cotizacionActualId}/items`, {
             method: 'PUT',
-            body: JSON.stringify({ items: itemsEnEdicion, extras: extrasEnEdicion })
+            body: JSON.stringify({ items: itemsEnEdicion, extras: extrasEnEdicion, total })
         });
         if (res.ok) {
+            cotizacionAbierta = (await res.json()) as Cotizacion;
             Swal.fire({ icon: 'success', title: 'Servicios actualizados', confirmButtonColor: '#f97316', timer: 1400, showConfirmButton: false });
         } else {
             const datos = await res.json();
