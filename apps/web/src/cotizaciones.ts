@@ -92,6 +92,9 @@ let cotizacionActualId: string | null = null;
 let cotizacionAbierta: Cotizacion | null = null;
 let itemsManualesPendientes: ItemSeleccionado[] = [];
 let catalogo: Catalogo | null = null;
+// La ciudad con que se abrió la cotización (o con que se guardó la última vez). Si se cambia, también hay
+// que elegir el lugar: si no, quedaría la sede anterior con el transporte de la ciudad nueva.
+let ciudadGuardada = '';
 
 const listaCotizacionesEl = document.getElementById('listaCotizaciones') as HTMLElement;
 const detalleEl = document.getElementById('detalleCotizacion') as HTMLElement;
@@ -169,6 +172,16 @@ function actualizarTransporteHint() {
             : 'Esta ciudad no tiene costo de transporte registrado.';
 }
 
+// Ciudad de la cotización guardada: la de su sede del catálogo o, si no tiene (sede "Otro", ninguna o una
+// sede sin ciudad), la de su transporte. Antes quedaba sin ciudad y «Guardar datos» quitaba el transporte.
+function ciudadDeCotizacion(cotizacion: Cotizacion): string {
+    const venue = cotizacion.venueId ? catalogo?.venues.find((v) => v.id === cotizacion.venueId) : undefined;
+    const transporte = cotizacion.transportationId
+        ? catalogo?.transportation.find((t) => t.id === cotizacion.transportationId)
+        : undefined;
+    return venue?.city || transporte?.city || '';
+}
+
 // Nombre con la cantidad por delante cuando es más de una unidad: "4 x Parlante".
 function nombreItem(item: ItemSeleccionado): string {
     return item.cantidad > 1 ? `${item.cantidad} x ${item.nombre}` : item.nombre;
@@ -240,21 +253,18 @@ async function abrirDetalle(id: string) {
     lugarOtroDireccionInput.value = '';
     lugarOtroWrap.style.display = 'none';
 
+    const ciudad = ciudadDeCotizacion(cotizacion);
+    ciudadSelect.value = ciudad;
+    ciudadGuardada = ciudadSelect.value;
+    poblarLugarParaCiudad(ciudad || null);
     if (cotizacion.venueId) {
-        const venue = catalogo?.venues.find((v) => v.id === cotizacion.venueId);
-        ciudadSelect.value = venue?.city || '';
-        poblarLugarParaCiudad(venue?.city || null);
         lugarSelect.value = String(cotizacion.venueId);
     } else if (cotizacion.venueNombreManual) {
-        ciudadSelect.value = '';
-        poblarLugarParaCiudad(null);
         lugarSelect.value = OTRO_VALUE;
         lugarOtroNombreInput.value = cotizacion.venueNombreManual;
         lugarOtroDireccionInput.value = cotizacion.venueDireccionManual || '';
         lugarOtroWrap.style.display = 'grid';
     } else {
-        ciudadSelect.value = '';
-        poblarLugarParaCiudad(null);
         lugarSelect.value = '';
     }
     actualizarTransporteHint();
@@ -357,9 +367,50 @@ function totalServiciosEnEdicion(): number {
         + extrasEnEdicion.reduce((acc, e) => acc + e.precioUnit * e.cantidad, 0);
 }
 
-// Total que se muestra junto a los botones: servicios del catálogo más elementos adicionales.
+// Total que se muestra junto a los botones: servicios del catálogo y elementos adicionales en edición, más
+// el transporte y el ajuste que la cotización tiene guardados. Sin cambios es el mismo total de la lista y
+// del PDF.
 function actualizarTotalDetalle() {
-    (document.getElementById('totalDetalle') as HTMLElement).textContent = formatterCOP.format(totalServiciosEnEdicion());
+    const transporte = cotizacionAbierta?.transportePrecio ?? 0;
+    const ajuste = cotizacionAbierta?.ajusteTotal ?? 0;
+    renderLineasTotal(transporte, ajuste);
+    (document.getElementById('totalDetalle') as HTMLElement).textContent = formatterCOP.format(totalServiciosEnEdicion() + transporte + ajuste);
+}
+
+// Encima del total, el transporte y el ajuste guardados. No se editan aquí: el transporte cambia con la
+// ciudad del evento («Guardar datos») y el ajuste, al elegir qué total queda («Guardar cambios»).
+function renderLineasTotal(transporte: number, ajuste: number) {
+    const cont = document.getElementById('lineasTotalDetalle') as HTMLElement;
+    const lineas: string[] = [];
+    if (cotizacionAbierta?.transportationId || transporte !== 0) {
+        const ciudad = catalogo?.transportation.find((t) => t.id === cotizacionAbierta?.transportationId)?.city;
+        lineas.push(lineaTotal(
+            ciudad ? `Transporte (${ciudad})` : 'Transporte',
+            'Cambia con la ciudad del evento, al pulsar «Guardar datos».',
+            transporte
+        ));
+    }
+    if (ajuste !== 0) {
+        lineas.push(lineaTotal(
+            'Ajuste del total',
+            'El total guardado de esta cotización no coincide con lo que suman sus partes. Al guardar los servicios eliges cuál queda.',
+            ajuste
+        ));
+    }
+    cont.innerHTML = lineas.join('');
+    cont.classList.toggle('hidden', lineas.length === 0);
+}
+
+function lineaTotal(nombre: string, detalle: string, valor: number): string {
+    return `
+        <div class="detail-row">
+            <div>
+                <div class="detail-row-main"><strong>${esc(nombre)}</strong></div>
+                <div class="detail-row-sub">${esc(detalle)}</div>
+            </div>
+            <div class="detail-row-acciones"><div class="detail-row-price">${formatterCOP.format(valor)}</div></div>
+        </div>
+    `;
 }
 
 // Dibuja los elementos adicionales (los que se consiguen aparte), con su proveedor y su costo, y el resumen
@@ -604,6 +655,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('btnGuardarDatos')?.addEventListener('click', conManejoDeErrores(async () => {
         if (!cotizacionActualId) return;
         const esLugarManual = lugarSelect.value === OTRO_VALUE;
+        // Sin estas dos comprobaciones la cotización se quedaba con el lugar anterior, sin avisar.
+        if (esLugarManual && !lugarOtroNombreInput.value.trim()) {
+            await Swal.fire({ icon: 'warning', title: 'Falta el nombre del lugar', text: 'Escribe el nombre del lugar donde será el evento.', confirmButtonColor: '#f97316' });
+            lugarOtroNombreInput.focus();
+            return;
+        }
+        const teniaLugar = !!(cotizacionAbierta?.venueId || cotizacionAbierta?.venueNombreManual);
+        if (teniaLugar && ciudadSelect.value !== ciudadGuardada && !lugarSelect.value) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Elige el lugar del evento',
+                text: ciudadSelect.value
+                    ? `Cambiaste la ciudad del evento. Elige una sede de ${ciudadSelect.value} o «Otro (no está en la lista)» y escribe el lugar; si no, la cotización se quedaría con el lugar anterior.`
+                    : 'Quitaste la ciudad del evento. Elige «Otro (no está en la lista)» y escribe el lugar, o vuelve a elegir la ciudad; si no, la cotización se quedaría con el lugar anterior.',
+                confirmButtonColor: '#f97316'
+            });
+            return;
+        }
         const res = await apiFetch(`/api/cotizaciones/${cotizacionActualId}/datos`, {
             method: 'PUT',
             body: JSON.stringify({
@@ -623,6 +692,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             // El nombre se muestra tal como quedó guardado (el servidor le pone las mayúsculas).
             const guardada = (await res.json()) as Cotizacion;
             cotizacionAbierta = guardada; // el transporte nuevo cambia el total guardado
+            ciudadGuardada = ciudadSelect.value;
+            actualizarTotalDetalle();
             (document.getElementById('inpClienteNombre') as HTMLInputElement).value = guardada.clienteNombre;
             Swal.fire({ icon: 'success', title: 'Datos guardados', confirmButtonColor: '#f97316', timer: 1400, showConfirmButton: false });
         } else {
@@ -648,6 +719,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
         if (res.ok) {
             cotizacionAbierta = (await res.json()) as Cotizacion;
+            actualizarTotalDetalle(); // con el ajuste que quedó, si se eligió el total
             Swal.fire({ icon: 'success', title: 'Servicios actualizados', confirmButtonColor: '#f97316', timer: 1400, showConfirmButton: false });
         } else {
             const datos = await res.json();
