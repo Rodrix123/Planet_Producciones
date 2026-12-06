@@ -148,7 +148,7 @@ function formatearMoneda(valor: number | null): string {
 function formatearFechaHora(iso: string | null): string {
     if (!iso) return '—';
     const d = new Date(iso);
-    if (isNaN(d.getTime())) return '—';
+    if (Number.isNaN(d.getTime())) return '—';
     return d.toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 

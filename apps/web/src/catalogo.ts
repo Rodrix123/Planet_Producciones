@@ -57,7 +57,7 @@ export function calcularCotizacion(raiz: HTMLElement): DatosCotizacion {
         }
 
         if (select.selectedIndex <= 0 || !opt) return;
-        const precio = parseFloat(opt.getAttribute('data-precio') || '') || 0;
+        const precio = Number.parseFloat(opt.getAttribute('data-precio') || '') || 0;
         if (precio <= 0) return;
 
         total += precio;
@@ -75,7 +75,7 @@ export function calcularCotizacion(raiz: HTMLElement): DatosCotizacion {
     const checks = raiz.querySelectorAll<HTMLInputElement>('input.precio-check');
     checks.forEach(chk => {
         if (!chk.checked) return;
-        const precio = parseFloat(chk.getAttribute('data-precio') || '') || 0;
+        const precio = Number.parseFloat(chk.getAttribute('data-precio') || '') || 0;
         if (precio <= 0) return;
 
         total += precio;
@@ -92,9 +92,9 @@ export function calcularCotizacion(raiz: HTMLElement): DatosCotizacion {
     // 3. Ítems por cantidad (mobiliario y extras cobrados "c/u")
     const qtys = raiz.querySelectorAll<HTMLInputElement>('input.precio-qty');
     qtys.forEach(input => {
-        const cantidad = parseInt(input.value, 10) || 0;
+        const cantidad = Number.parseInt(input.value, 10) || 0;
         if (cantidad <= 0) return;
-        const precioUnit = parseFloat(input.getAttribute('data-precio-unit') || '') || 0;
+        const precioUnit = Number.parseFloat(input.getAttribute('data-precio-unit') || '') || 0;
         const precio = cantidad * precioUnit;
         if (precio <= 0) return;
 

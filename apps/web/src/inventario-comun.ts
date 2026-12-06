@@ -74,7 +74,7 @@ export const textoUnidades = (n: number): string => plural(n, 'unidad', 'unidade
 // Fecha y hora cortas en español; si no es válida, se muestra tal cual.
 export function formatearFecha(iso: string): string {
     const d = new Date(iso);
-    if (isNaN(d.getTime())) return esc(iso);
+    if (Number.isNaN(d.getTime())) return esc(iso);
     return d.toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 

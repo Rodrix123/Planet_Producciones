@@ -30,7 +30,7 @@ export interface ContratoParaPdf {
 const formatearFechaLarga = (fecha: string) => {
     const [anio, mes, dia] = fecha.split('-');
     const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-    return `${parseInt(dia, 10)} de ${meses[parseInt(mes, 10) - 1]} de ${anio}`;
+    return `${Number.parseInt(dia, 10)} de ${meses[Number.parseInt(mes, 10) - 1]} de ${anio}`;
 };
 
 /**

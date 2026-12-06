@@ -122,7 +122,7 @@ export function htmlSelectorCantidad(opciones: { id?: string; clase: string; val
 export function sincronizarSelectorCantidad(input: HTMLInputElement): void {
     const grupo = input.closest<HTMLElement>('.selector-cantidad');
     if (!grupo) return;
-    const valor = parseInt(input.value, 10) || 1;
+    const valor = Number.parseInt(input.value, 10) || 1;
     const max = Number(input.max) || MAX_CANTIDAD_SERVICIO;
     const menos = grupo.querySelector<HTMLButtonElement>('[data-paso="-1"]');
     const mas = grupo.querySelector<HTMLButtonElement>('[data-paso="1"]');
@@ -147,7 +147,7 @@ export function activarSelectoresCantidad(contenedor: HTMLElement): void {
         const input = btn.parentElement?.querySelector<HTMLInputElement>('input[type="number"]');
         if (!input) return;
         const max = Number(input.max) || MAX_CANTIDAD_SERVICIO;
-        const siguiente = acotarCantidad((parseInt(input.value, 10) || 1) + Number(btn.dataset.paso), max);
+        const siguiente = acotarCantidad((Number.parseInt(input.value, 10) || 1) + Number(btn.dataset.paso), max);
         if (String(siguiente) === input.value) return;
         input.value = String(siguiente);
         input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -369,7 +369,7 @@ export function calcularDesdeCatalogo(contenedor: ParentNode): ResultadoCatalogo
         if (hint) hint.innerHTML = (select.selectedIndex > 0 && incluye) ? `<strong>Incluye:</strong> ${incluye}` : '';
 
         const variantId = opt?.getAttribute('data-variant-id');
-        const precio = parseFloat(opt?.getAttribute('data-precio') || '') || 0;
+        const precio = Number.parseFloat(opt?.getAttribute('data-precio') || '') || 0;
         const elegido = !!variantId && select.selectedIndex > 0 && precio > 0;
 
         // El selector de cantidad está siempre a la derecha de la lista; se enciende solo cuando lo
@@ -405,7 +405,7 @@ export function calcularDesdeCatalogo(contenedor: ParentNode): ResultadoCatalogo
         // El precio del tramo elegido es el TOTAL de ese tramo (ej. "x8" = $600.000),
         // no un precio por unidad; se reparte entre la cantidad para que el resto de
         // la app (que multiplica precioUnit * cantidad) reconstruya el mismo total.
-        const cantidad = parseInt(opt.getAttribute('data-cantidad') || '1', 10) || 1;
+        const cantidad = Number.parseInt(opt.getAttribute('data-cantidad') || '1', 10) || 1;
 
         total += precio;
         itemsSeleccionados.push({
@@ -421,7 +421,7 @@ export function calcularDesdeCatalogo(contenedor: ParentNode): ResultadoCatalogo
     contenedor.querySelectorAll<HTMLInputElement>('input.precio-check').forEach((chk) => {
         if (!chk.checked) return;
         const variantId = chk.getAttribute('data-variant-id');
-        const precio = parseFloat(chk.getAttribute('data-precio') || '') || 0;
+        const precio = Number.parseFloat(chk.getAttribute('data-precio') || '') || 0;
         if (!variantId || precio <= 0) return;
 
         total += precio;
@@ -436,10 +436,10 @@ export function calcularDesdeCatalogo(contenedor: ParentNode): ResultadoCatalogo
     });
 
     contenedor.querySelectorAll<HTMLInputElement>('input.precio-qty').forEach((input) => {
-        const cantidad = parseInt(input.value, 10) || 0;
+        const cantidad = Number.parseInt(input.value, 10) || 0;
         const variantId = input.getAttribute('data-variant-id');
         if (cantidad <= 0 || !variantId) return;
-        const precioUnit = parseFloat(input.getAttribute('data-precio-unit') || '') || 0;
+        const precioUnit = Number.parseFloat(input.getAttribute('data-precio-unit') || '') || 0;
         if (precioUnit <= 0) return;
 
         total += cantidad * precioUnit;
@@ -495,7 +495,7 @@ export function preseleccionarCatalogo(contenedor: ParentNode, items: ItemSelecc
                 }
                 break;
             }
-            const cantidad = parseInt(opt.getAttribute('data-cantidad') || '1', 10) || 1;
+            const cantidad = Number.parseInt(opt.getAttribute('data-cantidad') || '1', 10) || 1;
             if (tomarConCantidad(Number(variantId), cantidad)) {
                 select.value = opt.value;
                 break;

@@ -266,7 +266,7 @@ function formatearCampoMonto(input: HTMLInputElement): void {
 
 function leerMonto(texto: string): number {
     const limpio = texto.replace(/[^\d,]/g, '').replace(',', '.');
-    return limpio ? Number(limpio) : NaN;
+    return limpio ? Number(limpio) : Number.NaN;
 }
 
 /** Paso previo del botón "Añadir pago": se elige el evento entre los que aún se pueden pagar. */

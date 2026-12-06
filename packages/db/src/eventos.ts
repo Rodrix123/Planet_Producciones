@@ -421,7 +421,7 @@ function texto(valor: unknown, max: number, campo: string): string {
 function fechaValida(valor: unknown): string {
   const fecha = typeof valor === "string" ? valor : "";
   const d = new Date(`${fecha}T00:00:00Z`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== fecha) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== fecha) {
     throw new ErrorEvento("La fecha del evento no es válida.");
   }
   return fecha;
