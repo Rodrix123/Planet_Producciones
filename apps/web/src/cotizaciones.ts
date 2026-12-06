@@ -575,15 +575,16 @@ function renderHistorial(historial: HistorialEntry[]) {
     dibujarHistorial(document.getElementById('listaHistorial') as HTMLElement, historial);
 }
 
-// Vuelve del detalle a la lista y la recarga.
-function volverALista() {
+// Vuelve del detalle a la lista y la recarga. Si la recarga falla, el error llega a quien la llamó
+// (conManejoDeErrores avisa) y la lista anterior sigue en pantalla.
+async function volverALista() {
     cotizacionActualId = null;
     cotizacionAbierta = null;
     detalleEl.classList.add('hidden');
     barraFiltros.mostrar(true);
     listaCotizacionesEl.classList.remove('hidden');
     nuevaCotizacionEl.classList.remove('hidden');
-    cargarLista();
+    await cargarLista();
 }
 
 // Recalcula el total mientras se eligen servicios en el editor del catálogo.
@@ -793,7 +794,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         await Swal.fire({ icon: 'success', title: 'Cotización finalizada', text: 'Ahora está disponible en "Eventos en proceso".', confirmButtonColor: '#f97316' });
-        volverALista();
+        await volverALista();
     }));
 
     await cargarLista();

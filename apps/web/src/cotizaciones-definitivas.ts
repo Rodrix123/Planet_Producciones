@@ -62,6 +62,7 @@ const detalleEl = document.getElementById('detalleCotizacion') as HTMLElement;
 // Trae las cotizaciones que la secretaria puede ver (de "finalizada" en adelante).
 async function cargarLista() {
     const res = await apiFetch('/api/cotizaciones?estado=finalizada,contrato_enviado,programada');
+    if (!res.ok) throw new Error(`Respuesta ${res.status}`);
     const cotizaciones = (await res.json()) as Cotizacion[];
     renderLista(cotizaciones);
 }
@@ -151,12 +152,13 @@ async function abrirDetalle(id: string) {
     detalleEl.classList.remove('hidden');
 }
 
-// Vuelve del detalle a la lista y la recarga (por si cambió algún estado).
-function volverALista() {
+// Vuelve del detalle a la lista y la recarga (por si cambió algún estado). Si la recarga falla, el
+// error llega a quien la llamó (conManejoDeErrores avisa) y la lista anterior sigue en pantalla.
+async function volverALista() {
     cotizacionActual = null;
     detalleEl.classList.add('hidden');
     listaEl.classList.remove('hidden');
-    cargarLista();
+    await cargarLista();
 }
 
 document.addEventListener('DOMContentLoaded', async () => {

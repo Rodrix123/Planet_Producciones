@@ -200,13 +200,14 @@ function renderHistorial(historial: HistorialEntry[]) {
     dibujarHistorial(document.getElementById('listaHistorial')!, historial);
 }
 
-// Vuelve del detalle a la lista y la recarga.
-function volverALista() {
+// Vuelve del detalle a la lista y la recarga. Si la recarga falla, el error llega a quien la llamó
+// (conManejoDeErrores avisa) y la lista anterior sigue en pantalla.
+async function volverALista() {
     cotizacionActual = null;
     detalleEl.classList.add('hidden');
     barraFiltros.mostrar(true);
     listaEl.classList.remove('hidden');
-    cargarLista();
+    await cargarLista();
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -297,7 +298,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
         await Swal.fire({ icon: 'success', title: 'Evento oficializado', text: 'Ya está disponible en "Eventos programados" y en logística.', confirmButtonColor: '#f97316' });
-        volverALista();
+        await volverALista();
     }));
 
     await conCarga(['listaEventos'], cargarLista);
