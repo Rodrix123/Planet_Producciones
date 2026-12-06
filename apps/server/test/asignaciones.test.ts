@@ -355,6 +355,15 @@ describe('Reglas de horario', () => {
         assert.deepEqual(motivosDePersona(evento, [], ['2026-11-21']), []);
     });
 
+    it('los días no disponibles salen en orden cronológico aunque lleguen desordenados', () => {
+        // Un evento que pasa de medianoche ocupa dos días.
+        const evento = { fecha: '2026-11-20', intervalo: intervaloDe('2026-11-20', '22:00', '02:00')! };
+        assert.deepEqual(motivosDePersona(evento, [], ['2026-11-21', '2026-11-20']).map((m) => m.mensaje), [
+            'Marcó el 20 de noviembre como día no disponible.',
+            'Marcó el 21 de noviembre como día no disponible.'
+        ]);
+    });
+
     it('normaliza celulares colombianos al formato de auth.users', () => {
         assert.equal(normalizarCelular('300 000 0003'), '573000000003');
         assert.equal(normalizarCelular('+57 300-000-0003'), '573000000003');

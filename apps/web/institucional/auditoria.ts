@@ -195,7 +195,8 @@ function listarArchivos(carpeta: string): string[] {
         }
     };
     recorrer(carpeta);
-    return archivos.sort();
+    // El mismo orden que sort() sin comparador (por unidades de código), ahora explícito.
+    return archivos.sort((a, b) => (a < b ? -1 : Number(a > b)));
 }
 
 function archivoPermitido(ruta: string, paginas: readonly string[]): boolean {
