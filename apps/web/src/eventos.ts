@@ -7,6 +7,7 @@ import './eventos.css';
 import { api } from './api';
 import { exigirSesion, rutaPanelPorRol, type SesionActual } from './shared/api';
 import { initPanelLayout } from './shared/layout';
+import { esc } from './shared/panelShell';
 import { abrirPanelEvento } from './panel-evento';
 import { hidratarBloquePersonal, htmlBloqueHorarios, htmlComposicionPersonal, htmlPersonalPorEtapa } from './personal-evento';
 import type { ConsultaPersonal } from './shared/etapasPersonal';
@@ -95,13 +96,6 @@ function avisar(mensaje: string): void {
     toast.classList.add('visible');
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => toast.classList.remove('visible'), 3500);
-}
-
-function esc(texto: string): string {
-    const d = document.createElement('div');
-    d.textContent = texto;
-    // innerHTML no escapa las comillas: sin esto, un texto dentro de un atributo (title="…") lo cerraría.
-    return d.innerHTML.replace(/"/g, '&quot;');
 }
 
 function aISO(d: Date): string {

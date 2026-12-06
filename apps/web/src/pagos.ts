@@ -6,6 +6,7 @@ import './pagos.css';
 import { api } from './api';
 import { exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
+import { esc } from './shared/panelShell';
 import { separarMiles } from './shared/separarMiles';
 
 // Menú "Pagos": eventos confirmados en dos columnas (sin pagar / pagados) y registro
@@ -52,13 +53,6 @@ function avisar(mensaje: string): void {
     toast.classList.add('visible');
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => toast.classList.remove('visible'), 3500);
-}
-
-function esc(texto: string): string {
-    const d = document.createElement('div');
-    d.textContent = texto;
-    // innerHTML no escapa las comillas: sin esto, un texto dentro de un atributo (value="…") lo cerraría.
-    return d.innerHTML.replace(/"/g, '&quot;');
 }
 
 function formatearMoneda(valor: number | null): string {

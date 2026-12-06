@@ -9,8 +9,9 @@ import './style.css';
 import './panel.css';
 import './inventario.css';
 import { api } from './api';
+import { esc } from './shared/panelShell';
 import {
-    $, ESTADOS, arrancarInventario, esc, formatearFecha, insigniaEstado, nombreEstado, nombreVariante,
+    $, ESTADOS, arrancarInventario, formatearFecha, insigniaEstado, nombreEstado, nombreVariante,
     normalizar, textoUnidades,
     type Elemento, type Tipo, type Unidad, type Variante
 } from './inventario-comun';
