@@ -2,9 +2,7 @@
    adaptado del diseño usado en otras ramas (CRUD-Log / inventario-niveles),
    reutilizando las variables de style.css para conservar la identidad visual.
    Páginas que usan este archivo llevan <body class="panel-body"> en vez de
-   <body class="landing-body">, y NO importan shared/panel.css (ese es el de
-   las páginas "clásicas" de Mariana/Andrés, con un layout distinto de
-   .panel-main que chocaría con este). */
+   <body class="landing-body">. */
 
 .panel-body {
     display: flex;

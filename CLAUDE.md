@@ -42,7 +42,7 @@ JS + Express) migrada a esta estructura de monorepo en TypeScript.
 | Cambiar la ventana de las listas desplegables (`<select>`) en computador | `apps/web/src/shared/listaDesplegable.ts` + `.css` (en celular se deja el selector del teléfono) |
 | Cambiar los paneles de los 3 roles (menú lateral fijo + inicio + página elegida dentro de un marco) o qué secciones ve cada rol | contenedores `apps/web/panel-admin.html`, `panel-secretaria.html`, `panel-logistica.html`; secciones por rol en `PANELES` de `apps/web/src/shared/marco.ts`; lógica común en `apps/web/src/shared/panelMarco.ts`. La lista de eventos del jefe de logística vive en `apps/web/logistica-eventos.html` + `apps/web/src/logistica-eventos.ts` |
 | Cambiar el menú ☰ de los paneles en celular | `apps/web/src/shared/menuPanel.ts` + `.css` (convierte el `.panel-rail` de cada panel) |
-| Cambiar márgenes y filtros de los paneles en celular | `apps/web/src/shared/panelMovil.css` (paneles con menú lateral) y el bloque `@media` final de `apps/web/src/shared/panel.css` (secretaría y logística) |
+| Cambiar márgenes y filtros de los paneles en celular | `apps/web/src/shared/panelMovil.css` (lo carga `shared/layout.ts` en todos los paneles, incluidos los de secretaría y logística) |
 | Cambiar la página de login                      | `apps/web/login.html` + `apps/web/src/login.ts` |
 | Cambiar el endpoint de la API / envío de correo | `apps/server/src/index.ts`        |
 | Cambiar el PDF/Excel generado en servidor       | `apps/server/src/index.ts`        |
