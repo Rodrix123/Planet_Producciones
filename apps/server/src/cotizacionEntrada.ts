@@ -2,7 +2,7 @@
 // Es lógica pura (sin base de datos) para poder probarla a fondo: cada regla responde a un
 // límite real de la base (varchar(100) del nombre, enteros en las cantidades, PK por variante).
 
-import { esDocumentoValido, esTelefonoValido, MENSAJE_DOCUMENTO, MENSAJE_TELEFONO } from '@my-app/db/contacto';
+import { esDocumentoValido, esTelefonoValido, MENSAJE_DOCUMENTO, MENSAJE_TELEFONO, tieneFormaDeCorreo } from '@my-app/db/contacto';
 import { capitalizarNombre } from '@my-app/db/nombres';
 
 export interface ItemEntrada {
@@ -56,7 +56,6 @@ export const LIMITES = {
 /** Elementos adicionales que puede tener una cotización (límite razonable para no llenar el PDF). */
 export const MAX_EXTRAS = 50;
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Texto limpio: recorta, junta espacios repetidos y descarta lo que no sea texto. */
@@ -65,7 +64,7 @@ export function limpiarTexto(valor: unknown): string {
 }
 
 export function esCorreoValido(correo: string): boolean {
-    return correo.length <= LIMITES.correo && EMAIL_RE.test(correo);
+    return correo.length <= LIMITES.correo && tieneFormaDeCorreo(correo);
 }
 
 /** true solo para fechas reales en formato AAAA-MM-DD (rechaza 2026-02-31, 2026-13-01, etc.). */

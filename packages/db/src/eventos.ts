@@ -7,7 +7,7 @@
 // pagos, contrato y horarios.
 
 import type { SupabaseClient, User } from "@supabase/supabase-js";
-import { esDocumentoValido, esTelefonoValido, MENSAJE_DOCUMENTO, MENSAJE_TELEFONO } from "./contacto.js";
+import { esDocumentoValido, esTelefonoValido, MENSAJE_DOCUMENTO, MENSAJE_TELEFONO, tieneFormaDeCorreo } from "./contacto.js";
 import { capitalizarNombre } from "./nombres.js";
 import { cifrar, descifrar } from "./cifrado.js";
 
@@ -398,7 +398,6 @@ export class ErrorEvento extends Error {
 }
 
 // Límites y formatos que se validan antes de tocar la base.
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const HORA_RE = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 const MAX_ITEMS = 200;
 const MAX_CANTIDAD = 999;
@@ -729,7 +728,7 @@ export async function crearEvento(supabase: SupabaseClient, datos: NuevoEvento):
   const nombre = capitalizarNombre(texto(datos.cliente?.nombre, 100, "El nombre del cliente"));
   if (!nombre) throw new ErrorEvento("El nombre del cliente es obligatorio.");
   const email = texto(datos.cliente?.email, 150, "El correo del cliente").toLowerCase();
-  if (!EMAIL_RE.test(email)) throw new ErrorEvento("El correo del cliente no es válido.");
+  if (!tieneFormaDeCorreo(email)) throw new ErrorEvento("El correo del cliente no es válido.");
   const telefono = texto(datos.cliente?.telefono, 30, "El teléfono del cliente");
   const documento = texto(datos.cliente?.documento, 50, "El documento del cliente");
   if (telefono && !esTelefonoValido(telefono)) throw new ErrorEvento(MENSAJE_TELEFONO);
