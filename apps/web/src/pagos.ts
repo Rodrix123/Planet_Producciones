@@ -6,6 +6,7 @@ import './pagos.css';
 import { api } from './api';
 import { exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
+import { separarMiles } from './shared/separarMiles';
 
 // Menú "Pagos": eventos confirmados en dos columnas (sin pagar / pagados) y registro
 // manual de pagos. Los datos vienen de /api/pagos (packages/db/src/pagos.ts).
@@ -243,7 +244,7 @@ function resumenEvento(e: EventoPago): string {
 function formatearMontoEscrito(texto: string): string {
     const [entero, ...resto] = texto.split(',');
     const digitos = entero.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
-    const miles = digitos.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const miles = separarMiles(digitos);
     if (resto.length === 0) return miles;
     return `${miles || '0'},${resto.join('').replace(/\D/g, '').slice(0, 2)}`;
 }
