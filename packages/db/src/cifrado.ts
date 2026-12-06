@@ -148,13 +148,3 @@ export function descifrarCampos<T extends object>(fila: T, campos: readonly (key
   }
   return copia;
 }
-
-/** Copia del objeto con los campos indicados cifrados. */
-export function cifrarCampos<T extends object>(fila: T, campos: readonly (keyof T)[]): T {
-  const copia = { ...fila };
-  for (const campo of campos) {
-    const valor = copia[campo];
-    if (typeof valor === "string" || typeof valor === "number") copia[campo] = cifrar(valor) as T[keyof T];
-  }
-  return copia;
-}
