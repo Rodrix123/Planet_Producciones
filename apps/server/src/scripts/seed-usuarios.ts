@@ -4,9 +4,9 @@
 // cuentas. Usa reset-password.ts para cambiar la de una sola persona.
 
 import 'dotenv/config';
-import crypto from 'crypto';
 import { pool } from '../db';
 import { supabaseAdmin } from '../supabaseAdmin';
+import { generarPasswordTemporal } from './passwordTemporal';
 
 // Una cuenta a crear: nombre, correo y rol.
 interface SeedUsuario {
@@ -21,18 +21,6 @@ const USUARIOS: SeedUsuario[] = [
     { nombre: 'Mariana Ortiz', correo: 'mariana@planetproducciones.com', rol: 'secretaria' },
     { nombre: 'Andrés Camilo Jiménez', correo: 'andres@planetproducciones.com', rol: 'jefe_logistica' }
 ];
-
-/**
- * Contraseña al azar de 12 caracteres, sin letras ni números que se confunden (0/O, 1/I/l).
- */
-function generarPasswordTemporal(): string {
-    const alfabeto = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-    let password = '';
-    for (let i = 0; i < 12; i++) {
-        password += alfabeto[crypto.randomInt(alfabeto.length)];
-    }
-    return password;
-}
 
 /**
  * Id del rol con ese nombre; lo crea si todavía no existe.
