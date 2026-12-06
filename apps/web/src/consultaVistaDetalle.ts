@@ -13,7 +13,8 @@ import {
     type EntradaHistorial,
     type Pestana
 } from './consultaDetalle';
-import { ESTADO_LABEL, formatearCOP, nombreEvento, type ClienteFicha, type RegistroConsulta } from './shared/consultaDatos';
+import { ESTADO_LABEL, nombreEvento, type ClienteFicha, type RegistroConsulta } from './shared/consultaDatos';
+import { formatearCOP } from './shared/formatoCOP';
 
 export interface RegistroDeCliente {
     cliente: ClienteFicha;

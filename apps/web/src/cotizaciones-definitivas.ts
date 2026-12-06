@@ -8,6 +8,7 @@ import './shared/panelRail.css';
 import { apiFetch, apiUrl, conManejoDeErrores, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
 import { conCarga } from './shared/carga';
+import { formatterCOP } from './shared/formatoCOP';
 
 declare const Swal: any;
 
@@ -47,7 +48,6 @@ interface ContratoInfo {
     tieneFirmado: boolean;
 }
 
-const formatterCOP = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 });
 // Cómo se nombra cada estado en pantalla.
 const ESTADO_LABEL: Record<string, string> = {
     finalizada: 'Lista para contrato', contrato_enviado: 'Contrato enviado', programada: 'Evento definitivo'

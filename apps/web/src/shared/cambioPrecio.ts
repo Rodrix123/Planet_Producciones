@@ -9,10 +9,9 @@
 import './cambioPrecio.css';
 import { esc } from './panelShell';
 import { apiFetch } from './api';
+import { formatterCOP } from './formatoCOP';
 
 declare const Swal: any;
-
-const formatterCOP = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 });
 
 /** Una línea de un cambio de precio, tal como la guarda la base en el historial. */
 interface LineaCambio {

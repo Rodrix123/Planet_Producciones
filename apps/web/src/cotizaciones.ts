@@ -9,6 +9,7 @@ import './shared/filtrosLista.css';
 import { apiFetch, apiUrl, conManejoDeErrores, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
 import { iniciarBarraFiltros } from './shared/barraFiltros';
+import { formatterCOP } from './shared/formatoCOP';
 import { filtrarCotizaciones } from './shared/filtrosCotizaciones';
 import { renderHistorial as dibujarHistorial, type HistorialEntry } from './shared/historialCotizacion';
 import { elegirTotal, marcaPrecioCambiado, renderAvisoPrecio } from './shared/cambioPrecio';
@@ -70,8 +71,6 @@ interface Cotizacion {
     estado: string;
     creadaEn: string;
 }
-
-const formatterCOP = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 });
 
 // Cómo se nombra cada estado en pantalla.
 const ESTADO_LABEL: Record<string, string> = {

@@ -4,11 +4,11 @@ import {
     SERVICIOS_POR_PAGINA,
     categoriasDeServicios,
     filtrarServicios,
-    formatearCOP,
     paginar,
     plural,
     type ServicioCotizado
 } from './shared/consultaDatos';
+import { formatearCOP } from './shared/formatoCOP';
 
 function fila(item: ServicioCotizado): string {
     return `

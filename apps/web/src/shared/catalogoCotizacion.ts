@@ -3,6 +3,7 @@
 // módulo construye el formulario dinámicamente. Se usa tanto en el cotizador público
 // como en el editor de servicios del panel de Maritza.
 import { apiUrl } from './api';
+import { formatterCOP } from './formatoCOP';
 
 // Un precio según la cantidad pedida.
 export interface TramoPrecio {
@@ -54,9 +55,6 @@ export interface ResultadoCatalogo {
     total: number;
     itemsSeleccionados: ItemSeleccionado[];
 }
-
-// Pesos colombianos sin decimales.
-const formatterCOP = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 });
 
 /** Tope de unidades por servicio en pantalla (la base admite más; esto evita errores de digitación). */
 export const MAX_CANTIDAD_SERVICIO = 999;

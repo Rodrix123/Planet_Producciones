@@ -317,16 +317,6 @@ export function historialReciente<T extends { creadoEn: string }>(historial: T[]
 
 // ---------- Presentación ----------
 
-const formatterCOP = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 });
-
-export function formatearCOP(valor: number): string {
-    return formatterCOP.format(valor);
-}
-
-export function obtenerFormatterCOP(): Intl.NumberFormat {
-    return formatterCOP;
-}
-
 const deISO = (iso: string): Date => new Date(`${iso}T00:00:00`);
 
 export function formatearHora(hora: string | null): string {

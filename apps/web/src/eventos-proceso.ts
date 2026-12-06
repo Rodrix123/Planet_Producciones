@@ -10,6 +10,7 @@ import './shared/filtrosLista.css';
 import { apiFetch, apiUrl, conManejoDeErrores, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
 import { conCarga } from './shared/carga';
+import { formatterCOP } from './shared/formatoCOP';
 import { iniciarBarraFiltros } from './shared/barraFiltros';
 import { filtrarCotizaciones } from './shared/filtrosCotizaciones';
 import { renderHistorial as dibujarHistorial, type HistorialEntry } from './shared/historialCotizacion';
@@ -54,8 +55,6 @@ interface ContratoInfo {
     firmadoSubidoEn: string | null;
     tieneFirmado: boolean;
 }
-
-const formatterCOP = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 });
 
 // La cotización abierta en el detalle (null cuando se ve la lista).
 let cotizacionActual: Cotizacion | null = null;
