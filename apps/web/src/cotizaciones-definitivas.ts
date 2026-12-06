@@ -9,19 +9,9 @@ import { apiFetch, apiUrl, conManejoDeErrores, exigirSesion } from './shared/api
 import { initPanelLayout } from './shared/layout';
 import { conCarga } from './shared/carga';
 import { formatterCOP } from './shared/formatoCOP';
+import { htmlServiciosDetalle, type ContratoInfo, type ExtraCotizado, type ItemCotizado } from './shared/detalleCotizacion';
 
 declare const Swal: any;
-
-// Un servicio de la cotización.
-interface ItemSeleccionado {
-    variantId: number;
-    cantidad: number;
-    tag: string;
-    nombre: string;
-    descripcion: string;
-    precioUnit: number;
-    nota?: string | null;
-}
 
 // Una cotización tal como la devuelve /api/cotizaciones.
 interface Cotizacion {
@@ -34,18 +24,11 @@ interface Cotizacion {
     tipoEvento: string | null;
     lugar: string | null;
     fechaEvento: string | null;
-    items: ItemSeleccionado[];
+    items: ItemCotizado[];
     // Elementos adicionales: no salen de la bodega, se consiguen aparte; se muestran como un servicio más.
-    extras?: { tag: string; nombre: string; descripcion: string; cantidad: number; precioUnit: number; nota?: string | null }[];
+    extras?: ExtraCotizado[];
     total: number;
     estado: string;
-}
-
-// Estado del contrato que devuelve /api/contratos/:id.
-interface ContratoInfo {
-    enviadoEn: string | null;
-    firmadoSubidoEn: string | null;
-    tieneFirmado: boolean;
 }
 
 // Cómo se nombra cada estado en pantalla.
@@ -111,16 +94,7 @@ async function abrirDetalle(id: string) {
         <div class="detail-row"><div class="detail-row-main"><strong>Fecha del evento:</strong> ${cotizacion.fechaEvento ? new Date(cotizacion.fechaEvento + 'T00:00:00').toLocaleDateString('es-CO') : 'Sin definir'}</div></div>
     `;
 
-    document.getElementById('listaItemsDetalle')!.innerHTML = [...cotizacion.items, ...(cotizacion.extras ?? [])].map((item) => `
-        <div class="detail-row">
-            <div>
-                <div class="detail-row-main"><strong>${esc(item.cantidad > 1 ? `${item.cantidad} x ${item.nombre}` : item.nombre)}</strong></div>
-                <div class="detail-row-sub">${esc(item.tag + (item.descripcion ? ' · Incluye: ' + item.descripcion : ''))}</div>
-                ${item.nota ? `<div class="detail-row-sub" style="color:var(--orange-main); margin-top:0.3rem;"><i class="fa-solid fa-note-sticky"></i> ${esc(item.nota)}</div>` : ''}
-            </div>
-            <div class="detail-row-price">${formatterCOP.format(item.precioUnit * item.cantidad)}</div>
-        </div>
-    `).join('');
+    document.getElementById('listaItemsDetalle')!.innerHTML = htmlServiciosDetalle(cotizacion);
     document.getElementById('totalDetalle')!.textContent = formatterCOP.format(cotizacion.total);
     (document.getElementById('linkVerPdfCotizacion') as HTMLAnchorElement).href = apiUrl(`/api/cotizaciones/${id}/pdf`);
 

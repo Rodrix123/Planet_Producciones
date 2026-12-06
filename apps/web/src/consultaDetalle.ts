@@ -20,6 +20,7 @@ import {
     type RegistroConsulta,
     type ServicioCotizado
 } from './shared/consultaDatos';
+import type { ContratoInfo } from './shared/detalleCotizacion';
 import { formatearCOP, formatterCOP } from './shared/formatoCOP';
 
 export const PESTANAS = ['resumen', 'servicios', 'documentos', 'historial'] as const;
@@ -47,13 +48,6 @@ export interface EntradaHistorial {
     itemsDespues: ItemVersion[] | null;
     usuarioNombre: string | null;
     creadoEn: string;
-}
-
-export interface ContratoInfo {
-    enviadoEn: string | null;
-    firmadoSubidoEn: string | null;
-    tieneFirmado: boolean;
-    archivoFirmadoDisponible: boolean;
 }
 
 export interface DatosDetalle {
