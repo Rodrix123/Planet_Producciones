@@ -18,8 +18,8 @@ JS + Express) migrada a esta estructura de monorepo en TypeScript.
 | Necesito...                                   | Archivo                          |
 |------------------------------------------------|-----------------------------------|
 | Cambiar la landing / página promocional         | `apps/web/index.html` + `apps/web/src/landing.css` + `apps/web/src/home.ts` |
-| Cambiar el catálogo de precios / los servicios de la cotización | `apps/web/src/catalogo.html` (se monta en `cotizador.html`) |
-| Cambiar el cálculo del total | `apps/web/src/catalogo.ts` |
+| Cambiar el catálogo de precios / los servicios de la cotización | Viven en la base (`inventory`, `inventory_variants`, `venue`, `transportation`; carga inicial con `npm run seed:catalogo`, `apps/server/src/scripts/seed-catalogo.ts`); los entrega `GET /api/catalogo` (`apps/server/src/routes/catalogo.routes.ts`) y el formulario lo arma `apps/web/src/shared/catalogoCotizacion.ts` |
+| Cambiar el cálculo del total | `calcularDesdeCatalogo` en `apps/web/src/shared/catalogoCotizacion.ts` |
 | Cambiar qué servicios se pueden pedir en varias unidades (selector de cantidad del cotizador y del detalle de la cotización) | `CATEGORIAS_CON_CANTIDAD` y `sePideEnCantidad` en `apps/web/src/shared/catalogoCotizacion.ts`; estilos `.selector-cantidad` / `.campo-servicio-fila` en `apps/web/src/style.css` |
 | Cambiar las secciones del catálogo en el cotizador (Sonido, Iluminación y luces, Efectos...) y qué categorías reúne cada una | `SECCIONES_CATALOGO` en `apps/web/src/shared/catalogoCotizacion.ts`; estilos `.catalogo-seccion` / `.catalogo-indice` en `apps/web/src/style.css` |
 | Cambiar la generación de PDF del navegador, o el guardado de la cotización junto con el evento en creación | `apps/web/src/main.ts` |
