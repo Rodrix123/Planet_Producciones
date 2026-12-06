@@ -148,7 +148,8 @@ export async function iniciarServidor(): Promise<void> {
     // Clave de cifrado de los datos sensibles, solo para pruebas (32 bytes en base64).
     process.env.CLAVE_CIFRADO_DATOS ??= Buffer.alloc(32, 7).toString('base64');
     // Las rutas de cuentas de acceso crean el cliente de Supabase al cargarse; las pruebas lo sustituyen por un doble.
-    process.env.SUPABASE_URL ??= 'http://supabase.invalid';
+    // El dominio .invalid nunca resuelve: aunque una llamada se escapara del doble, no saldría a la red.
+    process.env.SUPABASE_URL ??= 'https://supabase.invalid';
     process.env.SUPABASE_ANON_KEY ??= 'anon-de-prueba';
     process.env.SUPABASE_SERVICE_ROLE_KEY ??= 'servicio-de-prueba';
     if (!process.env.PROBAR_LIMITES) process.env.LIMITES_DESACTIVADOS = 'true'; // las pruebas hacen muchas peticiones seguidas
