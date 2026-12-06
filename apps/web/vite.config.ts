@@ -105,8 +105,13 @@ function detenerApi(): void {
     const api = compartido.__planetApi;
     compartido.__planetApi = undefined;
     if (!api?.pid || api.exitCode !== null) return;
-    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(api.pid), '/t', '/f'], { stdio: 'ignore' });
-    else api.kill();
+    if (process.platform === 'win32') {
+        // taskkill por su ruta en la carpeta de Windows, no por el PATH: así no corre otro programa con ese nombre.
+        const taskkill = join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'taskkill.exe');
+        spawnSync(taskkill, ['/pid', String(api.pid), '/t', '/f'], { stdio: 'ignore' });
+    } else {
+        api.kill();
+    }
 }
 
 /**
