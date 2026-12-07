@@ -32,10 +32,10 @@ const upload = multer({
     // FormData con un solo archivo en «archivo» y ningún campo de texto; la ruta solo lee req.file. Otra
     // parte cualquiera (un segundo archivo, un campo o una parte sin nombre) corta la subida con 400 sin
     // guardar nada. fileFilter no alcanza para esto: multer no cuenta los archivos que descarta.
-    // Tamaño: 10 MiB por archivo, límite de negocio que se conserva aunque la regla S5693 de SonarQube
-    // sugiere 8 MB. Debe coincidir con el aviso «máximo 10 MB» de manejadorErrores.ts y quedar por debajo
-    // de client_max_body_size (11m) en apps/web/nginx.conf, para que el 413 lo dé este servidor.
-    limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 0, parts: 1 },
+    // Tamaño: 8.000.000 de bytes (8 MB decimales, no 8 MiB), el máximo que admite la regla S5693 de
+    // SonarQube para subidas. Debe coincidir con el aviso «máximo 8 MB» de manejadorErrores.ts y quedar por
+    // debajo de client_max_body_size (11m) en apps/web/nginx.conf, para que el 413 lo dé este servidor.
+    limits: { fileSize: 8_000_000, files: 1, fields: 0, parts: 1 },
     fileFilter: (_req, file, cb) => cb(null, file.mimetype === 'application/pdf')
 });
 

@@ -208,7 +208,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         await abrirDetalle(cotizacionActual.id);
     }));
 
-    // Sube el contrato firmado (PDF); el servidor verifica que sea un PDF y de hasta 10 MB.
+    // Sube el contrato firmado (PDF); el servidor verifica que sea un PDF y de hasta 8 MB.
     document.getElementById('btnSubirFirmado')?.addEventListener('click', conManejoDeErrores(async () => {
         if (!cotizacionActual) return;
         const input = document.getElementById('inputArchivoFirmado') as HTMLInputElement;

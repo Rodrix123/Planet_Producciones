@@ -211,7 +211,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     document.getElementById('btnVolverLista')?.addEventListener('click', volverALista);
 
-    // Sube (o reemplaza) el contrato firmado de este evento; el servidor verifica que sea un PDF de hasta 10 MB.
+    // Sube (o reemplaza) el contrato firmado de este evento; el servidor verifica que sea un PDF de hasta 8 MB.
     document.getElementById('btnSubirFirmado')?.addEventListener('click', conManejoDeErrores(async () => {
         if (!eventoAbierto) return;
         const input = document.getElementById('inputArchivoFirmado') as HTMLInputElement;

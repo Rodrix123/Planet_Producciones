@@ -19,7 +19,7 @@ export function manejadorErrores(err: ErrorConDetalle, _req: Request, res: Respo
         const demasiadoGrande = err.code === 'LIMIT_FILE_SIZE';
         return res.status(demasiadoGrande ? 413 : 400).json({
             status: 'error',
-            message: demasiadoGrande ? 'El archivo es demasiado grande (máximo 10 MB).' : 'No se pudo recibir el archivo. Intenta de nuevo.'
+            message: demasiadoGrande ? 'El archivo es demasiado grande (máximo 8 MB).' : 'No se pudo recibir el archivo. Intenta de nuevo.'
         });
     }
 
