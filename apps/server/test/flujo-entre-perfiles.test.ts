@@ -319,23 +319,31 @@ describe('subir el contrato firmado', () => {
         assert.notEqual(archivosFirmados()[0], primero);
     });
 
-    it('un archivo mayor de 10 MB se rechaza', async () => {
+    // 8.000.000 de bytes: 8 MB decimales, no 8 MiB (8.388.608).
+    const MAXIMO = 8_000_000;
+    const AVISO_TAMANO = 'El archivo es demasiado grande (máximo 8 MB).';
+    const pdfDeBytes = (bytes: number) => Buffer.concat([PDF_VALIDO, Buffer.alloc(bytes - PDF_VALIDO.length, 1)]);
+
+    it('un archivo mayor de 8 MB se rechaza', async () => {
         const id = await listaParaContrato();
-        const grande = Buffer.concat([PDF_VALIDO, Buffer.alloc(10 * 1024 * 1024 + 10, 1)]);
+        const grande = pdfDeBytes(10 * 1024 * 1024); // lo que se admitía con el límite anterior
         const r = await subirArchivo(`/api/contratos/${id}/firmado`, grande, 'grande.pdf', 'application/pdf');
         assert.equal(r.status, 413, 'aviso claro de archivo demasiado grande (antes: error 500)');
-        assert.match(r.json.message, /demasiado grande/);
+        assert.equal(r.json.message, AVISO_TAMANO);
         assert.equal(archivosFirmados().length, 0);
+        assert.equal((await api('GET', `/api/contratos/${id}`)).json.tieneFirmado, false);
     });
 
-    it('el límite es de 10 MB exactos: ese tamaño entra y un byte más no, sin tocar el contrato guardado', async () => {
+    it('el límite es de 8.000.000 de bytes exactos: ese tamaño entra y un byte más no, sin tocar el contrato guardado', async () => {
         const id = await listaParaContrato();
-        const justo = Buffer.concat([PDF_VALIDO, Buffer.alloc(10 * 1024 * 1024 - PDF_VALIDO.length, 1)]);
+        const justo = pdfDeBytes(MAXIMO);
         assert.equal((await subirArchivo(`/api/contratos/${id}/firmado`, justo, 'justo.pdf', 'application/pdf')).status, 200);
-        const r = await subirArchivo(`/api/contratos/${id}/firmado`, Buffer.concat([justo, Buffer.from([1])]), 'grande.pdf', 'application/pdf');
+        const antes = (await api('GET', `/api/contratos/${id}`)).json;
+        const r = await subirArchivo(`/api/contratos/${id}/firmado`, pdfDeBytes(MAXIMO + 1), 'grande.pdf', 'application/pdf');
         assert.equal(r.status, 413);
-        assert.match(r.json.message, /demasiado grande/);
+        assert.equal(r.json.message, AVISO_TAMANO);
         assert.equal(archivosFirmados().length, 1, 'no queda el archivo a medias, y el anterior sigue');
+        assert.deepEqual((await api('GET', `/api/contratos/${id}`)).json, antes);
         assert.ok((await descargar(`/api/contratos/${id}/firmado`)).cuerpo.equals(justo));
     });
 

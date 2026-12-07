@@ -27,6 +27,8 @@ const PANELES: Record<UsuarioRol, PanelRol> = {
             ['eventos', 'eventos'],
             ['pagos', 'pagos'],
             ['consulta', 'consulta'],
+            // Perfil de un cliente del directorio. Sin esta línea se abre fuera del panel, con otro menú.
+            ['consulta-cliente', 'consulta'],
             ['empleados', 'empleados'],
             ['inventario', 'inventario'],
             ['inventario-elemento', 'inventario']
