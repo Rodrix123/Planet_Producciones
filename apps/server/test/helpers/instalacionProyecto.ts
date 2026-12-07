@@ -183,8 +183,10 @@ export function rutaProyectoSupabaseActual(): Paso[] {
 
 /** Todo lo que define el esquema public, en un formato que se puede comparar entre dos bases. */
 export async function esquemaDe(pg: PGlite): Promise<Record<string, string[]>> {
+    // El mismo orden que sort() sin comparador (por unidades de código): solo tiene que ser igual en las dos bases.
     const filas = async (sql: string) =>
-        (await pg.query<Record<string, unknown>>(sql)).rows.map((f) => Object.values(f).map((v) => String(v).replace(/\s+/g, ' ')).join(' | ')).sort();
+        (await pg.query<Record<string, unknown>>(sql)).rows.map((f) => Object.values(f).map((v) => String(v).replace(/\s+/g, ' ')).join(' | '))
+            .sort((a, b) => (a < b ? -1 : Number(a > b)));
     return {
         columnas: await filas(`
             select table_name, column_name, data_type, is_nullable, coalesce(column_default, ''), is_identity

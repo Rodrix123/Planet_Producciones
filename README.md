@@ -8,19 +8,27 @@ independientes, además de configuración compartida en `packages/`.
 
 ```
 .
-├── .devcontainer/        # Configuración de Dev Container
-├── .github/workflows/    # CI
+├── .devcontainer/         # Configuración de Dev Container
+├── .github/workflows/     # CI
 ├── apps/
 │   ├── server/            # API Express (TypeScript) — cálculo, PDF, Excel, envío de correo
-│   │   └── src/index.ts
-│   └── web/                # Frontend estático (Vite + TypeScript)
-│       └── src/main.ts
+│   │   ├── src/index.ts
+│   │   └── test/          # pruebas con PGlite
+│   └── web/               # Sitio multipágina (Vite + TypeScript): un .html por página
+│       ├── src/
+│       ├── institucional/ # sitio institucional (vite.config.institucional.ts)
+│       └── test/
 ├── packages/
-│   └── config/            # tsconfig base compartido
+│   ├── config/            # tsconfig base compartido
+│   └── db/                # consultas a Supabase, validación de contacto y cifrado
+│       └── supabase/      # migraciones con fecha y configuración de la CLI de Supabase
+├── supabase/migrations/   # migraciones numeradas 0001–0014, se aplican a mano
+├── docs/                  # base de datos y sitio institucional
 ├── docker-compose.yml
-├── bts.jsonc / bts.lock.json
 └── package.json           # workspaces raíz
 ```
+
+El orden de las dos carpetas de migraciones está en `docs/base-de-datos/instalacion.md`.
 
 ## Requisitos
 
@@ -33,8 +41,8 @@ independientes, además de configuración compartida en `packages/`.
 npm install
 ```
 
-Esto instala las dependencias de todos los workspaces (`apps/server`,
-`apps/web`, `packages/config`).
+Esto instala las dependencias de todos los workspaces (`apps/*` y
+`packages/*`).
 
 ## Desarrollo
 
@@ -70,10 +78,11 @@ arranca de verdad para comprobarlo.
 
 ```bash
 npm test --workspace apps/server
+npm test --workspace apps/web
 ```
 
-Usan un PostgreSQL embebido (PGlite) con el esquema de producción: no tocan la base real ni mandan
-correos.
+Las del servidor usan un PostgreSQL embebido (PGlite) con el esquema de producción: no tocan la base
+real ni mandan correos.
 
 ### Live Server (VS Code)
 

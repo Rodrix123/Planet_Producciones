@@ -6,6 +6,8 @@ import './pagos.css';
 import { api } from './api';
 import { exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
+import { esc } from './shared/panelShell';
+import { separarMiles } from './shared/separarMiles';
 
 // Menú "Pagos": eventos confirmados en dos columnas (sin pagar / pagados) y registro
 // manual de pagos. Los datos vienen de /api/pagos (packages/db/src/pagos.ts).
@@ -51,13 +53,6 @@ function avisar(mensaje: string): void {
     toast.classList.add('visible');
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => toast.classList.remove('visible'), 3500);
-}
-
-function esc(texto: string): string {
-    const d = document.createElement('div');
-    d.textContent = texto;
-    // innerHTML no escapa las comillas: sin esto, un texto dentro de un atributo (value="…") lo cerraría.
-    return d.innerHTML.replace(/"/g, '&quot;');
 }
 
 function formatearMoneda(valor: number | null): string {
@@ -243,7 +238,7 @@ function resumenEvento(e: EventoPago): string {
 function formatearMontoEscrito(texto: string): string {
     const [entero, ...resto] = texto.split(',');
     const digitos = entero.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
-    const miles = digitos.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const miles = separarMiles(digitos);
     if (resto.length === 0) return miles;
     return `${miles || '0'},${resto.join('').replace(/\D/g, '').slice(0, 2)}`;
 }
@@ -265,7 +260,7 @@ function formatearCampoMonto(input: HTMLInputElement): void {
 
 function leerMonto(texto: string): number {
     const limpio = texto.replace(/[^\d,]/g, '').replace(',', '.');
-    return limpio ? Number(limpio) : NaN;
+    return limpio ? Number(limpio) : Number.NaN;
 }
 
 /** Paso previo del botón "Añadir pago": se elige el evento entre los que aún se pueden pagar. */

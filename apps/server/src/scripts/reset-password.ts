@@ -3,21 +3,9 @@
 // La persona deberá cambiarla al iniciar sesión. Solo toca esa cuenta (no las otras).
 
 import 'dotenv/config';
-import crypto from 'crypto';
 import { pool } from '../db';
 import { supabaseAdmin } from '../supabaseAdmin';
-
-/**
- * Contraseña al azar de 12 caracteres, sin letras ni números que se confunden (0/O, 1/I/l).
- */
-function generarPasswordTemporal(): string {
-    const alfabeto = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-    let password = '';
-    for (let i = 0; i < 12; i++) {
-        password += alfabeto[crypto.randomInt(alfabeto.length)];
-    }
-    return password;
-}
+import { generarPasswordTemporal } from './passwordTemporal';
 
 async function main() {
     const correo = process.argv[2]?.trim().toLowerCase();

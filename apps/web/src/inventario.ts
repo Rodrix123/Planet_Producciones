@@ -7,8 +7,9 @@ import './style.css';
 import './panel.css';
 import './inventario.css';
 import { api } from './api';
+import { esc } from './shared/panelShell';
 import {
-    $, ESTADOS, arrancarInventario, esc, normalizar, plural, textoUnidades, unidadesDeElemento, vacio,
+    $, ESTADOS, arrancarInventario, normalizar, plural, textoUnidades, unidadesDeElemento, vacio,
     type Elemento, type Tipo, type Unidad
 } from './inventario-comun';
 

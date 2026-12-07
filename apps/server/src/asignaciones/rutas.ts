@@ -24,7 +24,7 @@ import { asignarPersonal, consultarPersonal, ErrorAsignacion, guardarHorarios, q
 
 function leerEventoId(req: Request): number {
     const texto = String(req.params.eventoId ?? '');
-    const id = /^[0-9]{1,15}$/.test(texto) ? Number(texto) : NaN;
+    const id = /^[0-9]{1,15}$/.test(texto) ? Number(texto) : Number.NaN;
     if (!Number.isSafeInteger(id) || id <= 0) {
         throw new ErrorAsignacion(400, 'EVENTO_INVALIDO', 'El identificador del evento no es válido.');
     }

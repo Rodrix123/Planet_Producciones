@@ -94,6 +94,55 @@ function informe(revisiones: Map<string, Revision>, preliminar = false): string 
     return lineas.join('\n');
 }
 
+/**
+ * El primer marcador que quedó sin procesar en el HTML, tal como aparece, o null: un {{...}} o un
+ * comentario <!-- pendiente ... --> / <!-- si-hay-fotos ... --> (también los de cierre, con «/»).
+ * Da el mismo resultado que /\{\{[^}]*\}\}|<!--\s*\/?(?:pendiente|si-hay-fotos)[^>]*-->/, que
+ * reemplaza, pero avanza por los delimitadores sin volver sobre lo leído: esa expresión retrocedía
+ * con muchos «{{» o comentarios sin cerrar.
+ */
+export function marcadorSobrante(html: string): string | null {
+    const llaves = primerasLlavesSobrantes(html);
+    const comentario = primerComentarioSobrante(html);
+    const primero = llaves && comentario ? (llaves[0] < comentario[0] ? llaves : comentario) : (llaves ?? comentario);
+    return primero ? html.slice(primero[0], primero[1]) : null;
+}
+
+/** Inicio y fin del primer {{...}}: lo que va entre las llaves no tiene «}». */
+function primerasLlavesSobrantes(html: string): [number, number] | null {
+    let desde = 0;
+    for (let inicio = html.indexOf('{{', desde); inicio !== -1; inicio = html.indexOf('{{', desde)) {
+        const cierre = html.indexOf('}', inicio + 2);
+        if (cierre === -1) return null;
+        if (html[cierre + 1] === '}') return [inicio, cierre + 2];
+        // Ningún {{ anterior a este «}» puede cerrar: todos llegan a él primero.
+        desde = cierre + 1;
+    }
+    return null;
+}
+
+/** Inicio y fin del primer <!-- pendiente ... --> o <!-- si-hay-fotos ... --> (con o sin «/»). */
+function primerComentarioSobrante(html: string): [number, number] | null {
+    let desde = 0;
+    for (let inicio = html.indexOf('<!--', desde); inicio !== -1; inicio = html.indexOf('<!--', desde)) {
+        let i = inicio + 4;
+        while (i < html.length && /\s/.test(html[i]!)) i++;
+        if (html[i] === '/') i++;
+        const palabra = ['pendiente', 'si-hay-fotos'].find((p) => html.startsWith(p, i));
+        if (palabra === undefined) {
+            desde = inicio + 1;
+            continue;
+        }
+        const fin = i + palabra.length;
+        // El comentario termina en el primer «>»: tiene que ser el de un «-->».
+        const mayor = html.indexOf('>', fin);
+        if (mayor === -1) return null;
+        if (mayor - 2 >= fin && html[mayor - 2] === '-' && html[mayor - 1] === '-') return [inicio, mayor + 1];
+        desde = mayor + 1;
+    }
+    return null;
+}
+
 export function pluginContenido({ raiz, carpetaRecursos }: Opciones): Plugin {
     const carpetaParciales = resolve(raiz, 'parciales');
     let esServidor = true;
@@ -280,8 +329,8 @@ export function pluginContenido({ raiz, carpetaRecursos }: Opciones): Plugin {
             }
         );
 
-        const sobrante = html.match(/\{\{[^}]*\}\}|<!--\s*\/?(?:pendiente|si-hay-fotos)[^>]*-->/);
-        if (sobrante) throw new Error(`Marcador sin procesar o mal cerrado en el HTML: ${sobrante[0]}`);
+        const sobrante = marcadorSobrante(html);
+        if (sobrante) throw new Error(`Marcador sin procesar o mal cerrado en el HTML: ${sobrante}`);
 
         const revision: Revision = {
             sinConfirmar: new Set([...ids].filter((id) => !PENDIENTES[id].confirmado && !faltantes.has(id))),

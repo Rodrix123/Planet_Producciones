@@ -19,6 +19,7 @@ import {
     type ResultadoCatalogo
 } from './shared/catalogoCotizacion';
 import { formatearItemsParaMostrar, generarExcelEjecutivo, type ItemParaMostrar } from './shared/cotizacionExcel';
+import { formatterCOP } from './shared/formatoCOP';
 
 // Librerías cargadas vía CDN en index.html (sin tipos propios en este proyecto)
 declare const Swal: any;
@@ -122,12 +123,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const lugarOtroWrap = document.getElementById('lugarOtroWrap') as HTMLElement;
     const lugarOtroNombreInput = document.getElementById('lugarOtroNombre') as HTMLInputElement;
     const lugarOtroDireccionInput = document.getElementById('lugarOtroDireccion') as HTMLInputElement;
-
-    const formatterCOP = new Intl.NumberFormat('es-CO', {
-        style: 'currency',
-        currency: 'COP',
-        minimumFractionDigits: 0
-    });
 
     // Si el catálogo no carga no tiene sentido seguir: se avisa al cliente y se detiene el resto.
     let catalogo: Catalogo;

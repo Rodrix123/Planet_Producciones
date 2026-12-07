@@ -13,6 +13,11 @@ RUN npm run build
 FROM nginx:alpine
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
+# Sin privilegios: nginx corre con el usuario «nginx» que trae la imagen. El puerto 5173 no necesita root;
+# solo hay que dejarle crear sus archivos temporales y llevar su número de proceso a /tmp (en /run no
+# puede escribirlo ni borrarlo al detenerse).
+RUN chown nginx:nginx /var/cache/nginx && sed -i 's,^pid .*,pid /tmp/nginx.pid;,' /etc/nginx/nginx.conf
+USER nginx
 
 EXPOSE 5173
 CMD ["nginx", "-g", "daemon off;"]

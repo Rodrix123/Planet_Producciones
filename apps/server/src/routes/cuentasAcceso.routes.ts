@@ -6,6 +6,7 @@ import { asyncHandler } from '../asyncHandler';
 import { supabaseAdmin } from '../supabaseAdmin';
 import { olvidarCuenta } from '../cuentaSesion';
 import { problemaConPassword } from '../passwordSegura';
+import { esCorreoValido } from '../formatoCorreo';
 
 // Gestión de las 3 cuentas de acceso al sistema (administrador/secretaria/jefe_logistica):
 // distinto de /api/empleados, que es la nómina (salario/documento/banco) del personal
@@ -81,7 +82,6 @@ cuentasAccesoRouter.get('/', asyncHandler(async (_req, res) => {
 // Lo que se escribe en el formulario: largos máximos y formatos. Lo que no sea texto cuenta como vacío.
 const MAX = { nombre: 100, correo: 150, telefono: 30 } as const;
 const texto = (valor: unknown): string => (typeof valor === 'string' ? valor.trim() : '');
-const FORMATO_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // El teléfono se guarda sin espacios, paréntesis, guiones ni el signo + (formato de Supabase).
@@ -121,7 +121,7 @@ cuentasAccesoRouter.post('/', asyncHandler(async (req, res) => {
         return res.status(400).json({ status: 'error', message: 'Nombre, correo, contraseña y rol son obligatorios' });
     }
     if (nombre.length > MAX.nombre) return res.status(400).json({ status: 'error', message: `El nombre es demasiado largo (máximo ${MAX.nombre} caracteres)` });
-    if (!FORMATO_CORREO.test(correo) || correo.length > MAX.correo) return res.status(400).json({ status: 'error', message: 'El correo no es válido' });
+    if (correo.length > MAX.correo || !esCorreoValido(correo)) return res.status(400).json({ status: 'error', message: 'El correo no es válido' });
     if (telefono.length > MAX.telefono) return res.status(400).json({ status: 'error', message: 'El teléfono no es válido' });
     // La contraseña temporal también cumple las reglas: la persona la usa hasta cambiarla en su primer ingreso.
     const problema = problemaConPassword(password, { nombre, correo });
@@ -167,7 +167,7 @@ cuentasAccesoRouter.put('/:id', asyncHandler(async (req, res) => {
 
     if (body.nombre !== undefined && !nombre) return res.status(400).json({ status: 'error', message: 'El nombre no puede quedar vacío' });
     if (nombre.length > MAX.nombre) return res.status(400).json({ status: 'error', message: `El nombre es demasiado largo (máximo ${MAX.nombre} caracteres)` });
-    if (correo && (!FORMATO_CORREO.test(correo) || correo.length > MAX.correo)) return res.status(400).json({ status: 'error', message: 'El correo no es válido' });
+    if (correo && (correo.length > MAX.correo || !esCorreoValido(correo))) return res.status(400).json({ status: 'error', message: 'El correo no es válido' });
     if (telefono.length > MAX.telefono) return res.status(400).json({ status: 'error', message: 'El teléfono no es válido' });
     if (body.rolId !== undefined && body.rolId !== null) {
         if (!(await rolExiste(body.rolId))) return res.status(400).json({ status: 'error', message: 'El rol no existe' });

@@ -20,7 +20,6 @@ import {
     REGISTROS_INICIAL,
     aParametros,
     deParametros,
-    formatearCOP,
     formatearFechaCorta,
     formatearHora,
     hayFiltros,
@@ -36,6 +35,7 @@ import {
     type TipoRegistro,
     type VistaRegistros
 } from './shared/consultaDatos';
+import { formatearCOP } from './shared/formatoCOP';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 

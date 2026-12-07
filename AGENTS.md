@@ -22,12 +22,12 @@ eventos (Manizales, Caldas). Monorepo con dos workspaces:
 - No modificar el diseño visual (colores, layout, textos) ni el
   comportamiento funcional existente sin que se pida explícitamente.
 - TypeScript estricto donde sea razonable; no romper la compilación.
-- Los precios y catálogos de servicios viven en `apps/web/src/catalogo.html`
-  (atributos `data-precio` de los `<select>`/checkbox) — reflejar cualquier
-  cambio también en la lógica de `apps/web/src/catalogo.ts`. Los nombres y
-  precios deben coincidir con `inventory` / `inventory_variants` en la base:
-  un evento nuevo guarda sus servicios buscándolos por categoría (`data-tag`)
-  y nombre. El precio de cada variante está en la tabla `"PriceVariants"`
+- Los precios y catálogos de servicios viven en la base (`inventory` /
+  `inventory_variants`); el servidor los entrega en `GET /api/catalogo` y
+  `apps/web/src/shared/catalogoCotizacion.ts` arma con ellos el formulario
+  del cotizador y calcula el total. Un evento nuevo guarda sus servicios por
+  variante (`variantId`), con la categoría (`data-tag`) y el nombre como
+  alternativa. El precio de cada variante está en la tabla `"PriceVariants"`
   (`id_variant`, `quantity`, `price`): una fila con `quantity = 1` es el precio por
   unidad y las demás son tramos por cantidad con su precio total.
   `inventory_variants` ya no tiene precio (ni `price` ni `price_variants`). Las

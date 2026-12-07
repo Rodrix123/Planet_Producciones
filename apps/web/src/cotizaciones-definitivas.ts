@@ -8,19 +8,10 @@ import './shared/panelRail.css';
 import { apiFetch, apiUrl, conManejoDeErrores, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
 import { conCarga } from './shared/carga';
+import { formatterCOP } from './shared/formatoCOP';
+import { htmlServiciosDetalle, type ContratoInfo, type ExtraCotizado, type ItemCotizado } from './shared/detalleCotizacion';
 
 declare const Swal: any;
-
-// Un servicio de la cotización.
-interface ItemSeleccionado {
-    variantId: number;
-    cantidad: number;
-    tag: string;
-    nombre: string;
-    descripcion: string;
-    precioUnit: number;
-    nota?: string | null;
-}
 
 // Una cotización tal como la devuelve /api/cotizaciones.
 interface Cotizacion {
@@ -33,21 +24,13 @@ interface Cotizacion {
     tipoEvento: string | null;
     lugar: string | null;
     fechaEvento: string | null;
-    items: ItemSeleccionado[];
+    items: ItemCotizado[];
     // Elementos adicionales: no salen de la bodega, se consiguen aparte; se muestran como un servicio más.
-    extras?: { tag: string; nombre: string; descripcion: string; cantidad: number; precioUnit: number; nota?: string | null }[];
+    extras?: ExtraCotizado[];
     total: number;
     estado: string;
 }
 
-// Estado del contrato que devuelve /api/contratos/:id.
-interface ContratoInfo {
-    enviadoEn: string | null;
-    firmadoSubidoEn: string | null;
-    tieneFirmado: boolean;
-}
-
-const formatterCOP = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 });
 // Cómo se nombra cada estado en pantalla.
 const ESTADO_LABEL: Record<string, string> = {
     finalizada: 'Lista para contrato', contrato_enviado: 'Contrato enviado', programada: 'Evento definitivo'
@@ -62,6 +45,7 @@ const detalleEl = document.getElementById('detalleCotizacion') as HTMLElement;
 // Trae las cotizaciones que la secretaria puede ver (de "finalizada" en adelante).
 async function cargarLista() {
     const res = await apiFetch('/api/cotizaciones?estado=finalizada,contrato_enviado,programada');
+    if (!res.ok) throw new Error(`Respuesta ${res.status}`);
     const cotizaciones = (await res.json()) as Cotizacion[];
     renderLista(cotizaciones);
 }
@@ -110,16 +94,7 @@ async function abrirDetalle(id: string) {
         <div class="detail-row"><div class="detail-row-main"><strong>Fecha del evento:</strong> ${cotizacion.fechaEvento ? new Date(cotizacion.fechaEvento + 'T00:00:00').toLocaleDateString('es-CO') : 'Sin definir'}</div></div>
     `;
 
-    document.getElementById('listaItemsDetalle')!.innerHTML = [...cotizacion.items, ...(cotizacion.extras ?? [])].map((item) => `
-        <div class="detail-row">
-            <div>
-                <div class="detail-row-main"><strong>${esc(item.cantidad > 1 ? `${item.cantidad} x ${item.nombre}` : item.nombre)}</strong></div>
-                <div class="detail-row-sub">${esc(item.tag + (item.descripcion ? ' · Incluye: ' + item.descripcion : ''))}</div>
-                ${item.nota ? `<div class="detail-row-sub" style="color:var(--orange-main); margin-top:0.3rem;"><i class="fa-solid fa-note-sticky"></i> ${esc(item.nota)}</div>` : ''}
-            </div>
-            <div class="detail-row-price">${formatterCOP.format(item.precioUnit * item.cantidad)}</div>
-        </div>
-    `).join('');
+    document.getElementById('listaItemsDetalle')!.innerHTML = htmlServiciosDetalle(cotizacion);
     document.getElementById('totalDetalle')!.textContent = formatterCOP.format(cotizacion.total);
     (document.getElementById('linkVerPdfCotizacion') as HTMLAnchorElement).href = apiUrl(`/api/cotizaciones/${id}/pdf`);
 
@@ -151,12 +126,13 @@ async function abrirDetalle(id: string) {
     detalleEl.classList.remove('hidden');
 }
 
-// Vuelve del detalle a la lista y la recarga (por si cambió algún estado).
-function volverALista() {
+// Vuelve del detalle a la lista y la recarga (por si cambió algún estado). Si la recarga falla, el
+// error llega a quien la llamó (conManejoDeErrores avisa) y la lista anterior sigue en pantalla.
+async function volverALista() {
     cotizacionActual = null;
     detalleEl.classList.add('hidden');
     listaEl.classList.remove('hidden');
-    cargarLista();
+    await cargarLista();
 }
 
 document.addEventListener('DOMContentLoaded', async () => {

@@ -117,6 +117,19 @@ describe('crear una cuenta', () => {
         assert.equal(await contar('profiles'), 2);
     });
 
+    it('el correo admite hasta 150 caracteres, y uno larguísimo se rechaza al instante sin llegar a Auth', async () => {
+        const justo = 'a'.repeat(140) + '@prueba.co';
+        assert.equal(justo.length, 150);
+        assert.equal((await api('POST', '/api/cuentas-acceso', { ...nueva, correo: justo + 'x' })).status, 400, '151 caracteres');
+        const inicio = performance.now();
+        const r = await api('POST', '/api/cuentas-acceso', { ...nueva, correo: 'a@' + '.'.repeat(90_000) + '@' });
+        assert.ok(performance.now() - inicio < 2000, 'antes la expresión del correo tardaba segundos con este texto');
+        assert.equal(r.status, 400);
+        assert.equal(r.json.message, 'El correo no es válido');
+        assert.equal(veces('createUser'), 0);
+        assert.equal((await api('POST', '/api/cuentas-acceso', { ...nueva, correo: justo })).status, 201, '150 caracteres');
+    });
+
     it('un correo o teléfono ya usado responde 409', async () => {
         errorAlCrear = { message: 'A user with this email address has already been registered' };
         assert.equal((await api('POST', '/api/cuentas-acceso', nueva)).status, 409);
@@ -165,6 +178,19 @@ describe('editar una cuenta', () => {
         }
         assert.deepEqual(await perfil(OTRA), antes);
         assert.equal(veces('updateUserById'), 0);
+    });
+
+    it('el correo admite hasta 150 caracteres, y uno larguísimo se rechaza al instante sin tocar Auth', async () => {
+        const justo = 'b'.repeat(140) + '@prueba.co';
+        assert.equal((await api('PUT', `/api/cuentas-acceso/${OTRA}`, { correo: justo + 'x' })).status, 400, '151 caracteres');
+        const inicio = performance.now();
+        const r = await api('PUT', `/api/cuentas-acceso/${OTRA}`, { correo: 'a@' + '.'.repeat(90_000) + '@' });
+        assert.ok(performance.now() - inicio < 2000, 'antes la expresión del correo tardaba segundos con este texto');
+        assert.equal(r.status, 400);
+        assert.equal(r.json.message, 'El correo no es válido');
+        assert.equal(veces('updateUserById'), 0);
+        assert.equal((await api('PUT', `/api/cuentas-acceso/${OTRA}`, { correo: justo })).status, 200, '150 caracteres');
+        assert.equal((await perfil(OTRA)).correo, justo);
     });
 
     it('un correo ya usado por otra cuenta responde 409 y no cambia el perfil', async () => {

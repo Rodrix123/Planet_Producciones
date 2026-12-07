@@ -8,13 +8,11 @@ import { montarTablaServicios } from './consultaServicios';
 import {
     ESTADO_LABEL,
     categoriasDeServicios,
-    formatearCOP,
     formatearFechaLarga,
     formatearHora,
     formatearMomento,
     historialReciente,
     lugarTexto,
-    obtenerFormatterCOP,
     plural,
     revisarTotal,
     type ClienteFicha,
@@ -22,6 +20,8 @@ import {
     type RegistroConsulta,
     type ServicioCotizado
 } from './shared/consultaDatos';
+import type { ContratoInfo } from './shared/detalleCotizacion';
+import { formatearCOP, formatterCOP } from './shared/formatoCOP';
 
 export const PESTANAS = ['resumen', 'servicios', 'documentos', 'historial'] as const;
 export type Pestana = (typeof PESTANAS)[number];
@@ -48,13 +48,6 @@ export interface EntradaHistorial {
     itemsDespues: ItemVersion[] | null;
     usuarioNombre: string | null;
     creadoEn: string;
-}
-
-export interface ContratoInfo {
-    enviadoEn: string | null;
-    firmadoSubidoEn: string | null;
-    tieneFirmado: boolean;
-    archivoFirmadoDisponible: boolean;
 }
 
 export interface DatosDetalle {
@@ -239,7 +232,7 @@ function descargarExcel(c: ClienteFicha, r: RegistroConsulta, items: ServicioCot
         return;
     }
 
-    const itemsParaMostrar = formatearItemsParaMostrar(obtenerFormatterCOP(), items);
+    const itemsParaMostrar = formatearItemsParaMostrar(formatterCOP, items);
     if (r.transporte && r.transporte.precio > 0) {
         itemsParaMostrar.unshift({ tag: 'TRANSPORTE Y LOGÍSTICA', nombre: r.transporte.ciudad, descripcion: '', precio: r.transporte.precio });
     }

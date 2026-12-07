@@ -8,5 +8,5 @@
     "noUncheckedIndexedAccess": false,
     "types": []
   },
-  "include": ["src", "codegen.ts", "vite.config.ts"]
+  "include": ["src", "vite.config.ts"]
 }

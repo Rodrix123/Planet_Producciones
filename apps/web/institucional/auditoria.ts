@@ -72,7 +72,8 @@ const CLAVES: [string, RegExp][] = [
 const VARIABLES_DE_ENTORNO =
     /\b(?:DATABASE_URL|JWT_SECRET|EMAIL_USER|EMAIL_PASS|SUPABASE_[A-Z_]+|N8N_[A-Z_]+|WHATSAPP_[A-Z_]+|META_[A-Z_]+|GEMINI_[A-Z_]+|VITE_[A-Z_]+)\b/;
 
-const CONTRASENAS = /(?:password|passwd|contrase(?:ñ|n)a|clave)\s*["']?\s*[:=]\s*["'][^"']{3,}["']/i;
+// Palabras que anuncian una contraseña (ver pareceContrasena). Son literales: buscarlas no retrocede.
+const PALABRAS_DE_CONTRASENA = /password|passwd|contrase[ñn]a|clave/gi;
 const CORREOS = /(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+(?![\w-])/g;
 const TELEFONOS = /(?<![\w/+=])(?:\+?57[\s.-]?)?(?:3\d{2}|60\d)[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}(?![\w/+=])/g;
 const NUMEROS_CON_PUNTOS = /(?<![\w.])\d{1,3}(?:\.\d{3}){2,3}(?:-\d)?(?![\w.])/g;
@@ -94,6 +95,96 @@ const MARCAS_DE_BORRADOR: [string, RegExp, boolean?][] = [
     ['página marcada como no indexable', /name="robots" content="noindex/g, true]
 ];
 
+const esEspacio = (caracter: string | undefined): boolean => caracter !== undefined && /\s/.test(caracter);
+const esComilla = (caracter: string | undefined): boolean => caracter === '"' || caracter === "'";
+
+function saltarEspacios(texto: string, desde: number): number {
+    let i = desde;
+    while (esEspacio(texto[i])) i++;
+    return i;
+}
+
+/**
+ * Si el texto parece traer una contraseña escrita: «password», «passwd», «contraseña» o «clave»
+ * (sin distinguir mayúsculas), luego «:» o «=» y un valor entre comillas de al menos tres caracteres,
+ * como clave: "abc" o "password" = 'x1y2'. Detecta lo mismo que la expresión
+ * /(?:password|passwd|contrase(?:ñ|n)a|clave)\s*["']?\s*[:=]\s*["'][^"']{3,}["']/i que reemplaza, pero
+ * avanza por los delimitadores sin volver sobre lo leído: esa expresión retrocedía con espacios largos.
+ */
+export function pareceContrasena(texto: string): boolean {
+    for (const palabra of texto.matchAll(PALABRAS_DE_CONTRASENA)) {
+        let i = saltarEspacios(texto, (palabra.index ?? 0) + palabra[0].length);
+        if (esComilla(texto[i])) i = saltarEspacios(texto, i + 1);
+        if (texto[i] !== ':' && texto[i] !== '=') continue;
+        i = saltarEspacios(texto, i + 1);
+        if (!esComilla(texto[i])) continue;
+        // Hasta la comilla siguiente, sea simple o doble: un valor sin cerrar no cuenta.
+        let cierre = i + 1;
+        while (cierre < texto.length && !esComilla(texto[cierre])) cierre++;
+        if (cierre < texto.length && cierre - (i + 1) >= 3) return true;
+    }
+    return false;
+}
+
+/**
+ * Lo que va dentro de cada url(...) de un CSS, en orden. Da lo mismo que el grupo de
+ * /url\(\s*["']?([^"')]+)["']?\s*\)/g, que reemplaza: el valor llega hasta el primer «)», sin los
+ * espacios del principio ni la comilla que lo abre o lo cierra, y si lleva comillas por dentro no
+ * cuenta. Avanza por los delimitadores sin volver sobre lo leído: esa expresión retrocedía con
+ * espacios largos o un url( sin cerrar.
+ */
+export function urlsDeCss(texto: string): string[] {
+    const urls: string[] = [];
+    // Datos del tramo que termina en `cierre`, el primer «)» después del url( actual. Los url( fallidos
+    // que lo comparten (uno dentro de otro) los reutilizan en vez de recorrer otra vez el tramo.
+    let cierre = -1;
+    let comillas: number[] = [];
+    let ultimoNoEspacio = -1;
+    let c = 0;
+    let w = 0;
+    let desde = 0;
+    for (let inicio = texto.indexOf('url(', desde); inicio !== -1; inicio = texto.indexOf('url(', desde)) {
+        const p = inicio + 4;
+        if (p > cierre) {
+            cierre = texto.indexOf(')', p);
+            if (cierre === -1) break;
+            comillas = [];
+            for (let i = p; i < cierre; i++) if (esComilla(texto[i])) comillas.push(i);
+            c = 0;
+            ultimoNoEspacio = cierre - 1;
+            while (ultimoNoEspacio >= p && esEspacio(texto[ultimoNoEspacio])) ultimoNoEspacio--;
+        }
+        while (c < comillas.length && comillas[c]! < p) c++;
+        w = saltarEspacios(texto, Math.max(w, p));
+        const url = valorDeUrl(texto, p, Math.min(w, cierre), cierre, comillas.slice(c, c + 3), ultimoNoEspacio);
+        if (url === null) {
+            desde = inicio + 1;
+        } else {
+            urls.push(url);
+            desde = cierre + 1;
+        }
+    }
+    return urls;
+}
+
+/**
+ * El valor de un url(...) cuyo contenido va de `p` a `cierre`, o null si no cuenta. `w` es el primer
+ * carácter que no es espacio, `comillas` las (hasta tres) primeras comillas del contenido y
+ * `ultimoNoEspacio` el último carácter que no es espacio antes del cierre.
+ */
+function valorDeUrl(texto: string, p: number, w: number, cierre: number, comillas: number[], ultimoNoEspacio: number): string | null {
+    if (p === cierre) return null;
+    const [q1, q2, q3] = comillas;
+    if (q1 === undefined) return w < cierre ? texto.slice(w, cierre) : texto.slice(cierre - 1, cierre);
+    if (q3 !== undefined) return null;
+    if (q2 === undefined) {
+        if (w < q1) return ultimoNoEspacio === q1 ? texto.slice(w, q1) : null;
+        if (q1 + 1 < cierre) return texto.slice(q1 + 1, cierre);
+        return q1 > p ? texto.slice(q1 - 1, q1) : null;
+    }
+    return w === q1 && q2 > q1 + 1 && ultimoNoEspacio === q2 ? texto.slice(q1 + 1, q2) : null;
+}
+
 function listarArchivos(carpeta: string): string[] {
     const archivos: string[] = [];
     const recorrer = (dir: string) => {
@@ -104,7 +195,8 @@ function listarArchivos(carpeta: string): string[] {
         }
     };
     recorrer(carpeta);
-    return archivos.sort();
+    // El mismo orden que sort() sin comparador (por unidades de código), ahora explícito.
+    return archivos.sort((a, b) => (a < b ? -1 : Number(a > b)));
 }
 
 function archivoPermitido(ruta: string, paginas: readonly string[]): boolean {
@@ -246,13 +338,12 @@ export function auditarSitio(opciones: OpcionesAuditoria): ResultadoControl[] {
             for (const [tipo, patron] of CLAVES) if (patron.test(texto)) control(1).problemas.push(`${ruta}: ${tipo}`);
             const variable = texto.match(VARIABLES_DE_ENTORNO);
             if (variable) control(2).problemas.push(`${ruta}: nombra la variable de entorno ${variable[0]}`);
-            if (CONTRASENAS.test(texto)) control(3).problemas.push(`${ruta}: parece contener una contraseña`);
+            if (pareceContrasena(texto)) control(3).problemas.push(`${ruta}: parece contener una contraseña`);
             if (extension === '.js' && LLAMADAS_AL_SERVIDOR.test(texto)) {
                 control(4).problemas.push(`${ruta}: llama a un servidor (la web institucional no tiene backend)`);
             }
             if (extension === '.css') {
-                for (const coincidencia of texto.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) {
-                    const url = coincidencia[1] ?? '';
+                for (const url of urlsDeCss(texto)) {
                     if (/^(data:|https?:|#)/.test(url)) continue;
                     const destino = url.startsWith('/') ? url.slice(1) : `assets/${url.replace(/^\.\//, '')}`;
                     if (!archivos.includes(destino.split(/[?#]/)[0] ?? '')) control(7).problemas.push(`${ruta}: usa ${url}, que no existe`);

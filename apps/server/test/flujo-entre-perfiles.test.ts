@@ -13,8 +13,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import {
-    api, contar, cotizacionCompleta, cotizar, ctx, descargar, detenerServidor, iniciarServidor, MANIZALES, MESA, PDF_VALIDO,
-    pedido, PISO_3X3, PISO_5X5, reiniciarDatos, subirArchivo
+    api, cabecerasDeSesion, contar, cotizacionCompleta, cotizar, ctx, descargar, detenerServidor, iniciarServidor, MANIZALES,
+    MESA, PDF_VALIDO, pedido, PISO_3X3, PISO_5X5, reiniciarDatos, subirArchivo
 } from './helpers/servidor';
 
 before(iniciarServidor);
@@ -326,6 +326,117 @@ describe('subir el contrato firmado', () => {
         assert.equal(r.status, 413, 'aviso claro de archivo demasiado grande (antes: error 500)');
         assert.match(r.json.message, /demasiado grande/);
         assert.equal(archivosFirmados().length, 0);
+    });
+
+    it('el límite es de 10 MB exactos: ese tamaño entra y un byte más no, sin tocar el contrato guardado', async () => {
+        const id = await listaParaContrato();
+        const justo = Buffer.concat([PDF_VALIDO, Buffer.alloc(10 * 1024 * 1024 - PDF_VALIDO.length, 1)]);
+        assert.equal((await subirArchivo(`/api/contratos/${id}/firmado`, justo, 'justo.pdf', 'application/pdf')).status, 200);
+        const r = await subirArchivo(`/api/contratos/${id}/firmado`, Buffer.concat([justo, Buffer.from([1])]), 'grande.pdf', 'application/pdf');
+        assert.equal(r.status, 413);
+        assert.match(r.json.message, /demasiado grande/);
+        assert.equal(archivosFirmados().length, 1, 'no queda el archivo a medias, y el anterior sigue');
+        assert.ok((await descargar(`/api/contratos/${id}/firmado`)).cuerpo.equals(justo));
+    });
+
+    // El navegador manda un FormData con un solo PDF en «archivo». Lo demás se corta antes de guardar: el
+    // contrato que ya estaba sigue igual y en la carpeta no aparece ningún archivo, ni completo ni a medias.
+    const OTRO_PDF = Buffer.concat([PDF_VALIDO, Buffer.from('% otra versión\n')]);
+    const NO_SE_RECIBIO = 'No se pudo recibir el archivo. Intenta de nuevo.';
+    const pdf = (contenido: Buffer = OTRO_PDF) => new Blob([contenido as BlobPart], { type: 'application/pdf' });
+
+    async function conContratoGuardado() {
+        const id = await listaParaContrato();
+        assert.equal((await subirArchivo(`/api/contratos/${id}/firmado`, PDF_VALIDO, 'firmado.pdf', 'application/pdf')).status, 200);
+        const guardado = async () => ({
+            archivos: archivosFirmados(),
+            contrato: (await api('GET', `/api/contratos/${id}`)).json,
+            cuerpo: (await descargar(`/api/contratos/${id}/firmado`)).cuerpo
+        });
+        return { id, antes: await guardado(), guardado };
+    }
+
+    async function enviarFormulario(id: number, armar: (datos: FormData) => void, token: string | null = ctx.tokenAdmin) {
+        const datos = new FormData();
+        armar(datos);
+        const res = await fetch(`${ctx.base}/api/contratos/${id}/firmado`, { method: 'POST', body: datos, headers: cabecerasDeSesion(token) });
+        return { status: res.status, json: await res.json() };
+    }
+
+    it('admite un solo archivo: un segundo, aunque el primero no sea PDF, corta la subida sin tocar el contrato guardado', async () => {
+        const { id, antes, guardado } = await conContratoGuardado();
+        const casos: [string, (datos: FormData) => void][] = [
+            ['dos PDF en «archivo»', (d) => { d.append('archivo', pdf(), 'uno.pdf'); d.append('archivo', pdf(), 'dos.pdf'); }],
+            // multer no cuenta los archivos que descarta fileFilter: sin el límite de archivos, este PDF entraba.
+            ['un archivo que no es PDF y después un PDF', (d) => {
+                d.append('archivo', new Blob(['hola'], { type: 'text/plain' }), 'nota.txt');
+                d.append('archivo', pdf(), 'firmado.pdf');
+            }],
+            ['un PDF en «archivo» y otro en un campo distinto', (d) => { d.append('archivo', pdf(), 'uno.pdf'); d.append('otro', pdf(), 'dos.pdf'); }],
+            ['un PDF en un campo distinto de «archivo»', (d) => d.append('otro', pdf(), 'firmado.pdf')]
+        ];
+        for (const [caso, armar] of casos) {
+            const r = await enviarFormulario(id, armar);
+            assert.equal(r.status, 400, caso);
+            assert.equal(r.json.message, NO_SE_RECIBIO, caso);
+            assert.deepEqual(await guardado(), antes, caso);
+        }
+    });
+
+    it('no admite campos de texto: uno antes o después del archivo, o muchos, cortan la subida sin tocar el contrato guardado', async () => {
+        const { id, antes, guardado } = await conContratoGuardado();
+        const casos: [string, (datos: FormData) => void][] = [
+            ['un campo antes del archivo', (d) => { d.append('nota', 'hola'); d.append('archivo', pdf(), 'firmado.pdf'); }],
+            ['un campo después del archivo', (d) => { d.append('archivo', pdf(), 'firmado.pdf'); d.append('nota', 'hola'); }],
+            ['mil campos y el archivo', (d) => {
+                for (let i = 0; i < 1000; i++) d.append(`c${i}`, 'x');
+                d.append('archivo', pdf(), 'firmado.pdf');
+            }]
+        ];
+        for (const [caso, armar] of casos) {
+            const r = await enviarFormulario(id, armar);
+            assert.equal(r.status, 400, caso);
+            assert.equal(r.json.message, NO_SE_RECIBIO, caso);
+            assert.deepEqual(await guardado(), antes, caso);
+        }
+    });
+
+    it('no admite partes de más aunque no sean archivo ni campo; el mismo cuerpo sin esa parte sí entra', async () => {
+        const { id, antes, guardado } = await conContratoGuardado();
+        const limite = 'limite-de-prueba';
+        const parteArchivo = Buffer.concat([
+            Buffer.from(`--${limite}\r\nContent-Disposition: form-data; name="archivo"; filename="firmado.pdf"\r\nContent-Type: application/pdf\r\n\r\n`),
+            OTRO_PDF,
+            Buffer.from('\r\n')
+        ]);
+        // Sin Content-Disposition: multer no la ve como archivo ni como campo, pero cuenta como parte.
+        const parteSinNombre = Buffer.from(`--${limite}\r\nContent-Type: text/plain\r\n\r\nhola\r\n`);
+        const cierre = Buffer.from(`--${limite}--\r\n`);
+        const enviar = (cuerpo: Buffer) => fetch(`${ctx.base}/api/contratos/${id}/firmado`, {
+            method: 'POST',
+            body: cuerpo,
+            headers: { ...cabecerasDeSesion(ctx.tokenAdmin), 'content-type': `multipart/form-data; boundary=${limite}` }
+        });
+
+        const r = await enviar(Buffer.concat([parteArchivo, parteSinNombre, cierre]));
+        assert.equal(r.status, 400);
+        assert.equal((await r.json()).message, NO_SE_RECIBIO);
+        assert.deepEqual(await guardado(), antes);
+
+        // Solo con la parte del archivo es lo mismo que manda el navegador: entra y reemplaza el contrato.
+        assert.equal((await enviar(Buffer.concat([parteArchivo, cierre]))).status, 200);
+        assert.equal(archivosFirmados().length, 1);
+        assert.ok((await descargar(`/api/contratos/${id}/firmado`)).cuerpo.equals(OTRO_PDF));
+    });
+
+    it('sin sesión o sin el rol de administrador se rechaza antes de leer el archivo, sin tocar el contrato guardado', async () => {
+        const { id, antes, guardado } = await conContratoGuardado();
+        for (const [token, esperado] of [[null, 401], [ctx.tokenSecretaria, 403], [ctx.tokenLogistica, 403]] as const) {
+            const r = await enviarFormulario(id, (d) => d.append('archivo', pdf(), 'firmado.pdf'), token);
+            assert.equal(r.status, esperado);
+            assert.equal(typeof r.json.message, 'string');
+            assert.deepEqual(await guardado(), antes);
+        }
     });
 
     it('un identificador con caracteres raros no puede escribir fuera de la carpeta', async () => {

@@ -200,7 +200,8 @@ export function motivosDePersona(
         }
     }
 
-    for (const dia of diasNoDisponibles.filter((d) => dias.includes(d)).sort()) {
+    // Fechas AAAA-MM-DD: comparar el texto da el orden cronológico.
+    for (const dia of diasNoDisponibles.filter((d) => dias.includes(d)).sort((a, b) => (a < b ? -1 : Number(a > b)))) {
         motivos.push({ codigo: 'DIA_NO_DISPONIBLE', mensaje: `Marcó el ${fechaLegible(dia)} como día no disponible.` });
     }
     return motivos;

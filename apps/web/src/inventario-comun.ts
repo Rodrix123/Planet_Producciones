@@ -3,6 +3,7 @@
 
 import { exigirSesion, rutaPanelPorRol, type SesionActual } from './shared/api';
 import { initPanelLayout } from './shared/layout';
+import { esc } from './shared/panelShell';
 
 // Estados posibles de una unidad física; deben coincidir con los de la base de datos.
 export type EstadoUnidad = 'bueno' | 'danado' | 'en_reparacion' | 'dado_de_baja' | 'perdido';
@@ -50,13 +51,6 @@ export const ESTADOS: Record<EstadoUnidad, string> = {
 // Atajo para buscar un elemento de la página por su id.
 export const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-// Escapa un texto antes de insertarlo como HTML.
-export function esc(texto: string): string {
-    const d = document.createElement('div');
-    d.textContent = texto;
-    return d.innerHTML.replace(/"/g, '&quot;');
-}
-
 /** Minúsculas y sin tildes, para que "dañado" y "danado" coincidan al buscar. */
 export function normalizar(texto: string): string {
     return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -74,7 +68,7 @@ export const textoUnidades = (n: number): string => plural(n, 'unidad', 'unidade
 // Fecha y hora cortas en español; si no es válida, se muestra tal cual.
 export function formatearFecha(iso: string): string {
     const d = new Date(iso);
-    if (isNaN(d.getTime())) return esc(iso);
+    if (Number.isNaN(d.getTime())) return esc(iso);
     return d.toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 

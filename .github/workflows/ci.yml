@@ -42,14 +42,8 @@ jobs:
       - name: Typecheck (server y web)
         run: npm run typecheck
 
-      - name: Typecheck (packages/api)
-        run: npm run check-types --workspace packages/api
-
       - name: Tests del servidor
         run: npm test --workspace apps/server
-
-      - name: Tests de packages/api
-        run: npm test --workspace packages/api
 
       - name: Build
         run: npm run build

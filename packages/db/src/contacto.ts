@@ -1,5 +1,5 @@
-// Formato del teléfono y del documento de un cliente. Es lógica pura y el único lugar donde está la
-// regla: la usan el cotizador (en el navegador) y el servidor (cotizaciones y eventos).
+// Formato del teléfono, del documento y del correo de un cliente. Es lógica pura y el único lugar donde
+// está la regla: la usan el cotizador (en el navegador) y el servidor (cotizaciones y eventos).
 // Solo comprueban la forma; no cambian lo que se guarda.
 
 // Teléfono: dígitos, con un "+" inicial opcional y separados como se quiera con espacios, puntos,
@@ -31,7 +31,20 @@ export const CAMPOS_CONTACTO = ["nombre", "correo", "telefono", "documento"] as 
 export type CampoContacto = (typeof CAMPOS_CONTACTO)[number];
 export type DatosContacto = Record<CampoContacto, string>;
 
-const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/**
+ * Forma de un correo: una sola @ con algo antes, sin espacios y un dominio con un punto que tenga algo
+ * a cada lado ("a@b.co"). Acepta lo mismo que la expresión /^[^\s@]+@[^\s@]+\.[^\s@]+$/ que reemplaza,
+ * pero recorre el texto una sola vez: esa expresión retrocedía de forma cuadrática con textos largos.
+ * No revisa el largo: cada llamador conserva el suyo (el cotizador, cotizacionEntrada.ts y eventos.ts).
+ */
+export function tieneFormaDeCorreo(correo: string): boolean {
+  const arroba = correo.indexOf("@");
+  if (arroba <= 0 || correo.includes("@", arroba + 1)) return false;
+  if (/\s/.test(correo)) return false;
+  const dominio = correo.slice(arroba + 1);
+  const punto = dominio.indexOf(".", 1);
+  return punto !== -1 && punto < dominio.length - 1;
+}
 
 /** Qué tiene mal un dato de contacto del cotizador, o "" si está bien. Los cuatro son obligatorios. */
 export function errorDeContacto(campo: CampoContacto, valor: string): string {
@@ -42,7 +55,7 @@ export function errorDeContacto(campo: CampoContacto, valor: string): string {
       return limpio.length > 100 ? "El nombre es demasiado largo (máximo 100 caracteres)." : "";
     case "correo":
       if (!limpio) return "Escribe el correo electrónico.";
-      return limpio.length > 150 || !CORREO.test(limpio) ? "El correo no es válido." : "";
+      return limpio.length > 150 || !tieneFormaDeCorreo(limpio) ? "El correo no es válido." : "";
     case "telefono":
       if (!limpio) return "Escribe el teléfono o celular.";
       return limpio.length > 30 || !esTelefonoValido(limpio) ? MENSAJE_TELEFONO : "";

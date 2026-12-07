@@ -4,7 +4,7 @@
 
 @media (max-width: 767px) {
     /* --- Márgenes: uno solo de 16 px a los lados en toda la página --- */
-    /* Solo los paneles con menú lateral; los clásicos (secretaría, logística) tienen su ajuste en shared/panel.css. */
+    /* Todos los paneles (también los de secretaría y logística) usan el menú lateral (.panel-body). */
     .panel-body .panel-main {
         margin: 0;
         padding: 1.25rem 1rem 2.5rem;

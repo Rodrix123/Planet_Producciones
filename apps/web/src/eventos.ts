@@ -7,6 +7,7 @@ import './eventos.css';
 import { api } from './api';
 import { exigirSesion, rutaPanelPorRol, type SesionActual } from './shared/api';
 import { initPanelLayout } from './shared/layout';
+import { esc } from './shared/panelShell';
 import { abrirPanelEvento } from './panel-evento';
 import { hidratarBloquePersonal, htmlBloqueHorarios, htmlComposicionPersonal, htmlPersonalPorEtapa } from './personal-evento';
 import type { ConsultaPersonal } from './shared/etapasPersonal';
@@ -97,13 +98,6 @@ function avisar(mensaje: string): void {
     toastTimer = window.setTimeout(() => toast.classList.remove('visible'), 3500);
 }
 
-function esc(texto: string): string {
-    const d = document.createElement('div');
-    d.textContent = texto;
-    // innerHTML no escapa las comillas: sin esto, un texto dentro de un atributo (title="…") lo cerraría.
-    return d.innerHTML.replace(/"/g, '&quot;');
-}
-
 function aISO(d: Date): string {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
@@ -148,7 +142,7 @@ function formatearMoneda(valor: number | null): string {
 function formatearFechaHora(iso: string | null): string {
     if (!iso) return '—';
     const d = new Date(iso);
-    if (isNaN(d.getTime())) return '—';
+    if (Number.isNaN(d.getTime())) return '—';
     return d.toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 

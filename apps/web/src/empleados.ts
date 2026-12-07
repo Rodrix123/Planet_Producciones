@@ -8,6 +8,7 @@ import { apiFetch, conManejoDeErrores, exigirSesion } from './shared/api';
 import { initPanelLayout } from './shared/layout';
 import { avisar, abrirDrawer, cerrarDrawer, abrirModal, cerrarModal, initPanelShellGlobal, esc } from './shared/panelShell';
 import { conCarga } from './shared/carga';
+import { formatterCOP } from './shared/formatoCOP';
 
 declare const Swal: any;
 
@@ -33,8 +34,6 @@ type EmpleadoLista = Omit<Empleado, 'documento' | 'numeroCuenta'> & {
     documentoOculto: string | null;
     numeroCuentaOculto: string | null;
 };
-
-const formatterCOP = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 });
 
 /** Datos completos de un empleado (documento y cuenta sin ocultar). */
 async function traerEmpleado(id: string): Promise<Empleado | null> {
@@ -281,7 +280,7 @@ function iniciales(nombre: string): string {
 function formatearFecha(iso: string | null): string {
     if (!iso) return '—';
     const d = new Date(iso);
-    if (isNaN(d.getTime())) return '—';
+    if (Number.isNaN(d.getTime())) return '—';
     return d.toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
