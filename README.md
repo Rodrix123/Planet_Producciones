@@ -22,7 +22,6 @@ independientes, además de configuración compartida en `packages/`.
 │   ├── config/            # tsconfig base compartido
 │   ├── db/                # consultas a Supabase, validación de contacto y cifrado
 │   │   └── supabase/      # migraciones con fecha y configuración de la CLI de Supabase
-│   ├── api/               # andamiaje inicial (GraphQL): ninguna app lo importa
 │   └── env/               # andamiaje inicial (variables de entorno): ninguna app lo importa
 ├── supabase/migrations/   # migraciones numeradas 0001–0014, se aplican a mano
 ├── docs/                  # base de datos y sitio institucional
