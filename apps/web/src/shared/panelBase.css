@@ -427,7 +427,6 @@
 }
 
 .btn-guardar:disabled,
-.btn-modal:disabled,
 .btn-peligro:disabled {
     opacity: 0.45;
     cursor: not-allowed;
@@ -529,11 +528,6 @@
     align-self: center;
     font-size: 0.82rem;
     color: var(--text-muted);
-}
-
-.sin-resultados {
-    text-align: center;
-    padding: 2.5rem 1rem;
 }
 
 /* Alineación: cada filtro es una columna (etiqueta + control) y los controles

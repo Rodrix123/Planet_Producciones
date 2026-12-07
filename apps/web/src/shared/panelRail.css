@@ -133,11 +133,6 @@
     padding: 1.5rem 2rem 3rem;
 }
 
-/* ---------- Panel lateral derecho (drawer) ---------- */
-.drawer.drawer-ancho {
-    width: min(100%, 620px);
-}
-
 /* ---------- CRUD: botones, formularios y ventana emergente ---------- */
 .campo input,
 .campo select,
@@ -160,7 +155,6 @@
 }
 
 .btn-guardar,
-.btn-modal,
 .btn-peligro {
     width: auto;
     margin-top: 0;
@@ -315,32 +309,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.6rem;
-}
-
-.toggle-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.55rem 1rem;
-    border-radius: 999px;
-    border: 1px solid var(--border-color);
-    background: var(--bg-input);
-    color: var(--text-muted);
-    font-size: 0.82rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: inherit;
-    transition: border-color 0.2s, color 0.2s, background 0.2s;
-}
-
-.toggle-chip:hover {
-    color: var(--text-light);
-}
-
-.toggle-chip[aria-pressed="true"] {
-    color: var(--orange-text);
-    border-color: var(--orange-main);
-    background: rgba(229, 96, 26, 0.12);
 }
 
 /* ---------- Contenido de página "clásico" (listas/detalle) reutilizado dentro
