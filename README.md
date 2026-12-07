@@ -20,9 +20,8 @@ independientes, además de configuración compartida en `packages/`.
 │       └── test/
 ├── packages/
 │   ├── config/            # tsconfig base compartido
-│   ├── db/                # consultas a Supabase, validación de contacto y cifrado
-│   │   └── supabase/      # migraciones con fecha y configuración de la CLI de Supabase
-│   └── env/               # andamiaje inicial (variables de entorno): ninguna app lo importa
+│   └── db/                # consultas a Supabase, validación de contacto y cifrado
+│       └── supabase/      # migraciones con fecha y configuración de la CLI de Supabase
 ├── supabase/migrations/   # migraciones numeradas 0001–0014, se aplican a mano
 ├── docs/                  # base de datos y sitio institucional
 ├── docker-compose.yml
